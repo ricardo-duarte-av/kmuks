@@ -95,6 +95,12 @@ else
     echo "warning: $canberra_dir/libcanberra-pulse.so not found, no notification sounds" >&2
 fi
 copy_plugin imageformats
+copy_plugin tls
+
+# HTTPS: Qt's OpenSSL backend dlopens libssl by name, so linuxdeploy can't see it. libcrypto is
+# bundled anyway (Kerberos pulls it in), and a host libssl next to it would be a version mismatch:
+# bundle both from the same build. Qt finds the host's CA certificates itself.
+extra+=("--library=/usr/lib/x86_64-linux-gnu/libssl.so.3" "--library=/usr/lib/x86_64-linux-gnu/libcrypto.so.3")
 copy_qml org/kde/desktop
 copy_qml org/kde/qqc2desktopstyle
 copy_qml org/kde/sonnet

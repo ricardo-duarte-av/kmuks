@@ -102,6 +102,20 @@ def main():
                     iface = node.get_editable_text_iface()
                     Atspi.EditableText.set_text_contents(iface, sys.argv[3])
                     return
+            # Fields without an accessible name of their own (as in Kirigami Addons' password
+            # delegate): the unnamed editable next to a label with that name.
+            for node, _ in walk(root):
+                try:
+                    if node.get_role() != Atspi.Role.LABEL or not matches(node, sys.argv[2], showing=False):
+                        continue
+                    parent = node.get_parent()
+                    for i in range(parent.get_child_count()):
+                        sibling = parent.get_child_at_index(i)
+                        if sibling and not sibling.get_name() and sibling.get_editable_text_iface():
+                            Atspi.EditableText.set_text_contents(sibling.get_editable_text_iface(), sys.argv[3])
+                            return
+                except Exception:
+                    continue
             time.sleep(0.5)
             root.clear_cache()
         sys.exit(f"no editable element named {sys.argv[2]!r}")

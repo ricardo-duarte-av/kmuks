@@ -203,7 +203,8 @@ QVariant RoomListModel::data(const QModelIndex &index, int role) const
         if (const EventPtr preview = room->event(meta.previewEventRowId)) {
             return preview->previewText();
         }
-        return {};
+        // An empty QVariant reaches QML as undefined, which a string binding shows as "undefined".
+        return QString();
     case PreviewSenderRole:
         if (const EventPtr preview = room->event(meta.previewEventRowId)) {
             if (preview->sender == store->clientState().userId) {
@@ -211,7 +212,7 @@ QVariant RoomListModel::data(const QModelIndex &index, int role) const
             }
             return store->memberDisplayName(id, preview->sender);
         }
-        return {};
+        return QString();
     case TimestampRole:
         return meta.sortingTimestamp;
     case UnreadMessagesRole:

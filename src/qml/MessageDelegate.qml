@@ -161,18 +161,20 @@ QQC2.Control {
                 spacing: Kirigami.Units.smallSpacing
 
                 RowLayout {
+                    id: header
                     Layout.fillWidth: true
                     visible: root.showHeader
+                    // Its full width, unless that leaves no room for the time.
                     QQC2.Label {
                         text: root.senderName
                         textFormat: Text.PlainText
                         font.bold: true
                         color: root.senderColors[root.senderColor]
                         elide: Text.ElideRight
-                        Layout.maximumWidth: implicitWidth
-                        Layout.fillWidth: true
+                        Layout.maximumWidth: Math.max(0, header.width - timeLabel.implicitWidth - header.spacing)
                     }
                     QQC2.Label {
+                        id: timeLabel
                         text: root.timeText
                         font: Kirigami.Theme.smallFont
                         opacity: 0.6
