@@ -63,6 +63,53 @@ Kirigami.ScrollablePage {
         }
     }
 
+    /** Previews to send with the message: [{url, raw (as sent), display}]. */
+    property var previews: []
+    property var loadingPreviews: []
+    /** Links in the text that could have a preview and don't yet. */
+    property var previewOffers: []
+
+    function updatePreviewOffers() {
+        if (timeline.prefs.send_bundled_url_previews === false) {
+            page.previewOffers = []
+            page.previews = []
+            return
+        }
+        const pattern = /\bhttps?:\/\/[^\s/_*]+(?:\/\S*)?\b/gi
+        const urls = []
+        for (let match = pattern.exec(composer.text); match !== null; match = pattern.exec(composer.text)) {
+            if (!match[0].startsWith("https://matrix.to")) {
+                urls.push(match[0])
+            }
+        }
+        page.previews = page.previews.filter(p => urls.includes(p.url))
+        page.previewOffers = urls.filter((url, i) => urls.indexOf(url) === i && !page.previews.some(p => p.url === url)).slice(0, 3)
+    }
+
+    function loadPreview(url) {
+        page.loadingPreviews = page.loadingPreviews.concat([url])
+        page.account.urlPreview(url, timeline.encrypted, (raw, display, error) => {
+            page.loadingPreviews = page.loadingPreviews.filter(u => u !== url)
+            if (error) {
+                applicationWindow().showPassiveNotification(i18nc("@info", "No preview of %1: %2", url, error))
+                page.previewOffers = page.previewOffers.filter(u => u !== url)
+                return
+            }
+            if (!composer.text.includes(url)) {
+                return
+            }
+            raw.matched_url = url
+            page.previews = page.previews.concat([{ url: url, raw: raw, display: display }])
+            page.updatePreviewOffers()
+        })
+    }
+
+    Timer {
+        id: previewOfferTimer
+        interval: 500
+        onTriggered: page.updatePreviewOffers()
+    }
+
     function send() {
         const text = composer.text
         if (text.trim().length === 0) {
@@ -87,7 +134,10 @@ Kirigami.ScrollablePage {
         }
         // m.mentions wants user IDs; the text has them as permalinks.
         const ids = page.mentioned.map(link => decodeURIComponent(link.substring(link.indexOf("#/") + 2)))
-        timeline.sendText(text, page.replyTo ? page.replyTo.eventId : "", ids.filter((id, i) => text.indexOf(page.mentioned[i]) >= 0))
+        timeline.sendText(text, page.replyTo ? page.replyTo.eventId : "", ids.filter((id, i) => text.indexOf(page.mentioned[i]) >= 0),
+                          page.previews.filter(p => text.includes(p.url)).map(p => p.raw))
+        page.previews = []
+        page.previewOffers = []
         page.mentioned = []
         composer.clear()
         typingNotifier.stop()
@@ -176,6 +226,64 @@ Kirigami.ScrollablePage {
             }
         }
     }
+
+    // The pinned messages: one at a time, newest first; clicking shows the next.
+    QQC2.ItemDelegate {
+        id: pinBar
+        Layout.fillWidth: true
+        visible: timeline.pinnedEventIds.length > 0
+        property int shown: 0
+        readonly property int count: timeline.pinnedEventIds.length
+        readonly property string eventId: count > 0 ? timeline.pinnedEventIds[count - 1 - (shown % count)] : ""
+        readonly property string preview: timeline.fetchRevision >= 0 && eventId.length > 0 ? timeline.messagePreview(eventId) : ""
+        onClicked: {
+            list.jumpToEvent(eventId)
+            shown = (shown + 1) % Math.max(1, count)
+        }
+        Accessible.name: i18nc("@info", "Pinned message: %1", preview)
+        contentItem: RowLayout {
+            spacing: Kirigami.Units.largeSpacing
+            Kirigami.Icon {
+                source: "pin"
+                Layout.preferredWidth: Kirigami.Units.iconSizes.small
+                Layout.preferredHeight: Kirigami.Units.iconSizes.small
+            }
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 0
+                QQC2.Label {
+                    Layout.fillWidth: true
+                    text: pinBar.count > 1 ? i18nc("@info", "Pinned message %1 of %2", (pinBar.shown % pinBar.count) + 1, pinBar.count)
+                                           : i18nc("@info", "Pinned message")
+                    font: Kirigami.Theme.smallFont
+                    color: Kirigami.Theme.highlightColor
+                }
+                QQC2.Label {
+                    Layout.fillWidth: true
+                    text: {
+                        const who = timeline.fetchRevision >= 0 ? timeline.messageSender(pinBar.eventId) : ""
+                        return (who.length > 0 ? who + ": " : "") + pinBar.preview
+                    }
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    maximumLineCount: 1
+                }
+            }
+            QQC2.ToolButton {
+                visible: timeline.canPin
+                icon.name: "window-unpin"
+                text: i18nc("@action:button", "Unpin")
+                display: QQC2.AbstractButton.IconOnly
+                onClicked: timeline.setPinned(pinBar.eventId, false)
+                QQC2.ToolTip.text: text
+                QQC2.ToolTip.visible: hovered
+            }
+        }
+        Kirigami.Separator {
+            anchors.bottom: parent.bottom
+            width: parent.width
+        }
+    }
     }
 
     ListView {
@@ -186,6 +294,56 @@ Kirigami.ScrollablePage {
             onButtonPressFailed: error => applicationWindow().showPassiveNotification(i18nc("@info", "The button press was not sent: %1", error))
             account: page.account
             roomId: page.roomId
+        }
+
+        /** The message briefly highlighted after jumping to it. */
+        property string flashEventId: ""
+        property string pendingJump: ""
+        property int jumpPages: 0
+
+        /**
+         * Shows @p eventId, loading older messages until it turns up (at most 50 pages); gives
+         * up quietly if it isn't in the room's history.
+         */
+        function jumpToEvent(eventId) {
+            if (eventId.length === 0) {
+                return
+            }
+            if (eventId !== list.pendingJump) {
+                list.jumpPages = 0
+            }
+            const row = timeline.indexOfEvent(eventId)
+            if (row >= 0) {
+                list.pendingJump = ""
+                list.positionViewAtIndex(row, ListView.Center)
+                list.flashEventId = eventId
+                flashTimer.restart()
+                return
+            }
+            if (!timeline.hasMoreHistory || list.jumpPages >= 50) {
+                list.pendingJump = ""
+                applicationWindow().showPassiveNotification(i18nc("@info", "That message could not be found"))
+                return
+            }
+            list.pendingJump = eventId
+            ++list.jumpPages
+            if (!timeline.loading) {
+                timeline.loadMore()
+            }
+        }
+
+        Timer {
+            id: flashTimer
+            interval: 1500
+            onTriggered: list.flashEventId = ""
+        }
+        Connections {
+            target: timeline
+            function onLoadingChanged() {
+                if (!timeline.loading && list.pendingJump.length > 0) {
+                    list.jumpToEvent(list.pendingJump)
+                }
+            }
         }
 
         // Newest at the bottom; new messages keep the view pinned there.
@@ -535,7 +693,7 @@ Kirigami.ScrollablePage {
                 visible: false
                 showCloseButton: true
                 icon.name: "dialog-scripts"
-                onLinkActivated: link => Qt.openUrlExternally(link)
+                onLinkActivated: link => applicationWindow().openLink(link)
             }
 
             QQC2.Label {
@@ -560,6 +718,39 @@ Kirigami.ScrollablePage {
                     from: 0
                     to: 1
                     value: page.account.transfers.uploadProgress
+                }
+            }
+
+            // Link previews to send with the message: offered for each link, made when asked.
+            Flow {
+                Layout.fillWidth: true
+                visible: page.previewOffers.length > 0 && !page.editing
+                spacing: Kirigami.Units.smallSpacing
+                Repeater {
+                    model: page.editing ? [] : page.previewOffers
+                    delegate: QQC2.Button {
+                        required property string modelData
+                        readonly property bool loading: page.loadingPreviews.includes(modelData)
+                        flat: true
+                        icon.name: loading ? "view-refresh" : "insert-link"
+                        enabled: !loading
+                        text: loading ? i18nc("@info", "Loading a preview of %1…", modelData)
+                                      : i18nc("@action:button", "Preview %1", modelData)
+                        width: Math.min(implicitWidth, parent.width)
+                        onClicked: page.loadPreview(modelData)
+                    }
+                }
+            }
+            Repeater {
+                model: page.editing ? [] : page.previews
+                delegate: LinkPreview {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    Layout.maximumWidth: Kirigami.Units.gridUnit * 24
+                    preview: modelData.display
+                    removable: true
+                    compact: true
+                    onRemoveRequested: page.previews = page.previews.filter(p => p.url !== modelData.url)
                 }
             }
 
@@ -626,13 +817,38 @@ Kirigami.ScrollablePage {
                 spacing: Kirigami.Units.smallSpacing
 
                 QQC2.ToolButton {
-                    icon.name: "mail-attachment"
-                    text: i18nc("@action:button", "Send a File…")
+                    id: attachButton
+                    icon.name: "list-add"
+                    text: i18nc("@action:button", "Attach")
                     display: QQC2.AbstractButton.IconOnly
-                    enabled: !page.account.transfers.uploading
-                    onClicked: attachDialog.open()
+                    onClicked: attachMenu.popup(attachButton, 0, -attachMenu.implicitHeight)
                     QQC2.ToolTip.text: text
                     QQC2.ToolTip.visible: hovered
+                    QQC2.Menu {
+                        id: attachMenu
+                        QQC2.MenuItem {
+                            icon.name: "mail-attachment"
+                            text: i18nc("@action:inmenu", "Send a File…")
+                            enabled: !page.account.transfers.uploading
+                            onTriggered: attachDialog.open()
+                        }
+                        QQC2.MenuItem {
+                            icon.name: "office-chart-bar"
+                            text: i18nc("@action:inmenu", "Create a Poll…")
+                            onTriggered: {
+                                const dialog = pollDialog.createObject(page.QQC2.Overlay.overlay)
+                                dialog.closed.connect(dialog.destroy)
+                                dialog.open()
+                            }
+                        }
+                    }
+                }
+
+                Component {
+                    id: pollDialog
+                    CreatePollDialog {
+                        onAccepted: timeline.sendPoll(question, answers, maxSelections, disclosed)
+                    }
                 }
 
                 QQC2.ScrollView {
@@ -686,6 +902,7 @@ Kirigami.ScrollablePage {
                             if (page.editing) {
                                 return
                             }
+                            previewOfferTimer.restart()
                             if (length > 0) {
                                 typingNotifier.typing()
                             } else {

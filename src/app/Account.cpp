@@ -3,13 +3,19 @@
 
 #include "RoomListModel.h"
 #include "core/AccountStore.h"
+#include "core/Blurhash.h"
+#include "core/MatrixUri.h"
 #include "core/Preferences.h"
 #include "core/ExecClient.h"
 #include "core/GomuksHttp.h"
 #include "core/Outbox.h"
+#include "core/ServerUrl.h"
 #include "core/Session.h"
 
+#include <KLocalizedString>
 #include <QJSEngine>
+#include <QJsonDocument>
+#include <QNetworkReply>
 #include <QJsonArray>
 #include <QTimer>
 #include <QJsonObject>
@@ -373,6 +379,100 @@ void Account::joinRoom(const QString &roomIdOrAlias, const QJSValue &done)
     });
 }
 
+void Account::joinRoomVia(const QString &roomIdOrAlias, const QStringList &via, const QJSValue &done)
+{
+    QJsonObject params{{u"room_id_or_alias"_s, roomTarget(roomIdOrAlias)}};
+    if (!via.isEmpty()) {
+        params.insert(u"via"_s, QJsonArray::fromStringList(via));
+    }
+    m_exec->exec(u"join_room"_s, params, ExecMode::Write, this, [this, done](const ExecResult &result) mutable {
+        if (!result.ok()) {
+            if (done.isCallable()) {
+                done.call({QJSValue(QString()), QJSValue(errorText(result))});
+            }
+            return;
+        }
+        whenRoomKnown(this, result.data.toObject().value(u"room_id"_s).toString(), done);
+    });
+}
+
+QVariantMap Account::resolveLink(const QString &link) const
+{
+    const auto uri = MatrixUri::parseAny(link);
+    if (!uri) {
+        return {};
+    }
+    QVariantMap result{
+        {u"kind"_s, uri->isUser() ? u"user"_s : u"room"_s},
+        {u"identifier"_s, uri->identifier},
+        {u"eventId"_s, uri->eventId},
+        {u"via"_s, uri->via},
+    };
+    if (!uri->isUser()) {
+        for (const QString &roomId : m_store->roomIds()) {
+            const RoomData *room = m_store->room(roomId);
+            if (room && (roomId == uri->identifier || (uri->isRoomAlias() && room->meta.canonicalAlias == uri->identifier))) {
+                result.insert(u"joinedRoomId"_s, roomId);
+                break;
+            }
+        }
+    }
+    return result;
+}
+
+void Account::urlPreview(const QString &url, bool encrypt, const QJSValue &done)
+{
+    QUrl request = gomuksUrl(m_server, {u"url_preview"_s});
+    request.setQuery((encrypt ? u"encrypt=true&url="_s : u"encrypt=false&url="_s) + QString::fromLatin1(QUrl::toPercentEncoding(url)));
+    m_http->ensureToken([this, request, done](const AuthResult &auth) {
+        auto reply_ = [this, done](const QJsonObject &preview, const QString &error) {
+            QJSValue callback = done;
+            QJSEngine *engine = qjsEngine(this);
+            if (callback.isCallable() && engine) {
+                callback.call({engine->toScriptValue(preview), engine->toScriptValue(displayPreview(preview)), QJSValue(error)});
+            }
+        };
+        if (auth.outcome != AuthResult::Success) {
+            reply_({}, i18nc("@info", "Not logged in to gomuks"));
+            return;
+        }
+        QNetworkReply *reply = m_http->nam()->get(m_http->authorizedRequest(request));
+        reply->setParent(this);
+        connect(reply, &QNetworkReply::finished, this, [reply, reply_] {
+            reply->deleteLater();
+            const HttpResponse response = GomuksHttp::readResponse(reply);
+            const QJsonObject body = QJsonDocument::fromJson(response.body).object();
+            if (!response.isSuccess()) {
+                reply_({}, body.value(u"error"_s).toString(response.errorString));
+                return;
+            }
+            reply_(body, {});
+        });
+    });
+}
+
+QVariantMap Account::displayPreview(const QJsonObject &preview) const
+{
+    const QJsonObject encryption = preview.value(u"beeper:image:encryption"_s).toObject();
+    const QString mxc = encryption.isEmpty() ? preview.value(u"og:image"_s).toString() : encryption.value(u"url"_s).toString();
+    QString url = preview.value(u"og:url"_s).toString();
+    if (url.isEmpty()) {
+        url = preview.value(u"matched_url"_s).toString();
+    }
+    return {
+        {u"url"_s, url},
+        {u"title"_s, preview.value(u"og:title"_s).toString()},
+        {u"description"_s, preview.value(u"og:description"_s).toString()},
+        {u"siteName"_s, preview.value(u"og:site_name"_s).toString()},
+        {u"imageUrl"_s, mediaUrl(mxc, !encryption.isEmpty())},
+        {u"imageWidth"_s, preview.value(u"og:image:width"_s).toInt()},
+        {u"imageHeight"_s, preview.value(u"og:image:height"_s).toInt()},
+        {u"blurhashUrl"_s, Blurhash::isValid(preview.value(u"matrix:image:blurhash"_s).toString())
+                               ? QUrl(u"image://blurhash/"_s + QString::fromLatin1(preview.value(u"matrix:image:blurhash"_s).toString().toLatin1().toHex()))
+                               : QUrl()},
+    };
+}
+
 void Account::createRoom(const QString &name, const QString &topic, bool isPublic, bool encrypted, const QJSValue &done)
 {
     QJsonObject params{
@@ -464,7 +564,7 @@ void Account::exec(const QString &command, const QVariant &params, bool write, c
         }
         const QString error = result.ok() ? QString() : (result.message.isEmpty() ? result.errcode : result.message);
         QJSEngine *engine = qjsEngine(this);
-        callback.call({QJSValue(error), engine ? engine->toScriptValue(result.data.toVariant()) : QJSValue()});
+        callback.call({QJSValue(error), engine ? engine->toScriptValue(result.data) : QJSValue()});
     });
 }
 

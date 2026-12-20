@@ -56,6 +56,8 @@ ColumnLayout {
             { key: "ctrl_enter_send", name: i18nc("@option:check", "Send with Ctrl+Enter"),
               description: i18nc("@info", "Enter alone starts a new line.") },
             { key: "show_room_emoji_packs", name: i18nc("@option:check", "Offer the room's emoji packs") },
+            { key: "send_bundled_url_previews", name: i18nc("@option:check", "Offer previews of links in messages"),
+              description: i18nc("@info", "The preview is made when asked and sent with the message.") },
         ] },
         { title: i18nc("@title:group", "Room list"), items: [
             { key: "room_list_preview", name: i18nc("@option:check", "Show message previews") },

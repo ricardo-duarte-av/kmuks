@@ -194,6 +194,20 @@ public:
     Q_INVOKABLE void startDirectChat(const QString &userId, const QJSValue &done = {});
     /** Joins a room by ID or alias (#room:server), or a matrix.to link to one. */
     Q_INVOKABLE void joinRoom(const QString &roomIdOrAlias, const QJSValue &done = {});
+    /** Joins with servers to join through (from a link's via=). */
+    Q_INVOKABLE void joinRoomVia(const QString &roomIdOrAlias, const QStringList &via, const QJSValue &done = {});
+    /**
+     * What a link points at in Matrix: {kind: "user" or "room", identifier, eventId, via,
+     * joinedRoomId (if the user is in that room)}; empty for other links.
+     */
+    Q_INVOKABLE QVariantMap resolveLink(const QString &link) const;
+    /**
+     * Asks gomuks for a preview of @p url (its image uploaded, encrypted if @p encrypt), to
+     * attach to a message: @p done(preview as sent, the preview for display, error).
+     */
+    Q_INVOKABLE void urlPreview(const QString &url, bool encrypt, const QJSValue &done);
+    /** A link preview (com.beeper.linkpreviews item) for display: see TimelineModel's previews. */
+    QVariantMap displayPreview(const QJsonObject &preview) const;
     /** Creates a room; @p done(roomId, error). */
     Q_INVOKABLE void createRoom(const QString &name, const QString &topic, bool isPublic, bool encrypted, const QJSValue &done = {});
     Q_INVOKABLE void leaveRoom(const QString &roomId, const QJSValue &done = {});

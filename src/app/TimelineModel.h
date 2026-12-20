@@ -42,6 +42,12 @@ class TimelineModel : public QAbstractListModel, public QQmlParserStatus
     Q_PROPERTY(QString typingText READ typingText NOTIFY typingChanged)
     /** gomuks' preferences as they apply in this room, for the delegates (by key). */
     Q_PROPERTY(QVariantMap prefs READ prefs NOTIFY prefsChanged)
+    /** The pinned messages (m.room.pinned_events), newest pin last. */
+    Q_PROPERTY(QStringList pinnedEventIds READ pinnedEventIds NOTIFY roomChanged)
+    /** Whether the user may change the pinned messages. */
+    Q_PROPERTY(bool canPin READ canPin NOTIFY roomChanged)
+    /** Goes up when messages were fetched or changed (for previews of them outside the timeline). */
+    Q_PROPERTY(int fetchRevision MEMBER m_fetchRevision NOTIFY eventFetched)
 
 public:
     enum Roles {
@@ -88,6 +94,14 @@ public:
         /** For videos that are really GIFs (bridged); for images, whether it is a GIF. */
         IsGifRole,
         MimeTypeRole,
+        /** For a poll: {question, answers: [{id, text}], maxSelections, disclosed}. */
+        PollRole,
+        /** For a location: {latitude, longitude, description, uri}. */
+        LocationRole,
+        /** Link previews the sender attached: [{url, title, description, siteName, imageUrl, imageWidth, imageHeight, blurhash}]. */
+        PreviewsRole,
+        /** For a message sent as another profile (MSC4144): the name of who really sent it. */
+        ViaSenderRole,
         CanEditRole,
         /** Others whose read receipt is at this message: [{ userId, name, avatar }]. */
         ReadByRole,
@@ -113,6 +127,16 @@ public:
         return m_account;
     }
     void setAccount(Account *account);
+    QStringList pinnedEventIds() const;
+    bool canPin() const;
+    /** Pins or unpins @p eventId; @p done gets an error, or nothing. */
+    Q_INVOKABLE void setPinned(const QString &eventId, bool pinned);
+    /** A one-line text for any message of the room (fetched if not loaded): for pins. */
+    Q_INVOKABLE QString messagePreview(const QString &eventId);
+    /** A message's text as first sent, before any edit. */
+    Q_INVOKABLE QString originalText(const QString &eventId) const;
+    /** The sender's name of a message, if known. */
+    Q_INVOKABLE QString messageSender(const QString &eventId) const;
     QVariantMap prefs() const
     {
         return m_prefs;
@@ -152,7 +176,7 @@ public:
     /** Loads an older page of history, unless already loading or at the start of the room. */
     Q_INVOKABLE void loadMore();
     /** Sends a text message (markdown, handled by gomuks), optionally as a reply. */
-    Q_INVOKABLE void sendText(const QString &text, const QString &replyToEventId = {}, const QStringList &mentions = {});
+    Q_INVOKABLE void sendText(const QString &text, const QString &replyToEventId = {}, const QStringList &mentions = {}, const QVariantList &previews = {});
     /** Replaces the text of one of our own messages. */
     /**
      * Sends @p text as the command @p command ({source, command, arguments}, from
@@ -168,6 +192,12 @@ public:
     /** Reacts with @p key: an emoji, or a custom emoji's mxc URI (with its @p shortcode). */
     Q_INVOKABLE void react(const QString &eventId, const QString &key, const QString &shortcode = {});
     /** Sends a sticker from an image pack: {mxc, body, info} as EmojiPickerModel::choose gives. */
+    /** Votes in the poll @p pollEventId: @p answerIds (empty takes the vote back). */
+    Q_INVOKABLE void votePoll(const QString &pollEventId, const QStringList &answerIds);
+    /** Starts a poll (MSC3381). Results show to voters as they vote if @p disclosed, else when it ends. */
+    Q_INVOKABLE void sendPoll(const QString &question, const QStringList &answers, int maxSelections, bool disclosed);
+    /** Ends the poll @p pollEventId (its creator, or a moderator). */
+    Q_INVOKABLE void endPoll(const QString &pollEventId);
     Q_INVOKABLE void sendSticker(const QVariantMap &sticker, const QString &replyToEventId = {});
     Q_INVOKABLE void redact(const QString &eventId, const QString &reason = {});
     /** Marks the newest event as read, if it isn't already. */
@@ -190,6 +220,7 @@ Q_SIGNALS:
     void roomChanged();
     void typingChanged();
     void prefsChanged();
+    void eventFetched();
     /** gomuks' answer to one of its commands, as HTML (or an error, as plain text). */
     void commandReply(const QString &html, bool error);
 
@@ -255,6 +286,7 @@ private:
     bool m_paginating = false;
     bool m_completed = false;
     TimelineFilter m_filter;
+    int m_fetchRevision = 0;
     QVariantMap m_prefs;
     bool m_roomLoaded = false;
     QString m_error;

@@ -71,6 +71,10 @@ public:
     bool isRoomVisible(const Account *account, const QString &roomId) const;
     /** Asks the window to show @p roomId of @p account (from a notification, for instance). */
     Q_INVOKABLE void requestRoom(kmuks::Account *account, const QString &roomId);
+    /** Asks the window to follow a link (matrix: from the command line or the desktop). */
+    void requestLink(const QString &link);
+    /** A link asked for before the window was ready; taken once. */
+    Q_INVOKABLE QString takePendingLink();
 
     /** Reads the saved accounts and their passwords, and connects them. */
     void load();
@@ -93,6 +97,7 @@ Q_SIGNALS:
     void accountAdded(kmuks::Account *account);
     void accountRemoved(kmuks::Account *account);
     void roomRequested(kmuks::Account *account, const QString &roomId);
+    void linkRequested(const QString &link);
     void passwordUpdateFailed(kmuks::Account *account, const QString &message);
 
 private Q_SLOTS:
@@ -112,5 +117,6 @@ private:
     QString m_visibleRoom;
     bool m_loaded = false;
     bool m_busy = false;
+    QString m_pendingLink;
 };
 }

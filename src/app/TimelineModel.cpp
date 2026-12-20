@@ -4,6 +4,7 @@
 #include "Account.h"
 #include "core/Blurhash.h"
 #include "core/Buttons.h"
+#include "core/PowerLevels.h"
 #include "core/Preferences.h"
 #include "core/ExecClient.h"
 
@@ -421,6 +422,9 @@ void TimelineModel::connectStore()
     m_connections << connect(s, &AccountStore::eventsUpdated, this, [this](const QString &roomId, const QList<qint64> &rowIds) {
         if (roomId == m_roomId) {
             eventsUpdated(rowIds);
+            // Edited or deleted messages shown outside the timeline (pins) may have changed.
+            ++m_fetchRevision;
+            Q_EMIT eventFetched();
         }
     });
     m_connections << connect(s, &AccountStore::pendingChanged, this, [this](const QString &roomId) {
@@ -439,7 +443,12 @@ void TimelineModel::connectStore()
         }
     });
     m_connections << connect(s, &AccountStore::roomStateLoaded, this, [this](const QString &roomId) {
-        if (roomId == m_roomId && !m_items.isEmpty()) {
+        if (roomId != m_roomId) {
+            return;
+        }
+        // Power levels and pins may only now be known.
+        Q_EMIT roomChanged();
+        if (!m_items.isEmpty()) {
             Q_EMIT dataChanged(index(0), index(int(m_items.size()) - 1), {SenderNameRole, SenderAvatarRole, TextRole});
         }
     });
@@ -463,6 +472,84 @@ void TimelineModel::connectStore()
     m_connections << connect(s, &AccountStore::cleared, this, [this] {
         reload();
     });
+}
+
+QStringList TimelineModel::pinnedEventIds() const
+{
+    QStringList ids;
+    if (const RoomData *data = room()) {
+        if (const EventPtr pins = data->stateEvent(u"m.room.pinned_events"_s)) {
+            for (const QJsonValue &id : pins->content.value(u"pinned"_s).toArray()) {
+                if (id.isString() && !ids.contains(id.toString())) {
+                    ids << id.toString();
+                }
+            }
+        }
+    }
+    return ids;
+}
+
+bool TimelineModel::canPin() const
+{
+    const RoomData *data = room();
+    return data && m_account && canSendState(*data, m_account->userId(), u"m.room.pinned_events"_s);
+}
+
+void TimelineModel::setPinned(const QString &eventId, bool pinned)
+{
+    if (!m_account || eventId.isEmpty()) {
+        return;
+    }
+    QStringList ids = pinnedEventIds();
+    if (pinned == ids.contains(eventId)) {
+        return;
+    }
+    if (pinned) {
+        ids << eventId;
+    } else {
+        ids.removeAll(eventId);
+    }
+    QJsonObject content;
+    if (const RoomData *data = room()) {
+        if (const EventPtr pins = data->stateEvent(u"m.room.pinned_events"_s)) {
+            content = pins->content;
+        }
+    }
+    content.insert(u"pinned"_s, QJsonArray::fromStringList(ids));
+    const QJsonObject params{
+        {u"room_id"_s, m_roomId},
+        {u"type"_s, u"m.room.pinned_events"_s},
+        {u"state_key"_s, QString()},
+        {u"content"_s, content},
+    };
+    m_account->exec()->exec(u"set_state"_s, params, ExecMode::Write, this, [this](const ExecResult &result) {
+        if (!result.ok()) {
+            Q_EMIT commandReply(result.message.isEmpty() ? result.errcode : result.message, true);
+        }
+    });
+}
+
+QString TimelineModel::messagePreview(const QString &eventId)
+{
+    const RoomData *data = room();
+    if (data && !data->eventById(eventId)) {
+        requestEvent(eventId);
+    }
+    return replyText(eventId);
+}
+
+QString TimelineModel::originalText(const QString &eventId) const
+{
+    const RoomData *data = room();
+    const EventPtr event = data ? data->eventById(eventId) : nullptr;
+    return event ? event->effectiveContent().value(u"body"_s).toString() : QString();
+}
+
+QString TimelineModel::messageSender(const QString &eventId) const
+{
+    const RoomData *data = room();
+    const EventPtr event = data ? data->eventById(eventId) : nullptr;
+    return event ? senderName(event->sender) : QString();
 }
 
 QString TimelineModel::inlineImages(const QString &html) const
@@ -529,7 +616,8 @@ void TimelineModel::updatePreferences(bool reloadIfNeeded)
     m_filter = filter;
     QVariantMap values;
     for (const char *key : {"display_read_receipts", "show_media_previews", "autoplay_gifs", "show_inline_images", "render_url_previews",
-                            "show_date_separators", "max_image_width", "ctrl_enter_send", "show_room_emoji_packs"}) {
+                            "show_date_separators", "max_image_width", "ctrl_enter_send", "show_room_emoji_packs",
+                            "send_bundled_url_previews"}) {
         values.insert(QLatin1String(key), prefs->get(QLatin1String(key), m_roomId));
     }
     if (values != m_prefs) {
@@ -954,10 +1042,12 @@ void TimelineModel::requestEvent(const QString &eventId)
                                 if (isThreadMode() && eventId == m_threadRootId) {
                                     refreshThread();
                                 }
+                                ++m_fetchRevision;
+                                Q_EMIT eventFetched();
                             });
 }
 
-void TimelineModel::sendText(const QString &text, const QString &replyToEventId, const QStringList &mentions)
+void TimelineModel::sendText(const QString &text, const QString &replyToEventId, const QStringList &mentions, const QVariantList &previews)
 {
     const QString trimmed = text.trimmed();
     if (!m_account || trimmed.isEmpty()) {
@@ -1002,6 +1092,9 @@ void TimelineModel::sendText(const QString &text, const QString &replyToEventId,
                 params.insert(u"mentions"_s, QJsonObject{{u"user_ids"_s, userIds}, {u"room"_s, mentionsRoom}});
             }
         }
+    }
+    if (!previews.isEmpty()) {
+        params.insert(u"url_previews"_s, QJsonArray::fromVariantList(previews));
     }
     m_account->outbox()->enqueue(m_roomId, u"send_message"_s, params);
 }
@@ -1129,6 +1222,62 @@ void TimelineModel::react(const QString &eventId, const QString &key, const QStr
         content.insert(u"com.beeper.reaction.shortcode"_s, QString(u':' + shortcode + u':'));
     }
     m_account->outbox()->enqueue(m_roomId, u"send_event"_s, QJsonObject{{u"room_id"_s, m_roomId}, {u"type"_s, u"m.reaction"_s}, {u"content"_s, content}});
+}
+
+void TimelineModel::votePoll(const QString &pollEventId, const QStringList &answerIds)
+{
+    if (!m_account || pollEventId.isEmpty()) {
+        return;
+    }
+    const QJsonObject content{
+        {u"m.relates_to"_s, QJsonObject{{u"rel_type"_s, u"m.reference"_s}, {u"event_id"_s, pollEventId}}},
+        {u"org.matrix.msc3381.poll.response"_s, QJsonObject{{u"answers"_s, QJsonArray::fromStringList(answerIds)}}},
+    };
+    m_account->outbox()->enqueue(m_roomId,
+                                 u"send_event"_s,
+                                 QJsonObject{{u"room_id"_s, m_roomId}, {u"type"_s, u"org.matrix.msc3381.poll.response"_s}, {u"content"_s, content}});
+}
+
+void TimelineModel::sendPoll(const QString &question, const QStringList &answers, int maxSelections, bool disclosed)
+{
+    if (!m_account || question.trimmed().isEmpty() || answers.size() < 2) {
+        return;
+    }
+    QJsonArray answerList;
+    QString fallback = question.trimmed();
+    for (qsizetype i = 0; i < answers.size(); ++i) {
+        const QString text = answers.at(i).trimmed();
+        answerList.append(QJsonObject{{u"id"_s, QString::number(i + 1)}, {u"org.matrix.msc1767.text"_s, text}});
+        fallback += u"\n"_s + QString::number(i + 1) + u". "_s + text;
+    }
+    const QJsonObject content{
+        {u"org.matrix.msc3381.poll.start"_s,
+         QJsonObject{
+             {u"kind"_s, disclosed ? u"org.matrix.msc3381.poll.disclosed"_s : u"org.matrix.msc3381.poll.undisclosed"_s},
+             {u"max_selections"_s, qBound(1, maxSelections, int(answers.size()))},
+             {u"question"_s, QJsonObject{{u"org.matrix.msc1767.text"_s, question.trimmed()}}},
+             {u"answers"_s, answerList},
+         }},
+        {u"org.matrix.msc1767.text"_s, fallback},
+    };
+    m_account->outbox()->enqueue(m_roomId,
+                                 u"send_event"_s,
+                                 QJsonObject{{u"room_id"_s, m_roomId}, {u"type"_s, u"org.matrix.msc3381.poll.start"_s}, {u"content"_s, content}});
+}
+
+void TimelineModel::endPoll(const QString &pollEventId)
+{
+    if (!m_account || pollEventId.isEmpty()) {
+        return;
+    }
+    const QJsonObject content{
+        {u"m.relates_to"_s, QJsonObject{{u"rel_type"_s, u"m.reference"_s}, {u"event_id"_s, pollEventId}}},
+        {u"org.matrix.msc3381.poll.end"_s, QJsonObject()},
+        {u"org.matrix.msc1767.text"_s, u"Ended the poll"_s},
+    };
+    m_account->outbox()->enqueue(m_roomId,
+                                 u"send_event"_s,
+                                 QJsonObject{{u"room_id"_s, m_roomId}, {u"type"_s, u"org.matrix.msc3381.poll.end"_s}, {u"content"_s, content}});
 }
 
 void TimelineModel::sendSticker(const QVariantMap &sticker, const QString &replyToEventId)
@@ -1481,6 +1630,30 @@ QVariantList TimelineModel::reactions(const Event &event) const
     return out;
 }
 
+namespace
+{
+/** MSC4144: the profile a message is sent as (bridges, bots speaking for others), if valid. */
+QJsonObject perMessageProfile(const Event *event)
+{
+    if (!event) {
+        return {};
+    }
+    const QString type = event->effectiveType();
+    if (type != u"m.room.message"_s && type != u"m.sticker"_s) {
+        return {};
+    }
+    const QJsonValue value = event->effectiveContent().value(u"com.beeper.per_message_profile"_s);
+    const QJsonObject profile = value.toObject();
+    for (const char *key : {"id", "displayname", "avatar_url"}) {
+        const QJsonValue field = profile.value(QLatin1String(key));
+        if (!field.isUndefined() && !field.isString()) {
+            return {};
+        }
+    }
+    return profile;
+}
+}
+
 int TimelineModel::rowCount(const QModelIndex &parent) const
 {
     return parent.isValid() ? 0 : int(m_items.size());
@@ -1503,13 +1676,23 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
         return event ? event->eventId : QString();
     case SenderRole:
         return sender;
-    case SenderNameRole:
-        return senderName(sender);
-    case SenderAvatarRole:
+    case SenderNameRole: {
+        const QString name = perMessageProfile(event.get()).value(u"displayname"_s).toString();
+        return name.isEmpty() ? senderName(sender) : name;
+    }
+    case SenderAvatarRole: {
+        const QJsonObject profile = perMessageProfile(event.get());
+        if (!profile.isEmpty()) {
+            return m_account->mediaUrl(profile.value(u"avatar_url"_s).toString(), false, true);
+        }
         return senderAvatar(sender);
+    }
+    case ViaSenderRole:
+        return perMessageProfile(event.get()).isEmpty() ? QString() : senderName(sender);
     case SenderColorRole: {
         int sum = 0;
-        for (const QChar c : sender) {
+        const QString profileId = perMessageProfile(event.get()).value(u"id"_s).toString();
+        for (const QChar c : profileId.isEmpty() ? sender : profileId) {
             sum += c.unicode();
         }
         return sum % 10;
@@ -1536,6 +1719,8 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
         case ItemKind::Audio:
         case ItemKind::File:
         case ItemKind::Gallery:
+        case ItemKind::Poll:
+        case ItemKind::Location:
             // Only a caption; the file name is shown with the attachment.
             if (display.caption.isEmpty()) {
                 return QString();
@@ -1582,7 +1767,8 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
         }
         const QString olderSender = olderEvent ? olderEvent->sender : m_account->userId();
         const ItemKind olderKind = content(olderItem).kind;
-        return olderSender != sender || olderDate != date || timestamp - olderTs > GroupGapMs || olderKind == ItemKind::State
+        const bool otherProfile = perMessageProfile(olderEvent.get()).value(u"id"_s) != perMessageProfile(event.get()).value(u"id"_s);
+        return olderSender != sender || otherProfile || olderDate != date || timestamp - olderTs > GroupGapMs || olderKind == ItemKind::State
             || content(item).kind == ItemKind::State;
     }
     case MediaUrlRole: {
@@ -1745,6 +1931,89 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
     }
     case MimeTypeRole:
         return content(item).media.mimeType;
+    case PreviewsRole: {
+        const QJsonObject previewContent = content(item).content;
+        QJsonValue list = previewContent.value(u"com.beeper.linkpreviews"_s);
+        if (!list.isArray()) {
+            list = previewContent.value(u"m.url_previews"_s);
+        }
+        QVariantList previews;
+        for (const QJsonValue &value : list.toArray()) {
+            const QVariantMap preview = m_account->displayPreview(value.toObject());
+            if (!preview.value(u"title"_s).toString().isEmpty() || !preview.value(u"imageUrl"_s).toUrl().isEmpty()) {
+                previews << preview;
+            }
+        }
+        return previews;
+    }
+    case LocationRole: {
+        const QJsonObject locationContent = content(item).content;
+        QString uri = locationContent.value(u"geo_uri"_s).toString();
+        const QJsonObject location = locationContent.value(u"org.matrix.msc3488.location"_s).toObject();
+        if (uri.isEmpty()) {
+            uri = location.value(u"uri"_s).toString();
+        }
+        // geo:<latitude>,<longitude>[,<altitude>][;u=<uncertainty>]
+        static const QRegularExpression geo(uR"re(^geo:(-?[0-9.]+),(-?[0-9.]+))re"_s);
+        const QRegularExpressionMatch match = geo.match(uri);
+        if (!match.hasMatch()) {
+            return QVariant();
+        }
+        QString description = location.value(u"description"_s).toString();
+        if (description.isEmpty()) {
+            const QString body = locationContent.value(u"body"_s).toString();
+            // Clients often put the URI in the body; that's no description.
+            if (!body.contains(u"geo:"_s)) {
+                description = body;
+            }
+        }
+        return QVariantMap{
+            {u"latitude"_s, match.captured(1).toDouble()},
+            {u"longitude"_s, match.captured(2).toDouble()},
+            {u"description"_s, description},
+            {u"uri"_s, uri},
+        };
+    }
+    case PollRole: {
+        const QJsonObject pollContent = content(item).content;
+        QJsonObject start = pollContent.value(u"org.matrix.msc3381.poll.start"_s).toObject();
+        if (start.isEmpty()) {
+            start = pollContent.value(u"m.poll"_s).toObject();
+        }
+        // Text in either the unstable form ("org.matrix.msc1767.text") or the stable one.
+        auto text = [](const QJsonObject &object) {
+            const QString unstable = object.value(u"org.matrix.msc1767.text"_s).toString();
+            if (!unstable.isEmpty()) {
+                return unstable;
+            }
+            for (const QJsonValue &part : object.value(u"m.text"_s).toArray()) {
+                const QString body = part.toObject().value(u"body"_s).toString();
+                if (!body.isEmpty()) {
+                    return body;
+                }
+            }
+            return object.value(u"body"_s).toString();
+        };
+        QVariantList answers;
+        for (const QJsonValue &value : start.value(u"answers"_s).toArray()) {
+            const QJsonObject answer = value.toObject();
+            const QString id = answer.value(u"id"_s).toString(answer.value(u"m.id"_s).toString());
+            if (!id.isEmpty()) {
+                answers << QVariantMap{{u"id"_s, id}, {u"text"_s, text(answer)}};
+            }
+        }
+        int maxSelections = start.value(u"max_selections"_s).toInt();
+        if (maxSelections <= 0 || maxSelections > answers.size()) {
+            maxSelections = int(answers.size());
+        }
+        const QString kind = start.value(u"kind"_s).toString();
+        return QVariantMap{
+            {u"question"_s, text(start.value(u"question"_s).toObject())},
+            {u"answers"_s, answers},
+            {u"maxSelections"_s, maxSelections},
+            {u"disclosed"_s, !kind.endsWith(u"undisclosed"_s)},
+        };
+    }
     case GalleryRole: {
         const DisplayContent &display = content(item);
         QVariantList list;
@@ -1813,6 +2082,10 @@ QHash<int, QByteArray> TimelineModel::roleNames() const
         {WaveformRole, "waveform"},
         {IsGifRole, "isGif"},
         {MimeTypeRole, "mimeType"},
+        {PollRole, "poll"},
+        {LocationRole, "location"},
+        {PreviewsRole, "previews"},
+        {ViaSenderRole, "viaSender"},
         {CanEditRole, "canEdit"},
         {ReadByRole, "readBy"},
         {UnreadMarkerRole, "unreadMarker"},

@@ -3,6 +3,7 @@
 
 #include "Account.h"
 #include "core/AccountStore.h"
+#include "core/PowerLevels.h"
 
 #include <KLocalizedString>
 
@@ -91,24 +92,7 @@ void MemberListModel::connectStore()
 int MemberListModel::powerLevel(const QString &userId) const
 {
     const RoomData *room = m_account ? m_account->store()->room(m_roomId) : nullptr;
-    const EventPtr levels = room ? room->stateEvent(u"m.room.power_levels"_s) : nullptr;
-    if (!levels) {
-        // Without power levels, the creator is the admin.
-        const EventPtr create = room ? room->stateEvent(u"m.room.create"_s) : nullptr;
-        return create && create->sender == userId ? 100 : 0;
-    }
-    const QJsonObject content = levels->content;
-    const QJsonObject users = content.value(u"users"_s).toObject();
-    if (users.contains(userId)) {
-        return users.value(userId).toInt();
-    }
-    // Room v12: creators are above every power level.
-    const EventPtr create = room->stateEvent(u"m.room.create"_s);
-    if (create && (create->sender == userId || create->content.value(u"additional_creators"_s).toArray().contains(userId))
-        && create->content.value(u"room_version"_s).toString().toInt() >= 12) {
-        return 150;
-    }
-    return content.value(u"users_default"_s).toInt();
+    return room ? userPowerLevel(*room, userId) : 0;
 }
 
 QVariantMap MemberListModel::memberInfo(const QString &userId) const

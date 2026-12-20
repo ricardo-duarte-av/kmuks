@@ -53,6 +53,15 @@ Kirigami.Page {
         roomList.showRoom(roomId)
     }
 
+    /** Someone's page in the side panel: with what they are in the open room, if one is. */
+    function openUser(userId) {
+        if (view.roomPage) {
+            view.roomPage.openUser(userId, userId, "")
+        } else {
+            view.openSidePanel(Qt.resolvedUrl("UserPage.qml"), { account: view.account, userId: userId, displayName: userId })
+        }
+    }
+
     /** Shows @p component alone in the side panel, replacing what was there. */
     function openSidePanel(component, properties) {
         sideStack.clear(QQC2.StackView.Immediate)

@@ -51,6 +51,7 @@ const QList<Preferences::Definition> &Preferences::definitions()
         {u"show_room_emoji_packs"_s, u"bool"_s, true, Any},
         {u"max_image_width"_s, u"number"_s, 320, Any, {}, 80, 1920},
         {u"ctrl_enter_send"_s, u"bool"_s, false, Any},
+        {u"send_bundled_url_previews"_s, u"bool"_s, true, Any},
         {u"room_list_preview"_s, u"bool"_s, true, Any},
         {u"pin_favorites"_s, u"bool"_s, false, Global},
         {u"pin_low_priority"_s, u"bool"_s, false, Global},

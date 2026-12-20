@@ -340,6 +340,17 @@ bool AccountManager::isRoomVisible(const Account *account, const QString &roomId
     return m_visibleAccount == account && m_visibleRoom == roomId && QGuiApplication::applicationState() == Qt::ApplicationActive;
 }
 
+void AccountManager::requestLink(const QString &link)
+{
+    m_pendingLink = link;
+    Q_EMIT linkRequested(link);
+}
+
+QString AccountManager::takePendingLink()
+{
+    return std::exchange(m_pendingLink, QString());
+}
+
 void AccountManager::requestRoom(Account *account, const QString &roomId)
 {
     if (!m_accounts.contains(account)) {

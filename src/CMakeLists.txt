@@ -21,6 +21,7 @@ add_library(kmukscore STATIC
     core/BotCommands.cpp
     core/Emoji.cpp
     core/AudioWaveform.cpp
+    core/PowerLevels.cpp
 )
 # The emoji list (tools/generate-emoji.py).
 qt_add_resources(kmukscore kmukscore_data PREFIX /kmuks FILES data/emoji.json)
@@ -69,6 +70,10 @@ qt_add_qml_module(kmuks
         qml/SendFilesDialog.qml
         qml/VideoPlayer.qml
         qml/AudioPlayer.qml
+        qml/PollView.qml
+        qml/EditHistoryDialog.qml
+        qml/CreatePollDialog.qml
+        qml/LinkPreview.qml
         qml/PreferenceList.qml
         qml/RoomPreferencesPage.qml
         qml/ThreadPage.qml

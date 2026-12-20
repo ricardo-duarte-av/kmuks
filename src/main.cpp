@@ -176,6 +176,21 @@ int main(int argc, char *argv[])
                     send(QEvent::MouseButtonRelease, to, Qt::NoButton);
                 }
             }
+            // <dir>/rightclick holding "x y" clicks there with the right button.
+            QFile rightClick(grabDir + u"/rightclick"_s);
+            if (rightClick.open(QIODevice::ReadOnly)) {
+                const QList<QByteArray> p = rightClick.readAll().simplified().split(' ');
+                rightClick.remove();
+                if (p.size() == 2) {
+                    const QPointF at(p[0].toDouble(), p[1].toDouble());
+                    for (const QEvent::Type type : {QEvent::MouseMove, QEvent::MouseButtonPress, QEvent::MouseButtonRelease}) {
+                        const Qt::MouseButton button = type == QEvent::MouseMove ? Qt::NoButton : Qt::RightButton;
+                        const Qt::MouseButtons buttons = type == QEvent::MouseButtonPress ? Qt::RightButton : Qt::NoButton;
+                        QMouseEvent event(type, at, window->mapToGlobal(at), button, buttons, Qt::NoModifier);
+                        QCoreApplication::sendEvent(window, &event);
+                    }
+                }
+            }
             QFile sendFile(grabDir + u"/sendfile"_s);
             if (sendFile.open(QIODevice::ReadOnly)) {
                 const QString line = QString::fromUtf8(sendFile.readAll()).trimmed();
@@ -218,8 +233,19 @@ int main(int argc, char *argv[])
     applyTray();
     QObject::connect(kmuks::AppSettings::instance(), &kmuks::AppSettings::closeToTrayChanged, &app, applyTray);
 
-    QObject::connect(&service, &KDBusService::activateRequested, &app, [&engine](const QStringList &, const QString &) {
+    // Links given as arguments (matrix: URIs, matrix.to links): to this launch, or to a later
+    // one that only passes them on.
+    auto followLinks = [&accounts](const QStringList &arguments) {
+        for (const QString &argument : arguments.mid(1)) {
+            if (argument.startsWith(u"matrix:"_s) || argument.contains(u"matrix.to/#/"_s)) {
+                accounts.requestLink(argument);
+            }
+        }
+    };
+    followLinks(app.arguments());
+    QObject::connect(&service, &KDBusService::activateRequested, &app, [&engine, followLinks](const QStringList &arguments, const QString &) {
         raiseWindow(engine);
+        followLinks(arguments);
     });
 
     return app.exec();

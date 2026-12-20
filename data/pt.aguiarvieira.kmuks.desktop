@@ -11,3 +11,4 @@ Keywords=matrix;gomuks;chat;im;messaging;
 StartupNotify=true
 StartupWMClass=kmuks
 SingleMainWindow=true
+MimeType=x-scheme-handler/matrix;

@@ -51,6 +51,13 @@ QQC2.Control {
     required property bool isVoice
     required property var waveform
     required property bool isGif
+    required property var poll
+    required property var location
+    required property var previews
+    required property string viaSender
+    /** Whether the reader has revealed this message's spoilers. */
+    property bool spoilersShown: false
+    onEventIdChanged: spoilersShown = false
 
     required property bool canEdit
     required property var readBy
@@ -65,10 +72,15 @@ QQC2.Control {
     /** The full emoji picker, to react to this message. */
     signal reactionPickerRequested(string eventId, Item anchor)
 
+    Component {
+        id: editHistory
+        EditHistoryDialog {}
+    }
+
     /** What pressing an MSC4604 button does: open, copy, or run its command (asking for parameters). */
     function pressButton(button) {
         if (button.action === "link") {
-            Qt.openUrlExternally(button.target)
+            applicationWindow().openLink(button.target)
         } else if (button.action === "copy") {
             copyHelper.text = button.target
             copyHelper.selectAll()
@@ -110,8 +122,58 @@ QQC2.Control {
 
     hoverEnabled: true
     background: Rectangle {
-        color: Kirigami.Theme.hoverColor
-        opacity: root.hovered && !root.isState ? 0.15 : 0
+        readonly property bool flashing: root.ListView.view && root.ListView.view.flashEventId === root.eventId && root.eventId.length > 0
+        color: flashing ? Kirigami.Theme.highlightColor : Kirigami.Theme.hoverColor
+        opacity: flashing ? 0.3 : (root.hovered && !root.isState ? 0.15 : 0)
+        Behavior on opacity {
+            NumberAnimation {
+                duration: Kirigami.Units.longDuration
+            }
+        }
+    }
+
+    /**
+     * gomuks' spoilers (span.hicli-spoiler) as links that reveal them, in the colour of their
+     * background until then; the reason (span.spoiler-reason) small and grey.
+     */
+    function markSpoilers(html, shown) {
+        const grey = Kirigami.Theme.disabledTextColor
+        const opening = '<span class="hicli-spoiler"'
+        let out = ""
+        let at = 0
+        for (let start = html.indexOf(opening); start >= 0; start = html.indexOf(opening, at)) {
+            out += html.substring(at, start)
+            const tagEnd = html.indexOf(">", start)
+            // The closing tag that matches this span, past any spans inside it.
+            let depth = 1
+            let pos = tagEnd + 1
+            let close = -1
+            while (depth > 0) {
+                const nextOpen = html.indexOf("<span", pos)
+                const nextClose = html.indexOf("</span>", pos)
+                if (nextClose < 0) {
+                    break
+                }
+                if (nextOpen >= 0 && nextOpen < nextClose) {
+                    ++depth
+                    pos = nextOpen + 5
+                } else if (--depth === 0) {
+                    close = nextClose
+                } else {
+                    pos = nextClose + 7
+                }
+            }
+            if (close < 0) {
+                return html
+            }
+            const inner = html.substring(tagEnd + 1, close)
+            out += shown ? '<span style="background-color: ' + Kirigami.Theme.alternateBackgroundColor + '">' + inner + "</span>"
+                         : '<a href="kmuks:spoiler" style="text-decoration: none; background-color: ' + grey + "; color: " + grey + '">'
+                           + inner.replace(/<[^>]*>/g, "") + "</a>"
+            at = close + 7
+        }
+        out += html.substring(at)
+        return out.replace(/<span class="spoiler-reason">/g, '<span style="color: ' + grey + '; font-size: small">')
     }
 
     function copyText() {
@@ -217,7 +279,7 @@ QQC2.Control {
                     spacing: Kirigami.Units.smallSpacing
                     QQC2.Label {
                         anchors.baseline: timeLabel.baseline
-                        width: Math.min(implicitWidth, Math.max(0, header.width - timeLabel.implicitWidth - header.spacing))
+                        width: Math.min(implicitWidth, Math.max(0, header.width - timeLabel.implicitWidth - viaLabel.width - header.spacing * 2))
                         text: root.senderName
                         textFormat: Text.PlainText
                         font.bold: true
@@ -229,6 +291,18 @@ QQC2.Control {
                         HoverHandler {
                             cursorShape: Qt.PointingHandCursor
                         }
+                    }
+                    // MSC4144: sent as another profile by this account.
+                    QQC2.Label {
+                        id: viaLabel
+                        visible: root.viaSender.length > 0
+                        width: visible ? Math.min(implicitWidth, header.width / 3) : 0
+                        anchors.baseline: timeLabel.baseline
+                        text: i18nc("@info a message sent on someone's behalf", "via %1", root.viaSender)
+                        textFormat: Text.PlainText
+                        elide: Text.ElideRight
+                        font: Kirigami.Theme.smallFont
+                        opacity: 0.6
                     }
                     QQC2.Label {
                         id: timeLabel
@@ -270,12 +344,7 @@ QQC2.Control {
                 QQC2.AbstractButton {
                     Layout.fillWidth: true
                     visible: root.replyToEventId.length > 0
-                    onClicked: {
-                        const row = root.timeline.indexOfEvent(root.replyToEventId)
-                        if (row >= 0) {
-                            root.ListView.view.positionViewAtIndex(row, ListView.Center)
-                        }
-                    }
+                    onClicked: root.ListView.view.jumpToEvent(root.replyToEventId)
                     contentItem: RowLayout {
                         spacing: Kirigami.Units.smallSpacing
                         Rectangle {
@@ -545,6 +614,58 @@ QQC2.Control {
                     }
                 }
 
+                // A shared location: where it is, and a way to see it on a map.
+                QQC2.Control {
+                    visible: root.kind === "location" && !!root.location
+                    Layout.maximumWidth: Kirigami.Units.gridUnit * 24
+                    padding: Kirigami.Units.largeSpacing
+                    background: Rectangle {
+                        color: Kirigami.Theme.alternateBackgroundColor
+                        radius: Kirigami.Units.cornerRadius
+                    }
+                    contentItem: RowLayout {
+                        spacing: Kirigami.Units.largeSpacing
+                        Kirigami.Icon {
+                            source: "mark-location"
+                            Layout.preferredWidth: Kirigami.Units.iconSizes.medium
+                            Layout.preferredHeight: Kirigami.Units.iconSizes.medium
+                        }
+                        ColumnLayout {
+                            spacing: 0
+                            QQC2.Label {
+                                Layout.fillWidth: true
+                                text: root.location && root.location.description ? root.location.description : i18nc("@info", "Location")
+                                textFormat: Text.PlainText
+                                wrapMode: Text.Wrap
+                                font.bold: true
+                            }
+                            QQC2.Label {
+                                text: root.location ? "%1, %2".arg(root.location.latitude.toFixed(5)).arg(root.location.longitude.toFixed(5)) : ""
+                                font: Kirigami.Theme.smallFont
+                                opacity: 0.7
+                            }
+                        }
+                        QQC2.Button {
+                            text: i18nc("@action:button", "Open Map")
+                            icon.name: "map-flat"
+                            onClicked: Qt.openUrlExternally("https://www.openstreetmap.org/?mlat=%1&mlon=%2#map=16/%1/%2"
+                                                            .arg(root.location.latitude).arg(root.location.longitude))
+                        }
+                    }
+                }
+
+                PollView {
+                    visible: root.kind === "poll"
+                    Layout.fillWidth: true
+                    Layout.maximumWidth: Kirigami.Units.gridUnit * 24
+                    account: root.account
+                    timeline: root.timeline
+                    roomId: root.timeline.roomId
+                    eventId: root.eventId
+                    sender: root.sender
+                    poll: root.poll
+                }
+
                 VideoPlayer {
                     visible: root.kind === "video"
                     Layout.preferredWidth: implicitWidth
@@ -679,10 +800,14 @@ QQC2.Control {
                     TextEdit {
                         id: body
                         Layout.fillWidth: true
-                        text: (root.kind === "emote" ? "* " + root.senderName.replace(/&/g, "&amp;").replace(/</g, "&lt;") + " " + root.text
-                                                     : root.text)
-                              + (root.edited ? " <span style=\"color: " + Kirigami.Theme.disabledTextColor + "; font-size: small\">"
-                                               + i18nc("@info a message was edited", "(edited)") + "</span>" : "")
+                        readonly property bool hasSpoilers: root.text.includes("class=\"hicli-spoiler\"")
+                        // Spoilers: the text in the colour of its background until clicked.
+                        readonly property string shownText: hasSpoilers ? root.markSpoilers(root.text, root.spoilersShown) : root.text
+                        text: (root.kind === "emote" ? "* " + root.senderName.replace(/&/g, "&amp;").replace(/</g, "&lt;") + " " + shownText
+                                                     : shownText)
+                              + (root.edited ? " <a href=\"kmuks:edits\" style=\"color: " + Kirigami.Theme.disabledTextColor
+                                               + "; font-size: small; text-decoration: none\">"
+                                               + i18nc("@info a message was edited", "(edited)") + "</a>" : "")
                         textFormat: TextEdit.RichText
                         readOnly: true
                         selectByMouse: true
@@ -693,7 +818,22 @@ QQC2.Control {
                         font.pointSize: root.bigEmoji ? Kirigami.Theme.defaultFont.pointSize * 3 : Kirigami.Theme.defaultFont.pointSize
                         font.italic: root.kind === "redacted" || root.kind === "encrypted"
                         opacity: root.kind === "notice" || root.kind === "redacted" || root.kind === "encrypted" || root.sendState === "sending" ? 0.7 : 1
-                        onLinkActivated: link => Qt.openUrlExternally(link)
+                        onLinkActivated: link => {
+                            if (link === "kmuks:spoiler") {
+                                root.spoilersShown = true
+                            } else if (link === "kmuks:edits") {
+                                const dialog = editHistory.createObject(root.QQC2.Overlay.overlay, {
+                                    account: root.account,
+                                    roomId: root.timeline.roomId,
+                                    eventId: root.eventId,
+                                    original: root.timeline.originalText(root.eventId)
+                                })
+                                dialog.closed.connect(dialog.destroy)
+                                dialog.open()
+                            } else {
+                                applicationWindow().openLink(link)
+                            }
+                        }
                         HoverHandler {
                             cursorShape: body.hoveredLink.length > 0 ? Qt.PointingHandCursor : Qt.IBeamCursor
                         }
@@ -704,6 +844,17 @@ QQC2.Control {
                         text: root.timeText
                         font: Kirigami.Theme.smallFont
                         opacity: 0.6
+                    }
+                }
+
+                Repeater {
+                    model: root.timeline.prefs.render_url_previews !== false ? root.previews : []
+                    delegate: LinkPreview {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        Layout.maximumWidth: Kirigami.Units.gridUnit * 24
+                        preview: modelData
+                        showImage: root.timeline.prefs.show_media_previews !== false
                     }
                 }
 
@@ -989,6 +1140,14 @@ QQC2.Control {
                 icon.name: "smiley-add"
                 onTriggered: root.reactionPickerRequested(root.eventId, root)
             }
+        }
+        QQC2.MenuItem {
+            readonly property bool pinned: root.timeline.pinnedEventIds.includes(root.eventId)
+            visible: root.timeline.canPin && root.eventId.startsWith("$")
+            height: visible ? implicitHeight : 0
+            icon.name: pinned ? "window-unpin" : "pin"
+            text: pinned ? i18nc("@action:inmenu", "Unpin") : i18nc("@action:inmenu", "Pin")
+            onTriggered: root.timeline.setPinned(root.eventId, !pinned)
         }
         QQC2.MenuItem {
             visible: root.mediaMxc.length > 0
