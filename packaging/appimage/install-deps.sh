@@ -30,5 +30,5 @@ apt-get install -y --no-install-recommends \
     kf6-kdbusaddons-dev kf6-knotifications-dev kf6-kwindowsystem-dev kf6-kstatusnotifieritem-dev \
     kf6-kiconthemes-dev kf6-kiconthemes kf6-kconfigwidgets-dev \
     kf6-qqc2-desktop-style qml6-module-org-kde-sonnet kde-style-breeze kf6-breeze-icon-theme \
-    qtkeychain-qt6-dev \
+    qtkeychain-qt6-dev libcanberra-pulse \
     fcitx5-frontend-qt6

@@ -82,6 +82,18 @@ copy_plugin styles/breeze6.so
 copy_plugin kf6/kirigami/platform/org.kde.desktop.so
 copy_plugin kiconthemes6/iconengines/KIconEnginePlugin.so
 copy_plugin iconengines/libqsvgicon.so
+
+# Notification sounds: libcanberra loads its output driver from a path fixed at build time
+# (Debian's), which a host like Fedora doesn't have. Bundle the PulseAudio one (PipeWire speaks
+# it too); libcanberra is patched below to look for it inside the bundle.
+canberra_dir=/usr/lib/x86_64-linux-gnu/libcanberra-0.30
+if [[ -e $canberra_dir/libcanberra-pulse.so ]]; then
+    mkdir -p "$APPDIR/usr/lib/libcanberra-0.30"
+    cp -a "$canberra_dir/libcanberra-pulse.so" "$APPDIR/usr/lib/libcanberra-0.30/"
+    extra+=("--deploy-deps-only=$APPDIR/usr/lib/libcanberra-0.30/libcanberra-pulse.so")
+else
+    echo "warning: $canberra_dir/libcanberra-pulse.so not found, no notification sounds" >&2
+fi
 copy_plugin imageformats
 copy_qml org/kde/desktop
 copy_qml org/kde/qqc2desktopstyle
@@ -118,7 +130,23 @@ linuxdeploy-x86_64.AppImage \
     --icon-file "$APPDIR/usr/share/icons/hicolor/scalable/apps/$APP_ID.svg" \
     --executable "$APPDIR/usr/bin/kmuks" \
     "${extra[@]}" \
-    --plugin qt \
-    --output appimage
+    --plugin qt
+
+# libcanberra opens its driver from an absolute path fixed at build time; glibc expands $ORIGIN
+# in dlopen() names, so point it next to the bundled libltdl (same length or shorter, NUL-padded).
+python3 - "$APPDIR/usr/lib/libcanberra.so.0" <<'PATCH'
+import sys
+path = sys.argv[1]
+old = b"/usr/lib/x86_64-linux-gnu/libcanberra-0.30/libcanberra-%s"
+new = b"$ORIGIN/libcanberra-0.30/libcanberra-%s"
+data = open(path, "rb").read()
+if old in data:
+    open(path, "wb").write(data.replace(old, new + b"\0" * (len(old) - len(new))))
+    print("patched", path)
+else:
+    print("warning: libcanberra driver path not found, notification sounds may not work", file=sys.stderr)
+PATCH
+
+linuxdeploy-x86_64.AppImage --appdir "$APPDIR" --output appimage
 
 ls -l kmuks-*.AppImage*
