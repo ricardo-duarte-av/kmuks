@@ -45,27 +45,19 @@ jobs:
   flatpak:
     name: Flatpak
     runs-on: ubuntu-24.04
+    # Flathub's CI image: current flatpak-builder and appstream, KDE 6.11 runtime preinstalled.
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:kde-6.11
+      options: --privileged
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install flatpak-builder
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends flatpak flatpak-builder elfutils
-          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-
-      - uses: actions/cache@v4
+      - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
         with:
-          path: .flatpak-builder
-          key: flatpak-builder-${{ hashFiles('packaging/flatpak/*.json') }}-${{ github.sha }}
-          restore-keys: flatpak-builder-${{ hashFiles('packaging/flatpak/*.json') }}-
-
-      - name: Build the Flatpak
-        run: |
-          flatpak-builder --user --install-deps-from=flathub --disable-rofiles-fuse --force-clean \
-            --repo=flatpak-repo build-flatpak packaging/flatpak/pt.aguiarvieira.kmuks.json
-          flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
-            flatpak-repo kmuks-x86_64.flatpak pt.aguiarvieira.kmuks
+          bundle: kmuks-x86_64.flatpak
+          manifest-path: packaging/flatpak/pt.aguiarvieira.kmuks.json
+          cache-key: flatpak-builder-${{ github.sha }}
+          upload-artifact: false
 
       - uses: actions/upload-artifact@v4
         with:
