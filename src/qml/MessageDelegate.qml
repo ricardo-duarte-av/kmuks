@@ -49,10 +49,15 @@ QQC2.Control {
 
     required property bool canEdit
     required property var readBy
+    required property string threadRoot
+    required property string threadRootText
+    required property int threadReplies
     required property bool unreadMarker
 
     signal replyRequested(string eventId, string senderName, string text)
     signal editRequested(string eventId)
+    /** Open the thread rooted at @p rootEventId. */
+    signal threadRequested(string rootEventId)
 
     readonly property bool isState: kind === "state"
     readonly property bool isMedia: kind === "image" || kind === "sticker"
@@ -160,18 +165,21 @@ QQC2.Control {
                 Layout.fillWidth: true
                 spacing: Kirigami.Units.smallSpacing
 
-                RowLayout {
+                // Sender and time. Not a layout: the name takes its full width, up to what the time
+                // leaves (a RowLayout kept cutting it short).
+                Row {
                     id: header
                     Layout.fillWidth: true
                     visible: root.showHeader
-                    // Its full width, unless that leaves no room for the time.
+                    spacing: Kirigami.Units.smallSpacing
                     QQC2.Label {
+                        anchors.baseline: timeLabel.baseline
+                        width: Math.min(implicitWidth, Math.max(0, header.width - timeLabel.implicitWidth - header.spacing))
                         text: root.senderName
                         textFormat: Text.PlainText
                         font.bold: true
                         color: root.senderColors[root.senderColor]
                         elide: Text.ElideRight
-                        Layout.maximumWidth: Math.max(0, header.width - timeLabel.implicitWidth - header.spacing)
                     }
                     QQC2.Label {
                         id: timeLabel
@@ -179,7 +187,34 @@ QQC2.Control {
                         font: Kirigami.Theme.smallFont
                         opacity: 0.6
                     }
-                    Item { Layout.fillWidth: true }
+                }
+
+                // A message in a thread, in the main timeline: which thread (like gomuks' small threads).
+                QQC2.AbstractButton {
+                    id: threadLine
+                    Layout.fillWidth: true
+                    visible: root.threadRoot.length > 0
+                    hoverEnabled: true
+                    Accessible.name: i18nc("@action:button", "Open thread: %1", root.threadRootText)
+                    onClicked: root.threadRequested(root.threadRoot)
+                    contentItem: RowLayout {
+                        spacing: Kirigami.Units.smallSpacing
+                        Kirigami.Icon {
+                            Layout.preferredWidth: Kirigami.Units.iconSizes.small
+                            Layout.preferredHeight: Kirigami.Units.iconSizes.small
+                            source: "dialog-messages"
+                            opacity: 0.7
+                        }
+                        QQC2.Label {
+                            Layout.fillWidth: true
+                            text: i18nc("@info in a thread started by a message", "Thread: %1", root.threadRootText)
+                            textFormat: Text.PlainText
+                            elide: Text.ElideRight
+                            maximumLineCount: 1
+                            font: Kirigami.Theme.smallFont
+                            color: threadLine.hovered ? Kirigami.Theme.linkColor : Kirigami.Theme.disabledTextColor
+                        }
+                    }
                 }
 
                 // Quoted message this one replies to.
@@ -223,42 +258,6 @@ QQC2.Control {
                     }
                 }
 
-                // Text body (for media, the caption).
-                RowLayout {
-                    Layout.fillWidth: true
-                    visible: root.text.length > 0
-                    spacing: Kirigami.Units.smallSpacing
-
-                    TextEdit {
-                        id: body
-                        Layout.fillWidth: true
-                        text: (root.kind === "emote" ? "* " + root.senderName.replace(/&/g, "&amp;").replace(/</g, "&lt;") + " " + root.text
-                                                     : root.text)
-                              + (root.edited ? " <span style=\"color: " + Kirigami.Theme.disabledTextColor + "; font-size: small\">"
-                                               + i18nc("@info a message was edited", "(edited)") + "</span>" : "")
-                        textFormat: TextEdit.RichText
-                        readOnly: true
-                        selectByMouse: true
-                        wrapMode: Text.Wrap
-                        color: Kirigami.Theme.textColor
-                        selectedTextColor: Kirigami.Theme.highlightedTextColor
-                        selectionColor: Kirigami.Theme.highlightColor
-                        font.pointSize: root.bigEmoji ? Kirigami.Theme.defaultFont.pointSize * 3 : Kirigami.Theme.defaultFont.pointSize
-                        font.italic: root.kind === "redacted" || root.kind === "encrypted"
-                        opacity: root.kind === "notice" || root.kind === "redacted" || root.kind === "encrypted" || root.sendState === "sending" ? 0.7 : 1
-                        onLinkActivated: link => Qt.openUrlExternally(link)
-                        HoverHandler {
-                            cursorShape: body.hoveredLink.length > 0 ? Qt.PointingHandCursor : Qt.IBeamCursor
-                        }
-                    }
-                    QQC2.Label {
-                        Layout.alignment: Qt.AlignTop
-                        visible: !root.showHeader && root.hovered
-                        text: root.timeText
-                        font: Kirigami.Theme.smallFont
-                        opacity: 0.6
-                    }
-                }
 
                 // Pictures and stickers.
                 Image {
@@ -269,7 +268,12 @@ QQC2.Control {
                     visible: root.isMedia
                     Layout.preferredWidth: root.mediaWidth > 0 ? Math.min(root.mediaWidth, maxWidth) : maxWidth
                     Layout.preferredHeight: Math.min(Layout.preferredWidth * aspect, Kirigami.Units.gridUnit * 20)
-                    source: root.isMedia ? root.mediaUrl : ""
+                    // The sender's thumbnail, like xmuks: the full picture only opens in the viewer.
+                    // Stickers are small anyway, and a thumbnail that fails falls back to the full one.
+                    property bool thumbnailFailed: false
+                    readonly property bool useThumbnail: root.kind === "image" && root.thumbnailUrl.toString().length > 0 && !thumbnailFailed
+                    source: !root.isMedia ? "" : (useThumbnail ? root.thumbnailUrl : root.mediaUrl)
+                    onStatusChanged: if (status === Image.Error && useThumbnail) thumbnailFailed = true
                     sourceSize.width: Layout.preferredWidth * Screen.devicePixelRatio
                     fillMode: Image.PreserveAspectFit
                     horizontalAlignment: Image.AlignLeft
@@ -399,6 +403,52 @@ QQC2.Control {
                     }
                 }
 
+                // Text body (for media, the caption, under it).
+                RowLayout {
+                    Layout.fillWidth: true
+                    visible: root.text.length > 0
+                    spacing: Kirigami.Units.smallSpacing
+
+                    TextEdit {
+                        id: body
+                        Layout.fillWidth: true
+                        text: (root.kind === "emote" ? "* " + root.senderName.replace(/&/g, "&amp;").replace(/</g, "&lt;") + " " + root.text
+                                                     : root.text)
+                              + (root.edited ? " <span style=\"color: " + Kirigami.Theme.disabledTextColor + "; font-size: small\">"
+                                               + i18nc("@info a message was edited", "(edited)") + "</span>" : "")
+                        textFormat: TextEdit.RichText
+                        readOnly: true
+                        selectByMouse: true
+                        wrapMode: Text.Wrap
+                        color: Kirigami.Theme.textColor
+                        selectedTextColor: Kirigami.Theme.highlightedTextColor
+                        selectionColor: Kirigami.Theme.highlightColor
+                        font.pointSize: root.bigEmoji ? Kirigami.Theme.defaultFont.pointSize * 3 : Kirigami.Theme.defaultFont.pointSize
+                        font.italic: root.kind === "redacted" || root.kind === "encrypted"
+                        opacity: root.kind === "notice" || root.kind === "redacted" || root.kind === "encrypted" || root.sendState === "sending" ? 0.7 : 1
+                        onLinkActivated: link => Qt.openUrlExternally(link)
+                        HoverHandler {
+                            cursorShape: body.hoveredLink.length > 0 ? Qt.PointingHandCursor : Qt.IBeamCursor
+                        }
+                    }
+                    QQC2.Label {
+                        Layout.alignment: Qt.AlignTop
+                        visible: !root.showHeader && root.hovered
+                        text: root.timeText
+                        font: Kirigami.Theme.smallFont
+                        opacity: 0.6
+                    }
+                }
+
+                // A thread's root: how many messages it has, and the way in.
+                QQC2.Button {
+                    visible: root.threadReplies > 0
+                    flat: true
+                    icon.name: "dialog-messages"
+                    text: i18ncp("@action:button", "%1 reply in thread", "%1 replies in thread", root.threadReplies)
+                    onClicked: root.threadRequested(root.eventId)
+                }
+
                 // Reactions.
                 Flow {
                     Layout.fillWidth: true
@@ -406,17 +456,56 @@ QQC2.Control {
                     spacing: Kirigami.Units.smallSpacing
                     Repeater {
                         model: root.reactions
-                        delegate: QQC2.Button {
+                        // A compact pill: the emoji (or image), and the count only when it's over 1.
+                        delegate: QQC2.AbstractButton {
+                            id: pill
                             required property var modelData
-                            flat: false
-                            checkable: false
-                            highlighted: modelData.own
-                            padding: Kirigami.Units.smallSpacing
-                            text: modelData.imageUrl.toString().length > 0 ? modelData.count : modelData.key + " " + modelData.count
-                            icon.source: modelData.imageUrl
+                            readonly property bool isImage: modelData.imageUrl.toString().length > 0
+                            hoverEnabled: true
+                            leftPadding: Kirigami.Units.smallSpacing + 2
+                            rightPadding: leftPadding
+                            topPadding: 2
+                            bottomPadding: 2
+                            text: modelData.count > 1 ? modelData.key + " " + modelData.count : modelData.key
+                            Accessible.name: i18ncp("@info:tooltip", "%2: %1 reaction", "%2: %1 reactions", modelData.count, modelData.key)
                             onClicked: root.timeline.react(root.eventId, modelData.key)
                             QQC2.ToolTip.text: modelData.key
-                            QQC2.ToolTip.visible: hovered && modelData.imageUrl.toString().length > 0
+                            QQC2.ToolTip.visible: hovered && (isImage || modelData.key.length > 8)
+                            QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
+
+                            background: Rectangle {
+                                radius: height / 2
+                                color: pill.modelData.own ? Qt.alpha(Kirigami.Theme.highlightColor, 0.3)
+                                                          : (pill.hovered ? Qt.alpha(Kirigami.Theme.textColor, 0.12) : Qt.alpha(Kirigami.Theme.textColor, 0.06))
+                                border.width: 1
+                                border.color: pill.modelData.own ? Kirigami.Theme.highlightColor : Qt.alpha(Kirigami.Theme.textColor, 0.15)
+                            }
+                            contentItem: Row {
+                                spacing: Kirigami.Units.smallSpacing
+                                Image {
+                                    visible: pill.isImage
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: visible ? Kirigami.Units.iconSizes.small : 0
+                                    height: width
+                                    sourceSize.height: Kirigami.Units.iconSizes.small * 2
+                                    fillMode: Image.PreserveAspectFit
+                                    source: pill.modelData.imageUrl
+                                }
+                                QQC2.Label {
+                                    visible: !pill.isImage
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: pill.modelData.key
+                                    textFormat: Text.PlainText
+                                    elide: Text.ElideRight
+                                    width: Math.min(implicitWidth, Kirigami.Units.gridUnit * 10)
+                                }
+                                QQC2.Label {
+                                    visible: pill.modelData.count > 1
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: pill.modelData.count
+                                    font: Kirigami.Theme.smallFont
+                                }
+                            }
                         }
                     }
                 }
@@ -516,6 +605,13 @@ QQC2.Control {
     QQC2.Menu {
         id: menu
 
+        QQC2.MenuItem {
+            icon.name: "dialog-messages"
+            text: root.threadRoot.length > 0 ? i18nc("@action:inmenu", "Open Thread") : i18nc("@action:inmenu", "Reply in Thread")
+            visible: root.timeline.threadRootId.length === 0
+            height: visible ? implicitHeight : 0
+            onTriggered: root.threadRequested(root.threadRoot.length > 0 ? root.threadRoot : root.eventId)
+        }
         QQC2.MenuItem {
             icon.name: "mail-reply-sender"
             text: i18nc("@action:inmenu", "Reply")

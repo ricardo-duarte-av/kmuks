@@ -106,6 +106,8 @@ private:
     QPointer<QNetworkReply> m_reply;
     QTimer *m_retryTimer = nullptr;
     QTimer *m_watchdog = nullptr;
+    /** Reconnecting after the watchdog fired on a live stream: not shown until it fails. */
+    bool m_quietReconnect = false;
     QTimer *m_ackTimer = nullptr;
     QElapsedTimer m_lastData;
 

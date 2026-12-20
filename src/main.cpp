@@ -3,6 +3,7 @@
 #include <QApplication>
 #include <QFile>
 #include <QTimer>
+#include <QWheelEvent>
 #include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
@@ -94,14 +95,33 @@ int main(int argc, char *argv[])
     engine.loadFromModule("pt.aguiarvieira.kmuks", "Main");
 
     // Development aid: with KMUKS_DEV_GRAB=<dir>, creating <dir>/request makes kmuks render its
-    // window to <dir>/window.png, even when the window is covered by others.
+    // window to <dir>/window.png, even when the window is covered by others; <dir>/wheel scrolls.
     if (const QString grabDir = qEnvironmentVariable("KMUKS_DEV_GRAB"); !grabDir.isEmpty()) {
         auto *poll = new QTimer(&app);
         QObject::connect(poll, &QTimer::timeout, &app, [&engine, grabDir] {
-            if (!QFile::remove(grabDir + u"/request"_s) || engine.rootObjects().isEmpty()) {
+            if (engine.rootObjects().isEmpty()) {
                 return;
             }
-            if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first())) {
+            auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+            if (!window) {
+                return;
+            }
+            // <dir>/wheel holding "x y steps" scrolls there like a mouse wheel (steps > 0: up).
+            QFile wheel(grabDir + u"/wheel"_s);
+            if (wheel.open(QIODevice::ReadOnly)) {
+                const QList<QByteArray> parts = wheel.readAll().simplified().split(' ');
+                wheel.remove();
+                if (parts.size() == 3) {
+                    const QPointF at(parts[0].toDouble(), parts[1].toDouble());
+                    const int steps = parts[2].toInt();
+                    for (int i = 0; i < std::abs(steps); ++i) {
+                        QWheelEvent event(at, window->mapToGlobal(at), QPoint(), QPoint(0, steps > 0 ? 120 : -120), Qt::NoButton, Qt::NoModifier,
+                                          Qt::NoScrollPhase, false);
+                        QCoreApplication::sendEvent(window, &event);
+                    }
+                }
+            }
+            if (QFile::remove(grabDir + u"/request"_s)) {
                 window->grabWindow().save(grabDir + u"/window.png"_s);
             }
         });

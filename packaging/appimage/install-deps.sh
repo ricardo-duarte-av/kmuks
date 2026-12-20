@@ -23,7 +23,7 @@ apt-get install -y --no-install-recommends \
     qml6-module-qtqml qml6-module-qtqml-workerscript qml6-module-qtquick \
     qml6-module-qtquick-controls qml6-module-qtquick-templates qml6-module-qtquick-layouts \
     qml6-module-qtquick-window qml6-module-qtquick-dialogs qml6-module-qtquick-shapes \
-    qml6-module-qtquick-effects qml6-module-qt-labs-platform \
+    qml6-module-qtquick-effects qml6-module-qt-labs-platform qml6-module-qtcore \
     kf6-kirigami-dev qml6-module-org-kde-kirigami \
     kf6-kirigami-addons-dev qml6-module-org-kde-kirigami-addons-formcard qml6-module-org-kde-kirigami-addons-components \
     kf6-ki18n-dev kf6-kcoreaddons-dev qml6-module-org-kde-kcoreaddons \

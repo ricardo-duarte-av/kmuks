@@ -27,6 +27,11 @@ class TimelineModel : public QAbstractListModel, public QQmlParserStatus
 
     Q_PROPERTY(kmuks::Account *account READ account WRITE setAccount NOTIFY accountChanged)
     Q_PROPERTY(QString roomId READ roomId WRITE setRoomId NOTIFY roomIdChanged)
+    /**
+     * Set for one thread (MSC3440): its root, then its messages. Pages come from the homeserver
+     * (paginate_manual); live ones from the room's timeline, which has thread messages too.
+     */
+    Q_PROPERTY(QString threadRootId READ threadRootId WRITE setThreadRootId NOTIFY threadRootIdChanged)
     Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
     Q_PROPERTY(bool hasMoreHistory READ hasMoreHistory NOTIFY loadingChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
@@ -76,6 +81,11 @@ public:
         ReadByRole,
         /** The last message read before the room was opened: "new messages" start below it. */
         UnreadMarkerRole,
+        /** For a message in a thread (main timeline only): its root, and a preview of it. */
+        ThreadRootRole,
+        ThreadRootTextRole,
+        /** For a thread's root (main timeline only): how many messages the thread has. */
+        ThreadRepliesRole,
     };
     Q_ENUM(Roles)
 
@@ -91,6 +101,11 @@ public:
         return m_roomId;
     }
     void setRoomId(const QString &roomId);
+    QString threadRootId() const
+    {
+        return m_threadRootId;
+    }
+    void setThreadRootId(const QString &rootId);
     bool loading() const
     {
         return m_paginating;
@@ -135,6 +150,7 @@ public:
 Q_SIGNALS:
     void accountChanged();
     void roomIdChanged();
+    void threadRootIdChanged();
     void loadingChanged();
     void errorChanged();
     void roomChanged();
@@ -174,8 +190,21 @@ private:
     QUrl senderAvatar(const QString &userId) const;
     void setError(const QString &error);
     void fetchReplyTargets(int first, int count);
+    void requestEvent(const QString &eventId);
     void updateReceipts();
     void updateUnreadMarker();
+    bool isThreadMode() const
+    {
+        return !m_threadRootId.isEmpty();
+    }
+    /** Thread mode: whether @p event is a message of this thread. */
+    bool inThread(const Event &event) const;
+    /** Thread mode: the thread's rows, newest first, root last. */
+    QList<Item> threadItems() const;
+    /** Thread mode: brings the rows up to date, inserting where it can rather than resetting. */
+    void refreshThread();
+    void loadThreadPage();
+    void countThreads();
 
     QPointer<Account> m_account;
     QString m_roomId;
@@ -191,6 +220,13 @@ private:
     /** Shown event row → users whose newest read receipt is there (or on a hidden event after it). */
     QHash<qint64, QStringList> m_readBy;
     qint64 m_unreadMarkerRowId = 0;
+    QString m_threadRootId;
+    /** Thread mode: rows of messages fetched with paginate_manual. */
+    QSet<qint64> m_threadRowIds;
+    QString m_threadNextBatch;
+    bool m_threadHasMore = true;
+    /** Main timeline: messages seen per thread root. */
+    QHash<QString, int> m_threadCounts;
     /** Unread messages when the room was opened; the marker goes above that many. -1 once placed. */
     int m_unreadAtOpen = 0;
     QList<QMetaObject::Connection> m_connections;

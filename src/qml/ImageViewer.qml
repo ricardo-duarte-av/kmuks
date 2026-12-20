@@ -27,6 +27,20 @@ Kirigami.Page {
             onTriggered: flick.fit()
         },
         Kirigami.Action {
+            icon.name: "object-rotate-left"
+            text: i18nc("@action:button", "Rotate Left")
+            displayHint: Kirigami.DisplayHint.IconOnly
+            shortcut: "Ctrl+L"
+            onTriggered: { flick.angle = (flick.angle + 270) % 360; flick.fit() }
+        },
+        Kirigami.Action {
+            icon.name: "object-rotate-right"
+            text: i18nc("@action:button", "Rotate Right")
+            displayHint: Kirigami.DisplayHint.IconOnly
+            shortcut: "Ctrl+R"
+            onTriggered: { flick.angle = (flick.angle + 90) % 360; flick.fit() }
+        },
+        Kirigami.Action {
             icon.name: "document-open"
             text: i18nc("@action:button", "Open With Default App")
             onTriggered: viewer.account.transfers.open(viewer.mxc, viewer.encrypted, viewer.fileName)
@@ -55,27 +69,49 @@ Kirigami.Page {
         id: flick
         anchors.fill: parent
         clip: true
-        contentWidth: Math.max(width, picture.width * picture.scale)
-        contentHeight: Math.max(height, picture.height * picture.scale)
+        contentWidth: Math.max(width, frame.width)
+        contentHeight: Math.max(height, frame.height)
         boundsBehavior: Flickable.StopAtBounds
 
+        /** Zoom factor and rotation (a multiple of 90 degrees) of the picture. */
+        property real zoom: 1
+        property int angle: 0
+        readonly property bool sideways: angle % 180 !== 0
+        // The picture's size as shown, before zooming.
+        readonly property real shownWidth: sideways ? picture.implicitHeight : picture.implicitWidth
+        readonly property real shownHeight: sideways ? picture.implicitWidth : picture.implicitHeight
+
         function fit() {
-            if (picture.implicitWidth > 0 && picture.implicitHeight > 0) {
-                picture.scale = Math.min(1, width / picture.implicitWidth, height / picture.implicitHeight)
+            if (shownWidth > 0 && shownHeight > 0) {
+                zoom = Math.min(1, width / shownWidth, height / shownHeight)
             }
             contentX = 0
             contentY = 0
         }
 
-        Image {
-            id: picture
-            source: viewer.source
-            asynchronous: true
-            transformOrigin: Item.TopLeft
-            x: Math.max(0, (flick.width - width * scale) / 2)
-            y: Math.max(0, (flick.height - height * scale) / 2)
-            onStatusChanged: if (status === Image.Ready) flick.fit()
-            Accessible.name: viewer.fileName
+        // The rotated, zoomed picture's bounding box, centred while smaller than the view.
+        Item {
+            id: frame
+            width: flick.shownWidth * flick.zoom
+            height: flick.shownHeight * flick.zoom
+            x: Math.max(0, (flick.width - width) / 2)
+            y: Math.max(0, (flick.height - height) / 2)
+
+            Image {
+                id: picture
+                anchors.centerIn: parent
+                width: implicitWidth
+                height: implicitHeight
+                source: viewer.source
+                asynchronous: true
+                scale: flick.zoom
+                rotation: flick.angle
+                transformOrigin: Item.Center
+                smooth: true
+                mipmap: flick.zoom < 1
+                onStatusChanged: if (status === Image.Ready) flick.fit()
+                Accessible.name: viewer.fileName
+            }
         }
 
         QQC2.BusyIndicator {
@@ -95,12 +131,12 @@ Kirigami.Page {
             acceptedModifiers: Qt.ControlModifier | Qt.NoModifier
             onWheel: event => {
                 const factor = event.angleDelta.y > 0 ? 1.15 : 1 / 1.15
-                picture.scale = Math.max(0.05, Math.min(10, picture.scale * factor))
+                flick.zoom = Math.max(0.05, Math.min(10, flick.zoom * factor))
                 event.accepted = true
             }
         }
         TapHandler {
-            onDoubleTapped: picture.scale === 1 ? flick.fit() : picture.scale = 1
+            onDoubleTapped: flick.zoom === 1 ? flick.fit() : flick.zoom = 1
         }
     }
 

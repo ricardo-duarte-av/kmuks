@@ -128,6 +128,181 @@ void TimelineModel::setRoomId(const QString &roomId)
     }
 }
 
+void TimelineModel::setThreadRootId(const QString &rootId)
+{
+    if (m_threadRootId != rootId) {
+        m_threadRootId = rootId;
+        Q_EMIT threadRootIdChanged();
+        if (m_completed) {
+            reload();
+        }
+    }
+}
+
+bool TimelineModel::inThread(const Event &event) const
+{
+    if (event.eventId == m_threadRootId) {
+        return false;
+    }
+    const QJsonObject content = event.decryptedType.isEmpty() ? event.content : event.decrypted;
+    const QJsonObject relatesTo = content.value(u"m.relates_to"_s).toObject();
+    return relatesTo.value(u"rel_type"_s).toString() == u"m.thread"_s && relatesTo.value(u"event_id"_s).toString() == m_threadRootId;
+}
+
+QList<TimelineModel::Item> TimelineModel::threadItems() const
+{
+    QList<Item> items;
+    const RoomData *data = room();
+    if (!data) {
+        return items;
+    }
+    // Fetched pages and the live timeline overlap: one row per event, the timeline's if both.
+    QHash<QString, qint64> byEventId;
+    QList<EventPtr> events;
+    auto add = [&](qint64 rowId) {
+        const EventPtr event = data->event(rowId);
+        if (!event || !inThread(*event) || !isShownInTimeline(*event)) {
+            return;
+        }
+        const auto existing = byEventId.constFind(event->eventId);
+        if (existing != byEventId.constEnd() && (*existing > 0 || rowId < 0)) {
+            return;
+        }
+        byEventId.insert(event->eventId, rowId);
+        events.append(event);
+    };
+    for (const TimelineRow &row : data->timeline) {
+        add(row.eventRowId);
+    }
+    for (qint64 rowId : m_threadRowIds) {
+        add(rowId);
+    }
+    events.removeIf([&](const EventPtr &event) {
+        return byEventId.value(event->eventId) != event->rowId;
+    });
+    std::sort(events.begin(), events.end(), [](const EventPtr &a, const EventPtr &b) {
+        return a->timestamp != b->timestamp ? a->timestamp > b->timestamp : a->rowId > b->rowId;
+    });
+    for (const EventPtr &event : events) {
+        items.append({Item::Timeline, event->rowId, {}});
+    }
+    if (const EventPtr root = data->eventById(m_threadRootId)) {
+        items.append({Item::Timeline, root->rowId, {}});
+    }
+    return items;
+}
+
+void TimelineModel::refreshThread()
+{
+    const QList<Item> fresh = threadItems();
+    const QList<Item> current = m_items.mid(m_frontCount);
+    auto same = [](const QList<Item> &a, const QList<Item> &b) {
+        if (a.size() != b.size()) {
+            return false;
+        }
+        for (qsizetype i = 0; i < a.size(); ++i) {
+            if (a[i].rowId != b[i].rowId) {
+                return false;
+            }
+        }
+        return true;
+    };
+    if (fresh.size() >= current.size() && same(fresh.mid(fresh.size() - current.size()), current)) {
+        // Newer messages.
+        const int added = int(fresh.size() - current.size());
+        if (added > 0) {
+            beginInsertRows({}, m_frontCount, m_frontCount + added - 1);
+            for (int i = 0; i < added; ++i) {
+                m_items.insert(m_frontCount + i, fresh[i]);
+            }
+            endInsertRows();
+            fetchReplyTargets(m_frontCount, added);
+        }
+    } else if (fresh.size() > current.size() && same(fresh.mid(0, current.size()), current)) {
+        // Older messages (or the root arriving).
+        const int at = int(m_items.size());
+        const QList<Item> older = fresh.mid(current.size());
+        beginInsertRows({}, at, at + int(older.size()) - 1);
+        m_items += older;
+        endInsertRows();
+        if (at > 0) {
+            Q_EMIT dataChanged(index(at - 1), index(at - 1), {ShowHeaderRole, DayLabelRole});
+        }
+        fetchReplyTargets(at, int(older.size()));
+    } else {
+        beginResetModel();
+        m_items = m_items.mid(0, m_frontCount) + fresh;
+        endResetModel();
+        fetchReplyTargets(0, int(m_items.size()));
+    }
+    updateReceipts();
+}
+
+void TimelineModel::loadThreadPage()
+{
+    if (!m_account || m_paginating || !m_threadHasMore || !room()) {
+        return;
+    }
+    m_paginating = true;
+    Q_EMIT loadingChanged();
+    QJsonObject params{{u"room_id"_s, m_roomId}, {u"thread_root"_s, m_threadRootId}, {u"direction"_s, u"b"_s}, {u"limit"_s, PageSize}};
+    if (!m_threadNextBatch.isEmpty()) {
+        params.insert(u"since"_s, m_threadNextBatch);
+    }
+    const QString roomId = m_roomId;
+    const QString rootId = m_threadRootId;
+    m_account->exec()->exec(u"paginate_manual"_s, params, ExecMode::Read, this, [this, roomId, rootId](const ExecResult &result) {
+        if (roomId != m_roomId || rootId != m_threadRootId) {
+            return;
+        }
+        m_paginating = false;
+        if (!result.ok()) {
+            setError(i18nc("@info", "Could not load the thread: %1", result.message));
+            m_threadHasMore = false;
+            Q_EMIT loadingChanged();
+            return;
+        }
+        setError({});
+        const QJsonObject page = result.data.toObject();
+        QList<Event> related;
+        for (const QJsonValue &value : page.value(u"related_events"_s).toArray()) {
+            related.append(Event::fromJson(value.toObject()));
+        }
+        store()->mergeEvents(roomId, related);
+        QList<Event> events;
+        for (const QJsonValue &value : page.value(u"events"_s).toArray()) {
+            events.append(Event::fromJson(value.toObject()));
+        }
+        for (qint64 rowId : store()->mergeEvents(roomId, events)) {
+            m_threadRowIds.insert(rowId);
+        }
+        m_threadNextBatch = page.value(u"next_batch"_s).toString();
+        m_threadHasMore = !m_threadNextBatch.isEmpty();
+        refreshThread();
+        Q_EMIT loadingChanged();
+    });
+}
+
+void TimelineModel::countThreads()
+{
+    m_threadCounts.clear();
+    const RoomData *data = room();
+    if (!data || isThreadMode()) {
+        return;
+    }
+    for (const TimelineRow &row : data->timeline) {
+        const EventPtr event = data->event(row.eventRowId);
+        if (!event || !event->redactedBy.isEmpty()) {
+            continue;
+        }
+        const QJsonObject content = event->decryptedType.isEmpty() ? event->content : event->decrypted;
+        const QJsonObject relatesTo = content.value(u"m.relates_to"_s).toObject();
+        if (relatesTo.value(u"rel_type"_s).toString() == u"m.thread"_s) {
+            m_threadCounts[relatesTo.value(u"event_id"_s).toString()]++;
+        }
+    }
+}
+
 void TimelineModel::classBegin()
 {
 }
@@ -151,6 +326,9 @@ const RoomData *TimelineModel::room() const
 
 bool TimelineModel::hasMoreHistory() const
 {
+    if (isThreadMode()) {
+        return m_threadHasMore;
+    }
     const RoomData *data = room();
     return data && data->hasMoreHistory;
 }
@@ -286,16 +464,25 @@ void TimelineModel::reload()
     m_lastMarkedRead = 0;
     connectStore();
     m_roomLoaded = room() != nullptr;
+    m_threadRowIds.clear();
+    m_threadNextBatch.clear();
+    m_threadHasMore = true;
     if (const RoomData *data = room()) {
-        QList<Item> timeline = timelineItems(data->timeline);
-        std::reverse(timeline.begin(), timeline.end());
+        QList<Item> timeline;
+        if (isThreadMode()) {
+            timeline = threadItems();
+        } else {
+            timeline = timelineItems(data->timeline);
+            std::reverse(timeline.begin(), timeline.end());
+        }
         m_items = frontItems();
         m_frontCount = int(m_items.size());
         m_items += timeline;
     }
+    countThreads();
     m_readBy.clear();
     m_unreadMarkerRowId = 0;
-    m_unreadAtOpen = room() ? room()->meta.unreadMessages : 0;
+    m_unreadAtOpen = room() && !isThreadMode() ? room()->meta.unreadMessages : 0;
     endResetModel();
     updateReceipts();
     updateUnreadMarker();
@@ -309,7 +496,12 @@ void TimelineModel::reload()
     }
     fetchReplyTargets(0, int(m_items.size()));
     loadRoomState();
-    if (m_items.size() - m_frontCount < MinimumItems) {
+    if (isThreadMode()) {
+        if (!room()->eventById(m_threadRootId)) {
+            requestEvent(m_threadRootId);
+        }
+        loadThreadPage();
+    } else if (m_items.size() - m_frontCount < MinimumItems) {
         loadMore();
     }
 }
@@ -340,14 +532,16 @@ QList<TimelineModel::Item> TimelineModel::frontItems() const
     // Newest first: messages gomuks has not accepted yet are the newest of all.
     const QList<OutboxEntry> queued = m_account->outbox()->entries(m_roomId);
     for (auto it = queued.crbegin(); it != queued.crend(); ++it) {
-        const bool edit = it->params.value(u"relates_to"_s).toObject().value(u"rel_type"_s).toString() == u"m.replace"_s;
-        if (it->command == u"send_message"_s && !edit) {
+        const QJsonObject relatesTo = it->params.value(u"relates_to"_s).toObject();
+        const bool edit = relatesTo.value(u"rel_type"_s).toString() == u"m.replace"_s;
+        const bool ofThisThread = relatesTo.value(u"rel_type"_s).toString() == u"m.thread"_s && relatesTo.value(u"event_id"_s).toString() == m_threadRootId;
+        if (it->command == u"send_message"_s && !edit && (!isThreadMode() || ofThisThread)) {
             items.append({Item::Queued, 0, it->localId});
         }
     }
     for (auto it = data->pendingRowIds.crbegin(); it != data->pendingRowIds.crend(); ++it) {
         const EventPtr event = data->event(*it);
-        if (event && isShownInTimeline(*event)) {
+        if (event && isShownInTimeline(*event) && (!isThreadMode() || inThread(*event))) {
             items.append({Item::Echo, *it, {}});
         }
     }
@@ -377,6 +571,30 @@ void TimelineModel::refreshFront()
 
 void TimelineModel::appendNewer(const QList<TimelineRow> &rows)
 {
+    if (isThreadMode()) {
+        refreshThread();
+        return;
+    }
+    if (const RoomData *data = room()) {
+        QSet<QString> roots;
+        for (const TimelineRow &row : rows) {
+            const EventPtr event = data->event(row.eventRowId);
+            const QJsonObject content = event ? (event->decryptedType.isEmpty() ? event->content : event->decrypted) : QJsonObject();
+            const QJsonObject relatesTo = content.value(u"m.relates_to"_s).toObject();
+            if (relatesTo.value(u"rel_type"_s).toString() == u"m.thread"_s) {
+                roots.insert(relatesTo.value(u"event_id"_s).toString());
+            }
+        }
+        if (!roots.isEmpty()) {
+            countThreads();
+            for (int i = 0; i < m_items.size(); ++i) {
+                const EventPtr event = eventFor(m_items[i]);
+                if (event && roots.contains(event->eventId)) {
+                    Q_EMIT dataChanged(index(i), index(i), {ThreadRepliesRole});
+                }
+            }
+        }
+    }
     QList<Item> items = timelineItems(rows);
     if (items.isEmpty()) {
         return;
@@ -394,6 +612,10 @@ void TimelineModel::appendNewer(const QList<TimelineRow> &rows)
 
 void TimelineModel::prependOlder(const QList<TimelineRow> &rows)
 {
+    if (isThreadMode()) {
+        return;
+    }
+    countThreads();
     QList<Item> items = timelineItems(rows);
     if (items.isEmpty()) {
         return;
@@ -429,10 +651,13 @@ void TimelineModel::eventsUpdated(const QList<qint64> &rowIds)
         }
         bool changed = updated.contains(item.rowId);
         if (!changed) {
-            const QString replyTo = content(item).replyToEventId;
-            if (!replyTo.isEmpty()) {
-                const qint64 target = data->rowIdByEventId.value(replyTo);
-                changed = target != 0 && updated.contains(target);
+            // A reply target or thread root that has just arrived.
+            const DisplayContent &display = content(item);
+            for (const QString &target : {display.replyToEventId, display.threadRootEventId}) {
+                if (!target.isEmpty()) {
+                    const qint64 targetRow = data->rowIdByEventId.value(target);
+                    changed = changed || (targetRow != 0 && updated.contains(targetRow));
+                }
             }
         }
         if (!changed) {
@@ -540,6 +765,10 @@ void TimelineModel::updateUnreadMarker()
 
 void TimelineModel::loadMore()
 {
+    if (isThreadMode()) {
+        loadThreadPage();
+        return;
+    }
     const RoomData *data = room();
     if (!data || !m_account || m_paginating || !data->hasMoreHistory) {
         return;
@@ -602,22 +831,35 @@ void TimelineModel::fetchReplyTargets(int first, int count)
         if (m_items[i].source == Item::Queued) {
             continue;
         }
-        const QString target = content(m_items[i]).replyToEventId;
-        if (target.isEmpty() || data->eventById(target) || m_requestedEvents.contains(target)) {
-            continue;
+        const DisplayContent &display = content(m_items[i]);
+        for (const QString &target : {display.replyToEventId, isThreadMode() ? QString() : display.threadRootEventId}) {
+            if (!target.isEmpty() && !data->eventById(target)) {
+                requestEvent(target);
+            }
         }
-        m_requestedEvents.insert(target);
-        const QString roomId = m_roomId;
-        m_account->exec()->exec(u"get_event"_s,
-                                QJsonObject{{u"room_id"_s, roomId}, {u"event_id"_s, target}},
-                                ExecMode::Read,
-                                this,
-                                [this, roomId](const ExecResult &result) {
-                                    if (result.ok() && store()) {
-                                        store()->mergeEvents(roomId, {Event::fromJson(result.data.toObject())});
-                                    }
-                                });
     }
+}
+
+void TimelineModel::requestEvent(const QString &eventId)
+{
+    if (!m_account || m_requestedEvents.contains(eventId)) {
+        return;
+    }
+    m_requestedEvents.insert(eventId);
+    const QString roomId = m_roomId;
+    m_account->exec()->exec(u"get_event"_s,
+                            QJsonObject{{u"room_id"_s, roomId}, {u"event_id"_s, eventId}},
+                            ExecMode::Read,
+                            this,
+                            [this, roomId, eventId](const ExecResult &result) {
+                                if (!result.ok() || !store() || roomId != m_roomId) {
+                                    return;
+                                }
+                                store()->mergeEvents(roomId, {Event::fromJson(result.data.toObject())});
+                                if (isThreadMode() && eventId == m_threadRootId) {
+                                    refreshThread();
+                                }
+                            });
 }
 
 void TimelineModel::sendText(const QString &text, const QString &replyToEventId, const QStringList &mentions)
@@ -639,8 +881,25 @@ void TimelineModel::sendText(const QString &text, const QString &replyToEventId,
         {u"text"_s, trimmed},
         {u"mentions"_s, QJsonObject{{u"user_ids"_s, userIds}, {u"room"_s, mentionsRoom}}},
     };
-    if (!replyToEventId.isEmpty()) {
+    if (isThreadMode()) {
+        // In a thread, a reply to its latest message is only a fallback for clients without threads.
+        QString latest = m_threadRootId;
+        for (int i = m_frontCount; i < m_items.size(); ++i) {
+            if (const EventPtr event = eventFor(m_items[i]); event && event->eventId.startsWith(u'$')) {
+                latest = event->eventId;
+                break;
+            }
+        }
+        params.insert(u"relates_to"_s,
+                      QJsonObject{{u"rel_type"_s, u"m.thread"_s},
+                                  {u"event_id"_s, m_threadRootId},
+                                  {u"is_falling_back"_s, replyToEventId.isEmpty()},
+                                  {u"m.in_reply_to"_s, QJsonObject{{u"event_id"_s, replyToEventId.isEmpty() ? latest : replyToEventId}}}});
+    }
+    if (!replyToEventId.isEmpty() && !isThreadMode()) {
         params.insert(u"relates_to"_s, QJsonObject{{u"m.in_reply_to"_s, QJsonObject{{u"event_id"_s, replyToEventId}}}});
+    }
+    if (!replyToEventId.isEmpty()) {
         // Mention the author of the message being replied to, as other clients do.
         if (const RoomData *data = room()) {
             if (const EventPtr target = data->eventById(replyToEventId); target && target->sender != m_account->userId() && !userIds.contains(target->sender)) {
@@ -746,7 +1005,8 @@ void TimelineModel::redact(const QString &eventId, const QString &reason)
 void TimelineModel::markRead()
 {
     const RoomData *data = room();
-    if (!data || !m_account) {
+    // Thread receipts are for later; the room is marked read from its main timeline.
+    if (!data || !m_account || isThreadMode()) {
         return;
     }
     // The newest event that made it to the server.
@@ -1198,6 +1458,25 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
         }
         return users;
     }
+    case ThreadRootRole:
+        return isThreadMode() ? QString() : content(item).threadRootEventId;
+    case ThreadRootTextRole: {
+        const QString root = isThreadMode() ? QString() : content(item).threadRootEventId;
+        if (root.isEmpty()) {
+            return QString();
+        }
+        const RoomData *data = room();
+        const EventPtr rootEvent = data ? data->eventById(root) : nullptr;
+        return rootEvent ? senderName(rootEvent->sender) + u": "_s + replyText(root) : replyText(root);
+    }
+    case ThreadRepliesRole: {
+        const EventPtr event = isThreadMode() ? nullptr : eventFor(item);
+        if (!event) {
+            return 0;
+        }
+        const int bundled = event->unsignedData.value(u"m.relations"_s).toObject().value(u"m.thread"_s).toObject().value(u"count"_s).toInt();
+        return std::max(bundled, m_threadCounts.value(event->eventId));
+    }
     case UnreadMarkerRole:
         return item.source == Item::Timeline && item.rowId == m_unreadMarkerRowId && index.row() > m_frontCount;
     case CanEditRole: {
@@ -1262,6 +1541,9 @@ QHash<int, QByteArray> TimelineModel::roleNames() const
         {CanEditRole, "canEdit"},
         {ReadByRole, "readBy"},
         {UnreadMarkerRole, "unreadMarker"},
+        {ThreadRootRole, "threadRoot"},
+        {ThreadRootTextRole, "threadRootText"},
+        {ThreadRepliesRole, "threadReplies"},
     };
 }
 }

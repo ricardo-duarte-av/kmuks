@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import QtCore
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
@@ -14,8 +15,24 @@ Kirigami.Page {
     property string currentRoomId: ""
 
     title: i18nc("@title", "Rooms")
+    // A resizable column; its width is remembered.
     Kirigami.ColumnView.fillWidth: false
-    implicitWidth: Kirigami.Units.gridUnit * 23
+    Kirigami.ColumnView.interactiveResizeEnabled: true
+    Kirigami.ColumnView.minimumWidth: Kirigami.Units.gridUnit * 12
+    Kirigami.ColumnView.maximumWidth: Kirigami.Units.gridUnit * 40
+    Kirigami.ColumnView.preferredWidth: columnSettings.roomListWidth
+    Kirigami.ColumnView.onInteractiveResizingChanged: {
+        if (!Kirigami.ColumnView.interactiveResizing) {
+            columnSettings.roomListWidth = Kirigami.ColumnView.preferredWidth
+        }
+    }
+
+    Settings {
+        id: columnSettings
+        category: "Layout"
+        property real roomListWidth: Kirigami.Units.gridUnit * 23
+        property bool spacesExpanded: false
+    }
     padding: 0
 
     function openRoom(roomId) {
@@ -120,68 +137,100 @@ Kirigami.Page {
         anchors.fill: parent
         spacing: 0
 
-        // Sections: everything, direct chats, each top-level space.
-        QQC2.ScrollView {
+        // Sections: everything, direct chats, each top-level space. Collapsed it shows icons only;
+        // expanded (remembered), their names too.
+        ColumnLayout {
             Layout.fillHeight: true
-            Layout.preferredWidth: Kirigami.Units.gridUnit * 3
-            QQC2.ScrollBar.horizontal.policy: QQC2.ScrollBar.AlwaysOff
-            QQC2.ScrollBar.vertical.policy: QQC2.ScrollBar.AlwaysOff
+            Layout.fillWidth: false
+            Layout.preferredWidth: columnSettings.spacesExpanded ? Kirigami.Units.gridUnit * 11 : Kirigami.Units.gridUnit * 3
+            spacing: 0
 
-            ListView {
-                id: sections
-                model: page.account.spaces
-                spacing: Kirigami.Units.smallSpacing
-                topMargin: Kirigami.Units.smallSpacing
-                delegate: QQC2.ItemDelegate {
-                    id: sectionDelegate
-                    required property string section
-                    required property string displayName
-                    required property url avatar
-                    required property string iconName
-                    required property int unreadRooms
-                    required property int notifyingRooms
-                    required property int highlightRooms
+            QQC2.ScrollView {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                QQC2.ScrollBar.horizontal.policy: QQC2.ScrollBar.AlwaysOff
+                QQC2.ScrollBar.vertical.policy: QQC2.ScrollBar.AlwaysOff
 
-                    width: ListView.view.width
-                    height: width
-                    padding: Kirigami.Units.smallSpacing
-                    highlighted: roomsProxy.section === section
-                    onClicked: roomsProxy.section = section
-                    Accessible.name: displayName
-                    Accessible.onPressAction: clicked()
-                    QQC2.ToolTip.text: displayName
-                    QQC2.ToolTip.visible: hovered
-                    QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
+                ListView {
+                    id: sections
+                    model: page.account.spaces
+                    spacing: Kirigami.Units.smallSpacing
+                    topMargin: Kirigami.Units.smallSpacing
+                    delegate: QQC2.ItemDelegate {
+                        id: sectionDelegate
+                        required property string section
+                        required property string displayName
+                        required property url avatar
+                        required property string iconName
+                        required property int unreadRooms
+                        required property int notifyingRooms
+                        required property int highlightRooms
 
-                    contentItem: Item {
-                        Kirigami.Icon {
-                            anchors.centerIn: parent
-                            width: Kirigami.Units.iconSizes.medium
-                            height: width
-                            visible: sectionDelegate.iconName.length > 0
-                            source: sectionDelegate.iconName
-                        }
-                        Components.Avatar {
-                            anchors.centerIn: parent
-                            width: Kirigami.Units.iconSizes.medium
-                            height: width
-                            visible: sectionDelegate.iconName.length === 0
-                            name: sectionDelegate.displayName
-                            source: sectionDelegate.avatar
-                        }
-                        Rectangle {
-                            anchors.right: parent.right
-                            anchors.top: parent.top
-                            visible: sectionDelegate.notifyingRooms > 0 || sectionDelegate.unreadRooms > 0
-                            width: sectionDelegate.notifyingRooms > 0 ? Kirigami.Units.gridUnit * 0.6 : Kirigami.Units.gridUnit * 0.4
-                            height: width
-                            radius: width / 2
-                            color: sectionDelegate.highlightRooms > 0 ? Kirigami.Theme.negativeTextColor
-                                 : sectionDelegate.notifyingRooms > 0 ? Kirigami.Theme.highlightColor
-                                 : Kirigami.Theme.disabledTextColor
+                        width: ListView.view.width
+                        height: Kirigami.Units.gridUnit * 3
+                        padding: Kirigami.Units.smallSpacing
+                        highlighted: roomsProxy.section === section
+                        onClicked: roomsProxy.section = section
+                        Accessible.name: displayName
+                        Accessible.onPressAction: clicked()
+                        QQC2.ToolTip.text: displayName
+                        QQC2.ToolTip.visible: hovered && !columnSettings.spacesExpanded
+                        QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
+
+                        contentItem: RowLayout {
+                            spacing: Kirigami.Units.smallSpacing
+                            Item {
+                                Layout.preferredWidth: Kirigami.Units.gridUnit * 3 - 2 * Kirigami.Units.smallSpacing
+                                Layout.fillHeight: true
+                                Kirigami.Icon {
+                                    anchors.centerIn: parent
+                                    width: Kirigami.Units.iconSizes.medium
+                                    height: width
+                                    visible: sectionDelegate.iconName.length > 0
+                                    source: sectionDelegate.iconName
+                                }
+                                Components.Avatar {
+                                    anchors.centerIn: parent
+                                    width: Kirigami.Units.iconSizes.medium
+                                    height: width
+                                    visible: sectionDelegate.iconName.length === 0
+                                    name: sectionDelegate.displayName
+                                    source: sectionDelegate.avatar
+                                }
+                                Rectangle {
+                                    anchors.right: parent.right
+                                    anchors.top: parent.top
+                                    visible: sectionDelegate.notifyingRooms > 0 || sectionDelegate.unreadRooms > 0
+                                    width: sectionDelegate.notifyingRooms > 0 ? Kirigami.Units.gridUnit * 0.6 : Kirigami.Units.gridUnit * 0.4
+                                    height: width
+                                    radius: width / 2
+                                    color: sectionDelegate.highlightRooms > 0 ? Kirigami.Theme.negativeTextColor
+                                         : sectionDelegate.notifyingRooms > 0 ? Kirigami.Theme.highlightColor
+                                         : Kirigami.Theme.disabledTextColor
+                                }
+                            }
+                            QQC2.Label {
+                                Layout.fillWidth: true
+                                visible: columnSettings.spacesExpanded
+                                text: sectionDelegate.displayName
+                                textFormat: Text.PlainText
+                                elide: Text.ElideRight
+                                font.bold: sectionDelegate.unreadRooms > 0
+                            }
                         }
                     }
                 }
+            }
+
+            QQC2.ToolButton {
+                Layout.fillWidth: true
+                icon.name: columnSettings.spacesExpanded ? "sidebar-collapse-left" : "sidebar-expand-left"
+                text: columnSettings.spacesExpanded ? i18nc("@action:button", "Hide Space Names") : i18nc("@action:button", "Show Space Names")
+                display: QQC2.AbstractButton.IconOnly
+                onClicked: columnSettings.spacesExpanded = !columnSettings.spacesExpanded
+                QQC2.ToolTip.text: text
+                QQC2.ToolTip.visible: hovered
+                QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
             }
         }
 

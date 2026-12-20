@@ -57,6 +57,13 @@ void GomuksConnection::start()
                 m_reply->abort();
                 m_reply->deleteLater();
             }
+            // gomuks pings a quiet stream only once (and a proxy may cut it): a stream that was live
+            // is resumed straight away and quietly, and the user only hears of it if that fails.
+            if (m_status.state == ConnectionStatus::Live) {
+                m_quietReconnect = true;
+                connectStream();
+                return;
+            }
             scheduleRetry(u"No data from gomuks for %1 s"_s.arg(WatchdogMs / 1000));
         });
         m_ackTimer = new QTimer(this);
@@ -293,6 +300,7 @@ void GomuksConnection::scheduleRetry(const QString &error)
     if (!m_running) {
         return;
     }
+    m_quietReconnect = false;
     const qint64 wait = backoffMs(m_status.attempt++);
     setStatus(ConnectionStatus::Retrying, error, wait);
     m_retryTimer->start(int(wait));
@@ -306,6 +314,13 @@ qint64 GomuksConnection::backoffMs(int attempt) const
 
 void GomuksConnection::setStatus(ConnectionStatus::State state, const QString &error, qint64 retryInMs)
 {
+    // A quiet reconnect stays "live" until it is live again, or fails (which goes through a retry).
+    if (m_quietReconnect && (state == ConnectionStatus::Connecting || state == ConnectionStatus::Initializing)) {
+        return;
+    }
+    if (state != ConnectionStatus::Connecting && state != ConnectionStatus::Initializing) {
+        m_quietReconnect = false;
+    }
     if (state != ConnectionStatus::Initializing) {
         m_status.rooms = 0;
         m_status.catchup = false;

@@ -13,6 +13,18 @@ Kirigami.ScrollablePage {
     required property Account account
     required property string roomId
 
+    // The timeline takes whatever the room list and the side panel leave.
+    Kirigami.ColumnView.fillWidth: true
+
+    /** Shows @p component in the side panel column to the right, replacing what was there. */
+    function openSidePanel(component, properties) {
+        const stack = applicationWindow().pageStack
+        while (stack.depth > Kirigami.ColumnView.index + 1) {
+            stack.pop()
+        }
+        return stack.push(component, properties)
+    }
+
     /** The message being replied to, if any: { eventId, senderName, text }. */
     property var replyTo: null
     /** The message being edited, if any: { eventId, text }. */
@@ -83,8 +95,7 @@ Kirigami.ScrollablePage {
         composer.clear()
         typingNotifier.stop()
         page.replyTo = null
-        list.stickToBottom = true
-        list.positionViewAtBeginning()
+        list.scrollToBottom()
     }
 
     // Tell the notifier which room is on screen, so it stays quiet about it.
@@ -111,11 +122,7 @@ Kirigami.ScrollablePage {
             text: i18nc("@action:intoolbar", "Room Details")
             displayHint: Kirigami.DisplayHint.IconOnly | Kirigami.DisplayHint.KeepVisible
             onTriggered: {
-                const stack = applicationWindow().pageStack
-                while (stack.depth > 2) {
-                    stack.pop()
-                }
-                const info = stack.push(roomInfoComponent, { account: page.account, roomId: page.roomId, timeline: timeline })
+                const info = page.openSidePanel(roomInfoComponent, { account: page.account, roomId: page.roomId, timeline: timeline })
                 info.mentionRequested.connect(page.insertMention)
             }
         },
@@ -182,28 +189,47 @@ Kirigami.ScrollablePage {
             timeline: timeline
             onReplyRequested: (eventId, senderName, text) => page.startReply(eventId, senderName, text)
             onEditRequested: eventId => page.startEdit(eventId)
+            onThreadRequested: rootEventId => page.openSidePanel(threadComponent, {
+                account: page.account,
+                roomId: page.roomId,
+                rootEventId: rootEventId
+            })
         }
 
         // Older messages are above: fetch more when getting close to the top.
+        // Follow new messages while the user is at the bottom, also when rows change height (a
+        // local echo replaced by the real event, an image that finished loading…). Whether the user
+        // is at the bottom is worked out from every scroll, not only from flicks: Kirigami scrolls the
+        // wheel by setting contentY, which never ends a "movement".
+        property bool stickToBottom: true
+        property bool repositioning: false
+        readonly property real distanceFromBottom: originY + contentHeight - (contentY + height)
+
+        function scrollToBottom() {
+            repositioning = true
+            positionViewAtBeginning()
+            repositioning = false
+            stickToBottom = true
+        }
+
         onContentYChanged: {
+            if (!repositioning) {
+                stickToBottom = distanceFromBottom < Kirigami.Units.gridUnit
+            }
             if (contentHeight > 0 && contentY - originY < height && timeline.hasMoreHistory && !timeline.loading) {
                 timeline.loadMore()
             }
         }
-        // Follow new messages while the user is at the bottom, also when rows change height (a
-        // local echo replaced by the real event, an image that finished loading…).
-        property bool stickToBottom: true
-        onMovementEnded: stickToBottom = atYEnd
-        onContentHeightChanged: if (stickToBottom) Qt.callLater(list.positionViewAtBeginning)
-        onAtYEndChanged: {
-            if (atYEnd) {
-                stickToBottom = true
+        // Rows growing above the view (newest at the bottom) leave contentY alone.
+        onContentHeightChanged: {
+            if (stickToBottom) {
+                Qt.callLater(list.scrollToBottom)
             }
-            page.markReadIfVisible()
         }
+        onAtYEndChanged: page.markReadIfVisible()
         onCountChanged: {
             if (stickToBottom) {
-                Qt.callLater(list.positionViewAtBeginning)
+                Qt.callLater(list.scrollToBottom)
             }
             page.markReadIfVisible()
         }
@@ -242,6 +268,11 @@ Kirigami.ScrollablePage {
     Component {
         id: roomInfoComponent
         RoomInfoPage {}
+    }
+
+    Component {
+        id: threadComponent
+        ThreadPage {}
     }
 
     // @-mention completion: the members matching the word being typed after an @.

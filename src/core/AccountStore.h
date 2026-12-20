@@ -121,7 +121,12 @@ public:
     QString memberDisplayName(const QString &roomId, const QString &userId) const;
 
     /** Merge events fetched by a command (get_event, related events…) into a room. */
-    void mergeEvents(const QString &roomId, const QList<Event> &events);
+    /**
+     * Adds or updates events outside the timeline (reply targets, thread pages) and returns their
+     * row IDs. Events gomuks has not stored (row ID 0) get a negative stand-in, or the row of an
+     * event already known by that ID.
+     */
+    QList<qint64> mergeEvents(const QString &roomId, const QList<Event> &events);
     /**
      * Applies a `paginate` response: older timeline rows go in front of the loaded ones. Returns
      * the rows added, oldest first.
@@ -187,6 +192,7 @@ private:
     QHash<QString, QList<SpaceEdge>> m_spaceEdges;
     QStringList m_topLevelSpaces;
     QHash<QString, QJsonObject> m_accountData;
+    qint64 m_nextStandInRowId = -1;
     QHash<QString, QString> m_directPartners;
 };
 }

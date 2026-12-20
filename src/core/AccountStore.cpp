@@ -453,14 +453,24 @@ void AccountStore::applySendComplete(const QJsonObject &data)
     Q_EMIT sendCompleted(roomId, json.value(u"transaction_id"_s).toString(), error);
 }
 
-void AccountStore::mergeEvents(const QString &roomId, const QList<Event> &events)
+QList<qint64> AccountStore::mergeEvents(const QString &roomId, const QList<Event> &input)
 {
     RoomData *room = mutableRoom(roomId);
     if (!room) {
-        return;
+        return {};
     }
     QList<qint64> updated;
-    for (const Event &event : events) {
+    for (Event event : input) {
+        if (event.rowId == 0) {
+            event.rowId = room->rowIdByEventId.value(event.eventId);
+            if (event.rowId == 0) {
+                event.rowId = m_nextStandInRowId--;
+            } else if (event.rowId > 0) {
+                // gomuks' own copy is the more complete one (edits, reactions).
+                updated.append(event.rowId);
+                continue;
+            }
+        }
         updated.append(event.rowId);
         if (!event.eventId.isEmpty()) {
             room->rowIdByEventId.insert(event.eventId, event.rowId);
@@ -470,6 +480,7 @@ void AccountStore::mergeEvents(const QString &roomId, const QList<Event> &events
     if (!updated.isEmpty()) {
         Q_EMIT eventsUpdated(roomId, updated);
     }
+    return updated;
 }
 
 QString AccountStore::directChatPartner(const QString &roomId) const

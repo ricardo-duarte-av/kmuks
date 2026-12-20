@@ -18,6 +18,29 @@ Kirigami.ApplicationWindow {
     pageStack.defaultColumnWidth: Kirigami.Units.gridUnit * 20
     pageStack.globalToolBar.style: Kirigami.ApplicationHeaderStyle.ToolBar
 
+    // When a column closes (a side panel), the view would stay scrolled where it was, leaving a gap
+    // on the right: bring the columns that remain back into view.
+    Connections {
+        target: root.pageStack
+        property int lastDepth: 0
+        function onDepthChanged() {
+            const depth = root.pageStack.depth
+            if (depth > 0 && depth < lastDepth) {
+                // After the column has gone (it animates out).
+                closedColumnTimer.restart()
+            }
+            lastDepth = depth
+        }
+    }
+    Timer {
+        id: closedColumnTimer
+        interval: Kirigami.Units.longDuration + 50
+        onTriggered: {
+            const view = root.pageStack.columnView
+            view.contentX = Math.max(0, Math.min(view.contentX, view.contentWidth - view.width))
+        }
+    }
+
     function showAbout() {
         pageStack.layers.push(aboutComponent)
     }

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import QtCore
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
@@ -18,6 +19,34 @@ Kirigami.ScrollablePage {
     signal mentionRequested(string userId, string displayName)
 
     title: i18nc("@title", "Room Details")
+
+    // The side panel column (room details now; threads, members, widgets and calls later):
+    // resizable, with its width remembered.
+    Kirigami.ColumnView.fillWidth: false
+    Kirigami.ColumnView.interactiveResizeEnabled: true
+    Kirigami.ColumnView.minimumWidth: Kirigami.Units.gridUnit * 14
+    Kirigami.ColumnView.maximumWidth: Kirigami.Units.gridUnit * 45
+    Kirigami.ColumnView.preferredWidth: panelSettings.sidePanelWidth
+    Kirigami.ColumnView.onInteractiveResizingChanged: {
+        if (!Kirigami.ColumnView.interactiveResizing) {
+            panelSettings.sidePanelWidth = Kirigami.ColumnView.preferredWidth
+        }
+    }
+
+    actions: [
+        Kirigami.Action {
+            icon.name: "window-close"
+            text: i18nc("@action:button", "Close Room Details")
+            displayHint: Kirigami.DisplayHint.IconOnly
+            onTriggered: applicationWindow().pageStack.pop()
+        }
+    ]
+
+    Settings {
+        id: panelSettings
+        category: "Layout"
+        property real sidePanelWidth: Kirigami.Units.gridUnit * 20
+    }
 
     header: ColumnLayout {
         spacing: Kirigami.Units.smallSpacing

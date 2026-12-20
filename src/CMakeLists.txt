@@ -44,6 +44,7 @@ qt_add_qml_module(kmuks
         qml/ImageViewer.qml
         qml/RoomInfoPage.qml
         qml/UserDialog.qml
+        qml/ThreadPage.qml
 )
 
 qt_add_resources(kmuks "kmuks-icons"
