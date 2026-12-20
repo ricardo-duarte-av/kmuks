@@ -3,9 +3,13 @@
 
 #include "Account.h"
 #include "core/AccountStore.h"
+#include "core/BridgeScanner.h"
+#include "core/ExecClient.h"
+#include "core/SpaceOrder.h"
 
 #include <KLocalizedString>
 
+#include <QJsonObject>
 #include <QLoggingCategory>
 #include <QUrl>
 
@@ -64,6 +68,16 @@ void RoomListModel::rebuild()
         m_rows.insert(m_ids[i], i);
     }
     endResetModel();
+}
+
+void RoomListModel::refreshRooms(const QStringList &roomIds, const QList<int> &roles)
+{
+    for (const QString &id : roomIds) {
+        const auto row = m_rows.constFind(id);
+        if (row != m_rows.constEnd()) {
+            Q_EMIT dataChanged(index(*row), index(*row), roles);
+        }
+    }
 }
 
 void RoomListModel::onRoomsChanged(const QSet<QString> &roomIds)
@@ -158,6 +172,14 @@ QVariant RoomListModel::data(const QModelIndex &index, int role) const
     const QString &id = m_ids[index.row()];
     const AccountStore *store = m_account->store();
     const RoomData *room = store->room(id);
+
+    if (role == BridgeAvatarRole || role == BridgeNameRole) {
+        const auto bridge = m_account->bridges() ? m_account->bridges()->bridge(id) : std::nullopt;
+        if (role == BridgeNameRole) {
+            return bridge ? bridge->network : QString();
+        }
+        return bridge ? m_account->mediaUrl(bridge->networkAvatar, false, true) : QUrl();
+    }
 
     if (!room) {
         const InvitedRoom invite = store->invites().value(id);
@@ -267,6 +289,8 @@ QHash<int, QByteArray> RoomListModel::roleNames() const
         {IsLowPriorityRole, "isLowPriority"},
         {FavouriteOrderRole, "favouriteOrder"},
         {IsMutedRole, "isMuted"},
+        {BridgeAvatarRole, "bridgeAvatar"},
+        {BridgeNameRole, "bridgeName"},
     };
 }
 
@@ -441,10 +465,147 @@ SpaceListModel::SpaceListModel(Account *account, RoomListModel *rooms, QObject *
     rebuild();
 }
 
+QStringList SpaceListModel::subspaces(const QString &spaceId) const
+{
+    QStringList out;
+    const AccountStore *store = m_account->store();
+    for (const SpaceEdge &edge : store->spaceEdges().value(spaceId)) {
+        const RoomData *room = store->room(edge.childId);
+        if (room && room->meta.isSpace()) {
+            out << edge.childId;
+        }
+    }
+    return out;
+}
+
+void SpaceListModel::addSpace(const QString &spaceId, int depth, QSet<QString> &seen)
+{
+    // A space can be in several, even in itself: each shown once.
+    if (seen.contains(spaceId)) {
+        return;
+    }
+    seen.insert(spaceId);
+    m_sections << spaceId;
+    m_depths << depth;
+    if (m_expanded.contains(spaceId)) {
+        for (const QString &child : subspaces(spaceId)) {
+            addSpace(child, depth + 1, seen);
+        }
+    }
+}
+
+void SpaceListModel::toggleExpanded(const QString &spaceId)
+{
+    if (!m_expanded.remove(spaceId)) {
+        m_expanded.insert(spaceId);
+    }
+    rebuild();
+}
+
+int SpaceListModel::topLevelIndex(int row) const
+{
+    // Rows before @p row that are top-level spaces.
+    int index = 0;
+    for (int i = 2; i < row && i < m_sections.size(); ++i) {
+        if (m_depths.value(i) == 0) {
+            ++index;
+        }
+    }
+    return index;
+}
+
+void SpaceListModel::moveSpace(const QString &spaceId, int to)
+{
+    QStringList spaces = currentTopLevel();
+    if (!spaces.contains(spaceId)) {
+        return;
+    }
+    spaces.removeAll(spaceId);
+    spaces.insert(qBound(0, to, int(spaces.size())), spaceId);
+    setSpaceOrder(spaces);
+}
+
+QStringList SpaceListModel::currentTopLevel() const
+{
+    QStringList spaces;
+    for (int i = 2; i < m_sections.size(); ++i) {
+        if (m_depths.value(i) == 0) {
+            spaces << m_sections.at(i);
+        }
+    }
+    return spaces;
+}
+
+QVariantList SpaceListModel::topLevelSpaces() const
+{
+    QVariantList out;
+    for (const QString &id : currentTopLevel()) {
+        const RoomData *room = m_account->store()->room(id);
+        out << QVariantMap{
+            {u"id"_s, id},
+            {u"name"_s, m_account->store()->roomDisplayName(id)},
+            {u"avatar"_s, room ? m_account->mediaImageUrl(room->meta.avatar) : QUrl()},
+        };
+    }
+    return out;
+}
+
+void SpaceListModel::setSpaceOrder(const QStringList &spaceIds)
+{
+    AccountStore *store = m_account->store();
+    const QStringList spaces = store->topLevelSpaces();
+    // Only a new order of the same spaces.
+    if (QSet<QString>(spaceIds.cbegin(), spaceIds.cend()) != QSet<QString>(spaces.cbegin(), spaces.cend()) || spaceIds.size() != spaces.size()) {
+        return;
+    }
+    QHash<QString, QString> orders;
+    for (const QString &id : spaces) {
+        if (const RoomData *room = store->room(id)) {
+            const QJsonValue order = room->accountData.value(u"org.matrix.msc3230.space_order"_s).value(u"order"_s);
+            if (order.isString() && !order.toString().isEmpty()) {
+                orders.insert(id, order.toString());
+            }
+        }
+    }
+    const QHash<QString, QString> changes = SpaceOrder::reorder(spaceIds, orders);
+    qCInfo(lcRoomList) << "Reordering spaces:" << changes.size() << "of" << spaceIds.size() << "change";
+    for (auto it = changes.cbegin(); it != changes.cend(); ++it) {
+        const QJsonObject params{
+            {u"room_id"_s, it.key()},
+            {u"type"_s, u"org.matrix.msc3230.space_order"_s},
+            {u"content"_s, QJsonObject{{u"order"_s, it.value()}}},
+        };
+        m_account->exec()->exec(u"set_account_data"_s, params, ExecMode::Write, this, [this](const ExecResult &result) {
+            if (!result.ok()) {
+                qCWarning(lcRoomList) << "Could not reorder spaces:" << result.message;
+                m_pendingOrder.clear();
+                rebuild();
+            }
+        });
+    }
+    // Shown at once; gomuks' new top-level order follows by sync.
+    m_pendingOrder = spaceIds;
+    rebuild();
+}
+
 void SpaceListModel::rebuild()
 {
     beginResetModel();
-    m_sections = QStringList{u"home"_s, u"dms"_s} + m_account->store()->topLevelSpaces();
+    m_sections = QStringList{u"home"_s, u"dms"_s};
+    m_depths = {0, 0};
+    QStringList topLevel = m_account->store()->topLevelSpaces();
+    if (!m_pendingOrder.isEmpty()) {
+        // Until gomuks' order catches up with a move.
+        if (QSet<QString>(topLevel.cbegin(), topLevel.cend()) == QSet<QString>(m_pendingOrder.cbegin(), m_pendingOrder.cend()) && topLevel != m_pendingOrder) {
+            topLevel = m_pendingOrder;
+        } else {
+            m_pendingOrder.clear();
+        }
+    }
+    QSet<QString> seen;
+    for (const QString &space : std::as_const(topLevel)) {
+        addSpace(space, 0, seen);
+    }
     m_counts.clear();
     for (const QString &section : std::as_const(m_sections)) {
         m_counts.append(count(section));
@@ -532,6 +693,12 @@ QVariant SpaceListModel::data(const QModelIndex &index, int role) const
         return QUrl();
     case IconNameRole:
         return home ? u"go-home"_s : dms ? u"im-user"_s : QString();
+    case DepthRole:
+        return m_depths.value(index.row());
+    case HasSubspacesRole:
+        return !home && !dms && !subspaces(section).isEmpty();
+    case ExpandedRole:
+        return m_expanded.contains(section);
     case UnreadRoomsRole:
         return m_counts[index.row()].unread;
     case NotifyingRoomsRole:
@@ -552,6 +719,9 @@ QHash<int, QByteArray> SpaceListModel::roleNames() const
         {UnreadRoomsRole, "unreadRooms"},
         {NotifyingRoomsRole, "notifyingRooms"},
         {HighlightRoomsRole, "highlightRooms"},
+        {DepthRole, "depth"},
+        {HasSubspacesRole, "hasSubspaces"},
+        {ExpandedRole, "expanded"},
     };
 }
 }

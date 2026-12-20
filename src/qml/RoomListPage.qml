@@ -91,6 +91,12 @@ Kirigami.Page {
             onTriggered: joinRoomDialog.open()
         },
         Kirigami.Action {
+            text: i18nc("@action:button", "Explore Public Rooms…")
+            icon.name: "find-location"
+            displayHint: Kirigami.DisplayHint.AlwaysHide
+            onTriggered: applicationWindow().mainView.openSidePanel(Qt.resolvedUrl("RoomDirectoryPage.qml"), { account: page.account })
+        },
+        Kirigami.Action {
             separator: true
             displayHint: Kirigami.DisplayHint.AlwaysHide
         },
@@ -190,6 +196,8 @@ Kirigami.Page {
                     required property bool isLowPriority
                     required property bool isFavourite
                     required property bool isMuted
+                    required property url bridgeAvatar
+                    required property string bridgeName
                     // gomuks' "No unreads in low priority": mentions and notifications still count.
                     readonly property bool quiet: isLowPriority && page.pref("mute_low_priority")
 
@@ -223,6 +231,32 @@ Kirigami.Page {
                             Layout.preferredHeight: Kirigami.Units.iconSizes.medium
                             name: delegate.displayName
                             source: delegate.isInvite && !page.pref("show_invite_avatars") ? "" : delegate.avatar
+                            // The bridged network's logo, in the corner.
+                            Rectangle {
+                                visible: delegate.bridgeAvatar.toString().length > 0
+                                anchors.right: parent.right
+                                anchors.bottom: parent.bottom
+                                anchors.margins: -2
+                                width: Kirigami.Units.iconSizes.small + 2
+                                height: width
+                                radius: width / 2
+                                color: Kirigami.Theme.backgroundColor
+                                Image {
+                                    anchors.fill: parent
+                                    anchors.margins: 1
+                                    source: parent.visible ? delegate.bridgeAvatar : ""
+                                    sourceSize.width: width * Screen.devicePixelRatio
+                                    sourceSize.height: height * Screen.devicePixelRatio
+                                    fillMode: Image.PreserveAspectFit
+                                    asynchronous: true
+                                }
+                                QQC2.ToolTip.text: i18nc("@info:tooltip", "Bridged to %1", delegate.bridgeName)
+                                QQC2.ToolTip.visible: bridgeHover.hovered
+                                QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
+                                HoverHandler {
+                                    id: bridgeHover
+                                }
+                            }
                         }
 
                         ColumnLayout {

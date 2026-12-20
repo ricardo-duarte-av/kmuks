@@ -39,6 +39,14 @@ void CompletionModel::setAccount(Account *account)
         return;
     }
     m_account = account;
+    disconnect(m_stateConnection);
+    if (m_account) {
+        m_stateConnection = connect(m_account->store(), &AccountStore::roomStateLoaded, this, [this](const QString &roomId) {
+            if (roomId == m_roomId && m_kind == u"user"_s && m_lastCursor >= 0) {
+                update(m_lastText, m_lastCursor);
+            }
+        });
+    }
     clear();
     Q_EMIT accountChanged();
 }
@@ -119,6 +127,8 @@ void CompletionModel::setItems(const QString &kind, qsizetype start, qsizetype e
 
 void CompletionModel::update(const QString &text, int cursor)
 {
+    m_lastText = text;
+    m_lastCursor = cursor;
     if (!m_account || cursor < 0 || cursor > text.size()) {
         clear();
         return;
@@ -158,6 +168,8 @@ void CompletionModel::completeUsers(const QString &query, qsizetype start, qsize
         clear();
         return;
     }
+    // Only the members seen so far until the whole list is in (then completed again).
+    m_account->loadMembers(m_roomId);
     const QString needle = searchable(query);
     struct Candidate {
         Item item;

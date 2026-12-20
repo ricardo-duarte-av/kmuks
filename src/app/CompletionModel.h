@@ -107,6 +107,10 @@ private:
 
     QPointer<Account> m_account;
     QString m_roomId;
+    /** The last text completed, to complete again once the member list is in. */
+    QString m_lastText;
+    int m_lastCursor = -1;
+    QMetaObject::Connection m_stateConnection;
     bool m_roomPacks = true;
     QString m_kind;
     qsizetype m_start = 0;

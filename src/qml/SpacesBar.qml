@@ -19,6 +19,8 @@ QQC2.Control {
     required property bool expanded
     signal toggleExpanded()
     signal accountMenuRequested(Item source)
+    signal manageSpaceRequested(string spaceId)
+    signal spaceSettingsRequested(string spaceId)
 
     padding: 0
     Kirigami.Theme.colorSet: Kirigami.Theme.Window
@@ -86,6 +88,7 @@ QQC2.Control {
             }
             delegate: QQC2.ItemDelegate {
                 id: sectionDelegate
+                required property int index
                 required property string section
                 required property string displayName
                 required property url avatar
@@ -93,10 +96,16 @@ QQC2.Control {
                 required property int unreadRooms
                 required property int notifyingRooms
                 required property int highlightRooms
+                required property int depth
+                required property bool hasSubspaces
+                required property bool expanded
+                readonly property bool isSpace: section !== "home" && section !== "dms"
+                readonly property bool topLevel: isSpace && depth === 0
 
                 width: ListView.view.width
-                height: Kirigami.Units.gridUnit * 3
+                height: depth > 0 ? Kirigami.Units.gridUnit * 2.5 : Kirigami.Units.gridUnit * 3
                 padding: Kirigami.Units.smallSpacing
+                leftPadding: Kirigami.Units.smallSpacing + (bar.expanded ? depth * Kirigami.Units.gridUnit : depth * Kirigami.Units.smallSpacing)
                 highlighted: bar.proxy.section === section
                 onClicked: bar.proxy.section = section
                 Accessible.name: displayName
@@ -104,6 +113,13 @@ QQC2.Control {
                 QQC2.ToolTip.text: displayName
                 QQC2.ToolTip.visible: hovered && !bar.expanded
                 QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
+
+                TapHandler {
+                    acceptedButtons: Qt.RightButton
+                    enabled: sectionDelegate.isSpace
+                    onTapped: spaceMenu.openFor(sectionDelegate)
+                }
+                Keys.onMenuPressed: if (isSpace) spaceMenu.openFor(sectionDelegate)
 
                 contentItem: RowLayout {
                     spacing: Kirigami.Units.smallSpacing
@@ -119,7 +135,7 @@ QQC2.Control {
                         }
                         Components.Avatar {
                             anchors.centerIn: parent
-                            width: Kirigami.Units.iconSizes.medium
+                            width: sectionDelegate.depth > 0 ? Kirigami.Units.iconSizes.smallMedium : Kirigami.Units.iconSizes.medium
                             height: width
                             visible: sectionDelegate.iconName.length === 0
                             name: sectionDelegate.displayName
@@ -136,6 +152,21 @@ QQC2.Control {
                                  : sectionDelegate.notifyingRooms > 0 ? Kirigami.Theme.highlightColor
                                  : Kirigami.Theme.disabledTextColor
                         }
+                        // Collapsed: the subspaces' arrow sits on the avatar's lower corner.
+                        QQC2.ToolButton {
+                            visible: sectionDelegate.hasSubspaces && !bar.expanded
+                            anchors.left: parent.left
+                            anchors.bottom: parent.bottom
+                            width: Kirigami.Units.iconSizes.small + 4
+                            height: width
+                            padding: 0
+                            icon.name: sectionDelegate.expanded ? "arrow-down" : "arrow-right"
+                            icon.width: Kirigami.Units.iconSizes.small
+                            icon.height: Kirigami.Units.iconSizes.small
+                            text: sectionDelegate.expanded ? i18nc("@action:button", "Hide Subspaces") : i18nc("@action:button", "Show Subspaces")
+                            display: QQC2.AbstractButton.IconOnly
+                            onClicked: bar.account.spaces.toggleExpanded(sectionDelegate.section)
+                        }
                     }
                     QQC2.Label {
                         Layout.fillWidth: true
@@ -145,6 +176,97 @@ QQC2.Control {
                         elide: Text.ElideRight
                         font.bold: sectionDelegate.unreadRooms > 0
                     }
+                    QQC2.ToolButton {
+                        visible: sectionDelegate.hasSubspaces && bar.expanded
+                        icon.name: sectionDelegate.expanded ? "arrow-down" : "arrow-right"
+                        text: sectionDelegate.expanded ? i18nc("@action:button", "Hide Subspaces") : i18nc("@action:button", "Show Subspaces")
+                        display: QQC2.AbstractButton.IconOnly
+                        onClicked: bar.account.spaces.toggleExpanded(sectionDelegate.section)
+                        QQC2.ToolTip.text: text
+                        QQC2.ToolTip.visible: hovered
+                        QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
+                    }
+                }
+            }
+        }
+
+        QQC2.Menu {
+            id: spaceMenu
+            property string section: ""
+            property string name: ""
+            property bool topLevel: false
+            property int row: -1
+
+            function openFor(item) {
+                section = item.section
+                name = item.displayName
+                topLevel = item.topLevel
+                row = item.index
+                popup(item)
+            }
+
+            QQC2.MenuItem {
+                visible: spaceMenu.topLevel
+                height: visible ? implicitHeight : 0
+                icon.name: "go-up"
+                text: i18nc("@action:inmenu", "Move Up")
+                enabled: bar.account.spaces.topLevelIndex(spaceMenu.row) > 0
+                onTriggered: bar.account.spaces.moveSpace(spaceMenu.section, bar.account.spaces.topLevelIndex(spaceMenu.row) - 1)
+            }
+            QQC2.MenuItem {
+                visible: spaceMenu.topLevel
+                height: visible ? implicitHeight : 0
+                icon.name: "go-down"
+                text: i18nc("@action:inmenu", "Move Down")
+                onTriggered: bar.account.spaces.moveSpace(spaceMenu.section, bar.account.spaces.topLevelIndex(spaceMenu.row) + 1)
+            }
+            QQC2.MenuItem {
+                icon.name: "view-sort"
+                text: i18nc("@action:inmenu", "Order Spaces…")
+                onTriggered: orderDialog.open()
+            }
+            QQC2.MenuSeparator {}
+            QQC2.MenuItem {
+                icon.name: "view-list-tree"
+                text: i18nc("@action:inmenu", "Manage Rooms…")
+                onTriggered: bar.manageSpaceRequested(spaceMenu.section)
+            }
+            QQC2.MenuItem {
+                icon.name: "configure"
+                text: i18nc("@action:inmenu", "Space Settings…")
+                onTriggered: bar.spaceSettingsRequested(spaceMenu.section)
+            }
+            QQC2.MenuItem {
+                icon.name: "system-log-out"
+                text: i18nc("@action:inmenu", "Leave Space…")
+                onTriggered: leavePrompt.open()
+            }
+        }
+
+        OrderSpacesDialog {
+            id: orderDialog
+            spaces: bar.account.spaces
+        }
+
+        Kirigami.PromptDialog {
+            id: leavePrompt
+            title: i18nc("@title:dialog", "Leave %1?", spaceMenu.name)
+            subtitle: i18nc("@info", "Its rooms stay joined: leave them one by one if you want to.")
+            standardButtons: Kirigami.Dialog.Cancel
+            customFooterActions: Kirigami.Action {
+                text: i18nc("@action:button", "Leave")
+                icon.name: "system-log-out"
+                onTriggered: {
+                    const section = spaceMenu.section
+                    leavePrompt.close()
+                    if (bar.proxy.section === section) {
+                        bar.proxy.section = "home"
+                    }
+                    bar.account.leaveRoom(section, error => {
+                        if (error) {
+                            applicationWindow().showPassiveNotification(i18nc("@info", "Could not leave: %1", error))
+                        }
+                    })
                 }
             }
         }

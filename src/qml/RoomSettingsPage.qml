@@ -21,6 +21,16 @@ FormCard.FormCardPage {
 
     title: i18nc("@title", "Room Settings")
     globalToolBarStyle: Kirigami.ApplicationHeaderStyle.None
+    actions: [
+        // Opened on its own (not over the room's details): closed with the panel.
+        Kirigami.Action {
+            visible: page.QQC2.StackView.index === 0
+            icon.name: "window-close"
+            text: i18nc("@action:button", "Close")
+            displayHint: Kirigami.DisplayHint.IconOnly
+            onTriggered: applicationWindow().mainView.closeSidePanel()
+        }
+    ]
     header: PaneHeader {
         page: page
     }

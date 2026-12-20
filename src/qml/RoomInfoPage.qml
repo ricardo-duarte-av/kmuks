@@ -78,6 +78,24 @@ Kirigami.ScrollablePage {
                         font: Kirigami.Theme.smallFont
                     }
                 }
+                RowLayout {
+                    // Read again when the room changes (topic is one of its properties).
+                    readonly property var bridge: page.timeline.topic, page.account.bridgeInfo(page.roomId)
+                    visible: !!bridge.network
+                    spacing: Kirigami.Units.smallSpacing
+                    Image {
+                        Layout.preferredWidth: Kirigami.Units.iconSizes.small
+                        Layout.preferredHeight: Kirigami.Units.iconSizes.small
+                        source: parent.bridge.networkAvatar || ""
+                        fillMode: Image.PreserveAspectFit
+                    }
+                    QQC2.Label {
+                        text: parent.bridge.channel ? i18nc("@info network, chat there", "Bridged to %1 (%2)", parent.bridge.network, parent.bridge.channel)
+                                                    : i18nc("@info", "Bridged to %1", parent.bridge.network || "")
+                        textFormat: Text.PlainText
+                        font: Kirigami.Theme.smallFont
+                    }
+                }
             }
         }
 

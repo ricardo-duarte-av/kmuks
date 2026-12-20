@@ -26,8 +26,12 @@ struct RoomData {
     QStringList typing;
     /** Whether older events exist before the first timeline row (unknown until paginated). */
     bool hasMoreHistory = true;
-    /** Whether the room's full state (members included) has been fetched with get_room_state. */
+    /** Whether the room's state, members aside, has been fetched with get_room_state. */
     bool stateLoaded = false;
+    /** Whether the whole member list has been fetched too (only for what lists members). */
+    bool membersLoaded = false;
+    /** Users whose member event was asked for with get_specific_room_state. */
+    QSet<QString> requestedMembers;
     /** Local echoes gomuks accepted that are not in the timeline yet, oldest first. */
     QList<qint64> pendingRowIds;
 
@@ -135,7 +139,10 @@ public:
     /** gomuks accepted a message to send: shows its local echo until it shows up in the timeline. */
     void addLocalEcho(const QJsonObject &event);
     /** Applies a `get_room_state` response: every current state event of the room. */
-    void applyRoomState(const QString &roomId, const QJsonArray &events);
+    /** Applies get_room_state's answer; @p members: whether it had the member list. */
+    void applyRoomState(const QString &roomId, const QJsonArray &events, bool members);
+    /** Applies get_specific_room_state's answer (events of any rooms). */
+    void applySpecificState(const QJsonArray &events);
 
 Q_SIGNALS:
     void cleared();
@@ -155,6 +162,8 @@ Q_SIGNALS:
     /** Older rows were loaded in front of the timeline (oldest first). */
     void timelinePrepended(const QString &roomId, const QList<TimelineRow> &rows);
     void roomStateLoaded(const QString &roomId);
+    /** Member events of these users arrived (by get_specific_room_state or the member list). */
+    void membersChanged(const QString &roomId, const QStringList &userIds);
     /** The room's local echoes (RoomData::pendingRowIds) changed. */
     void pendingChanged(const QString &roomId);
     /** Known events that changed in place: decrypted, edited, reacted to, sent… */

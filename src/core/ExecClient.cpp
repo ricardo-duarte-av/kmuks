@@ -6,9 +6,11 @@
 #include "Session.h"
 
 #include <QDateTime>
+#include <QElapsedTimer>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLoggingCategory>
 #include <QTimer>
 #include <QUrlQuery>
 #include <QUuid>
@@ -16,6 +18,8 @@
 #include <array>
 
 using namespace Qt::StringLiterals;
+
+Q_LOGGING_CATEGORY(lcExec, "kmuks.exec", QtInfoMsg)
 
 namespace kmuks
 {
@@ -98,6 +102,15 @@ void ExecClient::exec(const QString &command, const QJsonValue &data, ExecMode m
         query.addQueryItem(u"txn_id"_s, newTxnId());
         query.addQueryItem(u"start_ts"_s, QString::number(QDateTime::currentMSecsSinceEpoch()));
         url.setQuery(query);
+    }
+    if (lcExec().isDebugEnabled()) {
+        QElapsedTimer timer;
+        timer.start();
+        done = [command, timer, done = std::move(done)](const ExecResult &result) {
+            qCDebug(lcExec).noquote() << command << (result.ok() ? u"ok"_s : u"failed"_s) << timer.elapsed() << "ms"
+                                      << (result.data.isArray() ? QString::number(result.data.toArray().size()) + u" items"_s : QString());
+            done(result);
+        };
     }
     attempt(url, toBody(data), 0, context, context != nullptr, std::move(done));
 }

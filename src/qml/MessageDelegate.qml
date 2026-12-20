@@ -659,50 +659,63 @@ QQC2.Control {
                     }
                 }
 
-                PollView {
-                    visible: root.kind === "poll"
+                Loader {
+                    active: root.kind === "poll"
+                    visible: active
                     Layout.fillWidth: true
                     Layout.maximumWidth: Kirigami.Units.gridUnit * 24
-                    account: root.account
-                    timeline: root.timeline
-                    roomId: root.timeline.roomId
-                    eventId: root.eventId
-                    sender: root.sender
-                    poll: root.poll
+                    sourceComponent: Component {
+                        PollView {
+                            account: root.account
+                            timeline: root.timeline
+                            roomId: root.timeline.roomId
+                            eventId: root.eventId
+                            sender: root.sender
+                            poll: root.poll
+                        }
+                    }
                 }
 
-                VideoPlayer {
-                    visible: root.kind === "video"
-                    Layout.preferredWidth: implicitWidth
-                    Layout.preferredHeight: implicitHeight
-                    account: root.account
-                    mxc: root.mediaMxc
-                    encrypted: root.mediaEncrypted
-                    fileName: root.fileName
-                    thumbnailUrl: root.thumbnailUrl
-                    blurhashUrl: root.blurhashUrl
-                    mediaWidth: root.mediaWidth
-                    mediaHeight: root.mediaHeight
-                    durationText: root.duration
-                    gifLike: root.isGif
-                    autoplay: root.timeline.prefs.autoplay_gifs === true
-                    revealed: root.timeline.prefs.show_media_previews !== false
-                    maxWidth: Math.min(root.timeline.prefs.max_image_width || 320,
-                                       root.availableWidth - root.avatarSize - Kirigami.Units.largeSpacing)
+                Loader {
+                    active: root.kind === "video"
+                    visible: active
+                    sourceComponent: Component {
+                        VideoPlayer {
+                            account: root.account
+                            mxc: root.mediaMxc
+                            encrypted: root.mediaEncrypted
+                            fileName: root.fileName
+                            thumbnailUrl: root.thumbnailUrl
+                            blurhashUrl: root.blurhashUrl
+                            mediaWidth: root.mediaWidth
+                            mediaHeight: root.mediaHeight
+                            durationText: root.duration
+                            gifLike: root.isGif
+                            autoplay: root.timeline.prefs.autoplay_gifs === true
+                            revealed: root.timeline.prefs.show_media_previews !== false
+                            maxWidth: Math.min(root.timeline.prefs.max_image_width || 320,
+                                               root.availableWidth - root.avatarSize - Kirigami.Units.largeSpacing)
+                        }
+                    }
                 }
 
-                AudioPlayer {
-                    visible: root.kind === "audio"
+                Loader {
+                    active: root.kind === "audio"
+                    visible: active
                     Layout.fillWidth: true
                     Layout.maximumWidth: Kirigami.Units.gridUnit * (root.isVoice ? 18 : 24)
-                    account: root.account
-                    mxc: root.mediaMxc
-                    encrypted: root.mediaEncrypted
-                    fileName: root.fileName
-                    voice: root.isVoice
-                    waveform: root.waveform
-                    durationText: root.duration
-                    fileSize: root.fileSize
+                    sourceComponent: Component {
+                        AudioPlayer {
+                            account: root.account
+                            mxc: root.mediaMxc
+                            encrypted: root.mediaEncrypted
+                            fileName: root.fileName
+                            voice: root.isVoice
+                            waveform: root.waveform
+                            durationText: root.duration
+                            fileSize: root.fileSize
+                        }
+                    }
                 }
 
                 // Files: what it is, and ways to get at it.

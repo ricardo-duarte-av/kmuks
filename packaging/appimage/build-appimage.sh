@@ -24,6 +24,10 @@ export APPIMAGE_EXTRACT_AND_RUN=1
 if [[ -z ${VERSION:-} ]]; then
     project_version=$(sed -n 's/^project(kmuks VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
     VERSION="$project_version-$(git rev-parse --short HEAD 2>/dev/null || echo local)"
+    # Uncommitted changes: a name of its own, so a running build of the commit isn't overwritten.
+    if [[ -n $(git status --porcelain --untracked-files=no 2>/dev/null) ]]; then
+        VERSION="$VERSION-dev"
+    fi
 fi
 
 echo "==> Building kmuks $VERSION"
@@ -38,7 +42,7 @@ DESTDIR=$APPDIR cmake --install "$BUILD_DIR"
 echo "==> Fetching linuxdeploy"
 mkdir -p "$TOOLS"
 fetch() {
-    [[ -x $TOOLS/$1 ]] || { curl -fsSL -o "$TOOLS/$1" "$2" && chmod +x "$TOOLS/$1"; }
+    [[ -x $TOOLS/$1 ]] || { curl -fsSL --retry 5 --retry-all-errors -o "$TOOLS/$1" "$2" && chmod +x "$TOOLS/$1"; }
 }
 fetch linuxdeploy-x86_64.AppImage \
     https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
@@ -46,6 +50,9 @@ fetch linuxdeploy-plugin-qt-x86_64.AppImage \
     https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage
 fetch linuxdeploy-plugin-appimage-x86_64.AppImage \
     https://github.com/linuxdeploy/linuxdeploy-plugin-appimage/releases/download/continuous/linuxdeploy-plugin-appimage-x86_64.AppImage
+# The AppImage runtime, kept here: appimagetool would otherwise download it on every build.
+fetch runtime-x86_64 https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64
+export LDAI_RUNTIME_FILE=$TOOLS/runtime-x86_64
 export PATH=$TOOLS:$PATH
 
 echo "==> Copying runtime plugins that the QML import scanner cannot see"

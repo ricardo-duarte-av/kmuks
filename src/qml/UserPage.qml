@@ -85,7 +85,12 @@ Kirigami.ScrollablePage {
         })
     }
 
-    Component.onCompleted: load()
+    Component.onCompleted: {
+        if (page.roomId.length > 0) {
+            page.account.requestMember(page.roomId, page.userId)
+        }
+        load()
+    }
 
     Connections {
         target: page.account

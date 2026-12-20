@@ -23,6 +23,11 @@ class MemberListModel : public QAbstractListModel, public QQmlParserStatus
     Q_PROPERTY(kmuks::Account *account READ account WRITE setAccount NOTIFY accountChanged)
     Q_PROPERTY(QString roomId READ roomId WRITE setRoomId NOTIFY roomIdChanged)
     Q_PROPERTY(QString filterText READ filterText WRITE setFilterText NOTIFY filterTextChanged)
+    /**
+     * Whether to list the members (and fetch the whole member list for that). Off, it only
+     * answers about single members (power levels, roles), with no rows.
+     */
+    Q_PROPERTY(bool listMembers MEMBER m_listMembers NOTIFY listMembersChanged)
     Q_PROPERTY(int joinedCount READ joinedCount NOTIFY countsChanged)
     Q_PROPERTY(int invitedCount READ invitedCount NOTIFY countsChanged)
     /** The user's own power level in the room. */
@@ -87,6 +92,7 @@ Q_SIGNALS:
     void accountChanged();
     void roomIdChanged();
     void filterTextChanged();
+    void listMembersChanged();
     void countsChanged();
 
 private:
@@ -109,6 +115,7 @@ private:
     int m_joined = 0;
     int m_invited = 0;
     bool m_completed = false;
+    bool m_listMembers = true;
     QList<QMetaObject::Connection> m_connections;
 };
 }

@@ -57,6 +57,8 @@ class RoomSettings : public QObject
     Q_PROPERTY(bool canSetAliases READ canSetAliases NOTIFY changed)
     Q_PROPERTY(bool canSetPowerLevels READ canSetPowerLevels NOTIFY changed)
     Q_PROPERTY(bool canInvite READ canInvite NOTIFY changed)
+    /** For a space: whether the user may add and remove its rooms. */
+    Q_PROPERTY(bool canManageChildren READ canManageChildren NOTIFY changed)
 
 public:
     explicit RoomSettings(QObject *parent = nullptr);
@@ -99,6 +101,13 @@ public:
     bool canSetAliases() const;
     bool canSetPowerLevels() const;
     bool canInvite() const;
+    bool canManageChildren() const;
+    /** The space's rooms as its state lists them: [{roomId, suggested, order}]. */
+    Q_INVOKABLE QVariantList children() const;
+    /** Adds @p roomId to this space (and names the space as its parent, where allowed). */
+    Q_INVOKABLE void addChild(const QString &roomId, const QJSValue &done = {});
+    Q_INVOKABLE void removeChild(const QString &roomId, const QJSValue &done = {});
+    Q_INVOKABLE void setChildSuggested(const QString &roomId, bool suggested, const QJSValue &done = {});
 
     // Each calls @p done(error), error empty on success.
     Q_INVOKABLE void setName(const QString &name, const QJSValue &done = {});

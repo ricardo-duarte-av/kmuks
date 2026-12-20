@@ -44,6 +44,9 @@ public:
         /** The m.favourite tag's order (0 without one). */
         FavouriteOrderRole,
         IsMutedRole,
+        /** The bridged network's logo and name, if the room is bridged. */
+        BridgeAvatarRole,
+        BridgeNameRole,
     };
     Q_ENUM(Roles)
 
@@ -57,6 +60,8 @@ public:
     {
         return m_account;
     }
+    /** Tells views @p roles of @p roomIds changed. */
+    void refreshRooms(const QStringList &roomIds, const QList<int> &roles);
     /** Every room in @p spaceId, its subspaces included. */
     QSet<QString> roomsInSpace(const QString &spaceId) const;
 
@@ -156,10 +161,28 @@ public:
         UnreadRoomsRole,
         NotifyingRoomsRole,
         HighlightRoomsRole,
+        /** 0 for sections and top-level spaces, 1 for their subspaces, and so on. */
+        DepthRole,
+        HasSubspacesRole,
+        ExpandedRole,
     };
     Q_ENUM(Roles)
 
     SpaceListModel(Account *account, RoomListModel *rooms, QObject *parent = nullptr);
+
+    /** Shows or hides the subspaces of @p spaceId. */
+    Q_INVOKABLE void toggleExpanded(const QString &spaceId);
+    /**
+     * Moves the top-level space @p spaceId to be the @p to-th top-level space (MSC3230 order,
+     * kept in the space's account data).
+     */
+    Q_INVOKABLE void moveSpace(const QString &spaceId, int to);
+    /** Puts the top-level spaces in the order @p spaceIds, setting as few orders as it can. */
+    Q_INVOKABLE void setSpaceOrder(const QStringList &spaceIds);
+    /** The top-level spaces, in order: [{id, name, avatar}]. */
+    Q_INVOKABLE QVariantList topLevelSpaces() const;
+    /** The top-level spaces' rows: where a dragged space may go. */
+    Q_INVOKABLE int topLevelIndex(int row) const;
 
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
@@ -175,9 +198,17 @@ private:
     void recount();
     Counts count(const QString &section) const;
 
+    QStringList subspaces(const QString &spaceId) const;
+    QStringList currentTopLevel() const;
+    void addSpace(const QString &spaceId, int depth, QSet<QString> &seen);
+
     Account *m_account;
     RoomListModel *m_rooms;
     QStringList m_sections;
+    QList<int> m_depths;
+    QSet<QString> m_expanded;
+    /** The order of a move just made, until gomuks' sync agrees. */
+    QStringList m_pendingOrder;
     QList<Counts> m_counts;
     bool m_recountQueued = false;
 };

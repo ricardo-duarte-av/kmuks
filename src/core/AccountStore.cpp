@@ -392,25 +392,63 @@ void AccountStore::dropEchoesInTimeline(const QString &roomId, RoomData &room)
     }
 }
 
-void AccountStore::applyRoomState(const QString &roomId, const QJsonArray &events)
+void AccountStore::applyRoomState(const QString &roomId, const QJsonArray &events, bool members)
 {
     RoomData *room = mutableRoom(roomId);
     if (!room) {
         return;
     }
     const QList<qint64> updated = storeEvents(*room, events);
+    QStringList memberIds;
     for (const QJsonValue &value : events) {
         const QJsonObject event = value.toObject();
         if (event.contains(u"state_key"_s)) {
-            room->state[event.value(u"type"_s).toString()].insert(event.value(u"state_key"_s).toString(), event.value(u"rowid"_s).toInteger());
+            const QString type = event.value(u"type"_s).toString();
+            const QString stateKey = event.value(u"state_key"_s).toString();
+            room->state[type].insert(stateKey, event.value(u"rowid"_s).toInteger());
+            if (type == u"m.room.member"_s) {
+                memberIds << stateKey;
+            }
         }
     }
     room->stateLoaded = true;
+    room->membersLoaded = room->membersLoaded || members;
     if (!updated.isEmpty()) {
         Q_EMIT eventsUpdated(roomId, updated);
     }
+    if (!memberIds.isEmpty()) {
+        Q_EMIT membersChanged(roomId, memberIds);
+    }
     Q_EMIT roomStateLoaded(roomId);
     Q_EMIT roomsChanged({roomId});
+}
+
+void AccountStore::applySpecificState(const QJsonArray &events)
+{
+    QHash<QString, QJsonArray> byRoom;
+    for (const QJsonValue &value : events) {
+        byRoom[value.toObject().value(u"room_id"_s).toString()].append(value);
+    }
+    for (auto it = byRoom.cbegin(); it != byRoom.cend(); ++it) {
+        RoomData *room = mutableRoom(it.key());
+        if (!room) {
+            continue;
+        }
+        storeEvents(*room, it.value());
+        QStringList memberIds;
+        for (const QJsonValue &value : it.value()) {
+            const QJsonObject event = value.toObject();
+            const QString type = event.value(u"type"_s).toString();
+            const QString stateKey = event.value(u"state_key"_s).toString();
+            room->state[type].insert(stateKey, event.value(u"rowid"_s).toInteger());
+            if (type == u"m.room.member"_s) {
+                memberIds << stateKey;
+            }
+        }
+        if (!memberIds.isEmpty()) {
+            Q_EMIT membersChanged(it.key(), memberIds);
+        }
+    }
 }
 
 void AccountStore::applyEventsDecrypted(const QJsonObject &data)

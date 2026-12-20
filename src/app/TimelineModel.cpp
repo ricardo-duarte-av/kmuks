@@ -448,8 +448,10 @@ void TimelineModel::connectStore()
         }
         // Power levels and pins may only now be known.
         Q_EMIT roomChanged();
-        if (!m_items.isEmpty()) {
-            Q_EMIT dataChanged(index(0), index(int(m_items.size()) - 1), {SenderNameRole, SenderAvatarRole, TextRole});
+    });
+    m_connections << connect(s, &AccountStore::membersChanged, this, [this](const QString &roomId, const QStringList &userIds) {
+        if (roomId == m_roomId) {
+            refreshMembers(QSet<QString>(userIds.cbegin(), userIds.cend()));
         }
     });
     m_connections << connect(s, &AccountStore::roomsChanged, this, [this](const QSet<QString> &roomIds) {
@@ -911,6 +913,11 @@ void TimelineModel::updateReceipts()
         }
     }
     m_readBy = readBy;
+    QStringList readers;
+    for (const QStringList &users : std::as_const(readBy)) {
+        readers += users;
+    }
+    m_account->requestMembers(m_roomId, readers);
     for (int i = 0; i < m_items.size(); ++i) {
         if (m_items[i].source == Item::Timeline && changed.contains(m_items[i].rowId)) {
             Q_EMIT dataChanged(index(i), index(i), {ReadByRole});
@@ -989,15 +996,13 @@ void TimelineModel::loadRoomState()
     if (!data || data->stateLoaded || !m_account) {
         return;
     }
-    const QJsonObject params{
-        {u"room_id"_s, m_roomId},
-        {u"fetch_members"_s, !data->meta.hasMemberList},
-        {u"include_members"_s, true},
-    };
+    // Members aside: those on screen come one by one (requestMembers), the whole list only
+    // where it is shown.
+    const QJsonObject params{{u"room_id"_s, m_roomId}};
     const QString roomId = m_roomId;
     m_account->exec()->exec(u"get_room_state"_s, params, ExecMode::Read, this, [this, roomId](const ExecResult &result) {
         if (result.ok() && store()) {
-            store()->applyRoomState(roomId, result.data.toArray());
+            store()->applyRoomState(roomId, result.data.toArray(), false);
         } else if (!result.ok()) {
             qCWarning(lcTimeline) << "get_room_state failed for" << roomId << result.message;
         }
@@ -1010,15 +1015,68 @@ void TimelineModel::fetchReplyTargets(int first, int count)
     if (!data || !m_account) {
         return;
     }
+    QStringList users;
     for (int i = first; i < first + count && i < m_items.size(); ++i) {
         if (m_items[i].source == Item::Queued) {
             continue;
         }
+        if (const EventPtr event = eventFor(m_items[i])) {
+            users << event->sender;
+            if (event->type == u"m.room.member"_s && event->hasStateKey) {
+                users << event->stateKey;
+            }
+        }
         const DisplayContent &display = content(m_items[i]);
         for (const QString &target : {display.replyToEventId, isThreadMode() ? QString() : display.threadRootEventId}) {
-            if (!target.isEmpty() && !data->eventById(target)) {
+            if (target.isEmpty()) {
+                continue;
+            }
+            if (const EventPtr targetEvent = data->eventById(target)) {
+                users << targetEvent->sender;
+            } else {
                 requestEvent(target);
             }
+        }
+    }
+    // Their names and avatars in this room.
+    m_account->requestMembers(m_roomId, users);
+}
+
+void TimelineModel::refreshMembers(const QSet<QString> &userIds)
+{
+    const RoomData *data = room();
+    if (!data) {
+        return;
+    }
+    // Only the rows that show one of them: as sender, member event target, replied-to sender
+    // or reader.
+    for (int i = 0; i < m_items.size(); ++i) {
+        const Item &item = m_items[i];
+        if (item.source == Item::Queued) {
+            continue;
+        }
+        QList<int> roles;
+        if (const EventPtr event = eventFor(item)) {
+            if (userIds.contains(event->sender) || (event->hasStateKey && userIds.contains(event->stateKey))) {
+                roles << SenderNameRole << SenderAvatarRole << TextRole;
+            }
+        }
+        const QString replyTo = content(item).replyToEventId;
+        if (!replyTo.isEmpty()) {
+            if (const EventPtr target = data->eventById(replyTo); target && userIds.contains(target->sender)) {
+                roles << ReplySenderNameRole;
+            }
+        }
+        if (item.source == Item::Timeline) {
+            for (const QString &reader : m_readBy.value(item.rowId)) {
+                if (userIds.contains(reader)) {
+                    roles << ReadByRole;
+                    break;
+                }
+            }
+        }
+        if (!roles.isEmpty()) {
+            Q_EMIT dataChanged(index(i), index(i), roles);
         }
     }
 }

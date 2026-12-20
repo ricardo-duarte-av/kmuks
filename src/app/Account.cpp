@@ -4,6 +4,7 @@
 #include "RoomListModel.h"
 #include "core/AccountStore.h"
 #include "core/Blurhash.h"
+#include "core/BridgeScanner.h"
 #include "core/MatrixUri.h"
 #include "core/Preferences.h"
 #include "core/ExecClient.h"
@@ -13,14 +14,18 @@
 #include "core/Session.h"
 
 #include <KLocalizedString>
+#include <QCollator>
 #include <QJSEngine>
 #include <QJsonDocument>
 #include <QNetworkReply>
 #include <QJsonArray>
 #include <QTimer>
 #include <QJsonObject>
+#include <QLoggingCategory>
 #include <QStandardPaths>
 #include <QThread>
+
+Q_LOGGING_CATEGORY(lcAccount, "kmuks.account", QtInfoMsg)
 
 using namespace Qt::StringLiterals;
 
@@ -58,6 +63,10 @@ Account::Account(const QString &id, const QUrl &server, const QString &username,
                                         });
                                     },
                                     this);
+    m_bridges = new BridgeScanner(m_store, m_exec, QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + u"/bridges/"_s + id + u".json"_s, this);
+    connect(m_bridges, &BridgeScanner::bridgesChanged, m_rooms, [this](const QStringList &roomIds) {
+        m_rooms->refreshRooms(roomIds, {RoomListModel::BridgeAvatarRole, RoomListModel::BridgeNameRole});
+    });
     m_thread->setObjectName(u"gomuks-sse-"_s + id);
     m_connection->moveToThread(m_thread);
     connect(m_thread, &QThread::finished, m_connection, &QObject::deleteLater);
@@ -451,6 +460,119 @@ void Account::urlPreview(const QString &url, bool encrypt, const QJSValue &done)
     });
 }
 
+bool Account::isJoined(const QString &roomId) const
+{
+    return m_store->room(roomId) != nullptr;
+}
+
+QVariantList Account::joinedRooms() const
+{
+    struct Entry {
+        QString id;
+        QString name;
+    };
+    QList<Entry> entries;
+    for (const QString &id : m_store->roomIds()) {
+        const RoomData *room = m_store->room(id);
+        if (room && !room->meta.isSpace()) {
+            entries.append({id, m_store->roomDisplayName(id)});
+        }
+    }
+    QCollator collator;
+    collator.setCaseSensitivity(Qt::CaseInsensitive);
+    std::sort(entries.begin(), entries.end(), [&collator](const Entry &a, const Entry &b) {
+        return collator.compare(a.name, b.name) < 0;
+    });
+    QVariantList out;
+    for (const Entry &entry : std::as_const(entries)) {
+        out << QVariantMap{{u"roomId"_s, entry.id}, {u"name"_s, entry.name}, {u"avatar"_s, mediaImageUrl(m_store->room(entry.id)->meta.avatar)}};
+    }
+    return out;
+}
+
+void Account::requestMembers(const QString &roomId, const QStringList &userIds)
+{
+    RoomData *room = m_store->mutableRoom(roomId);
+    if (!room || room->membersLoaded) {
+        return;
+    }
+    const bool first = m_memberRequests.isEmpty();
+    for (const QString &userId : userIds) {
+        if (userId.isEmpty() || room->requestedMembers.contains(userId) || room->state.value(u"m.room.member"_s).contains(userId)) {
+            continue;
+        }
+        room->requestedMembers.insert(userId);
+        m_memberRequests[roomId].append(userId);
+    }
+    if (first && !m_memberRequests.isEmpty()) {
+        QTimer::singleShot(0, this, &Account::sendMemberRequests);
+    }
+}
+
+void Account::sendMemberRequests()
+{
+    const QHash<QString, QStringList> requests = std::exchange(m_memberRequests, {});
+    QJsonArray keys;
+    for (auto it = requests.cbegin(); it != requests.cend(); ++it) {
+        for (const QString &userId : it.value()) {
+            keys.append(QJsonObject{{u"room_id"_s, it.key()}, {u"type"_s, u"m.room.member"_s}, {u"state_key"_s, userId}});
+        }
+    }
+    if (keys.isEmpty()) {
+        return;
+    }
+    m_exec->exec(u"get_specific_room_state"_s, QJsonObject{{u"keys"_s, keys}}, ExecMode::Read, this, [this, requests](const ExecResult &result) {
+        if (result.ok()) {
+            m_store->applySpecificState(result.data.toArray());
+            return;
+        }
+        qCWarning(lcAccount) << "get_specific_room_state failed:" << result.message;
+        // Asked again next time they're needed.
+        for (auto it = requests.cbegin(); it != requests.cend(); ++it) {
+            if (RoomData *room = m_store->mutableRoom(it.key())) {
+                for (const QString &userId : it.value()) {
+                    room->requestedMembers.remove(userId);
+                }
+            }
+        }
+    });
+}
+
+void Account::loadMembers(const QString &roomId)
+{
+    const RoomData *room = m_store->room(roomId);
+    if (!room || room->membersLoaded || m_loadingMembers.contains(roomId)) {
+        return;
+    }
+    m_loadingMembers.insert(roomId);
+    const QJsonObject params{
+        {u"room_id"_s, roomId},
+        {u"fetch_members"_s, !room->meta.hasMemberList},
+        {u"include_members"_s, true},
+    };
+    m_exec->exec(u"get_room_state"_s, params, ExecMode::Read, this, [this, roomId](const ExecResult &result) {
+        m_loadingMembers.remove(roomId);
+        if (result.ok()) {
+            m_store->applyRoomState(roomId, result.data.toArray(), true);
+        } else {
+            qCWarning(lcAccount) << "Could not load the members of" << roomId << result.message;
+        }
+    });
+}
+
+QVariantMap Account::bridgeInfo(const QString &roomId) const
+{
+    const auto bridge = m_bridges->bridge(roomId);
+    if (!bridge) {
+        return {};
+    }
+    return {
+        {u"network"_s, bridge->network},
+        {u"networkAvatar"_s, mediaUrl(bridge->networkAvatar, false, true)},
+        {u"channel"_s, bridge->channel},
+    };
+}
+
 QVariantMap Account::displayPreview(const QJsonObject &preview) const
 {
     const QJsonObject encryption = preview.value(u"beeper:image:encryption"_s).toObject();
@@ -626,6 +748,7 @@ void Account::onStatus(const ConnectionStatus &status)
     } else if (status.state == ConnectionStatus::Live) {
         m_outbox->poke();
     }
+    m_bridges->setLive(status.state == ConnectionStatus::Live);
     Q_EMIT connectionStatusChanged();
 }
 }

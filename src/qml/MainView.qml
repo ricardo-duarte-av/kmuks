@@ -107,6 +107,8 @@ Kirigami.Page {
                 QQC2.SplitView.preferredWidth = layout.spacesExpanded ? layout.spacesWidth : collapsedWidth
             }
             onAccountMenuRequested: source => roomList.openAccountMenu(source)
+            onManageSpaceRequested: spaceId => view.openSidePanel(Qt.resolvedUrl("SpaceRoomsPage.qml"), { account: view.account, spaceId: spaceId })
+            onSpaceSettingsRequested: spaceId => view.openSidePanel(Qt.resolvedUrl("RoomSettingsPage.qml"), { account: view.account, roomId: spaceId })
             // Collapsed it's a fixed strip of icons; expanded it can be dragged.
             readonly property real collapsedWidth: Kirigami.Units.gridUnit * 3
             QQC2.SplitView.minimumWidth: layout.spacesExpanded ? Kirigami.Units.gridUnit * 7 : collapsedWidth

@@ -452,10 +452,11 @@ Kirigami.ScrollablePage {
         UserPage {}
     }
 
-    // The room's members, for power levels on a person's page.
+    // Power levels and roles on a person's page (no member list: that is fetched only to be shown).
     readonly property MemberListModel roomMembers: MemberListModel {
         account: page.account
         roomId: page.roomId
+        listMembers: false
     }
 
     /** Shows a person in the side panel. */

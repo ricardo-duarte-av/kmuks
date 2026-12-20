@@ -24,6 +24,7 @@ class GomuksHttp;
 class MediaTransfers;
 class Outbox;
 class Session;
+class BridgeScanner;
 
 /** One gomuks backend the user is logged in to: its connection, data and commands. */
 /** gomuks' preferences (core, no QML) as a QML type. */
@@ -201,6 +202,28 @@ public:
      * joinedRoomId (if the user is in that room)}; empty for other links.
      */
     Q_INVOKABLE QVariantMap resolveLink(const QString &link) const;
+    /** Whether the user is in @p roomId. */
+    Q_INVOKABLE bool isJoined(const QString &roomId) const;
+    /** The rooms (not spaces) the user is in, by name: [{roomId, name, avatar}]. */
+    Q_INVOKABLE QVariantList joinedRooms() const;
+    /**
+     * Fetches the member events of @p userIds in @p roomId that aren't known yet (for their
+     * names and avatars there). Requests made in the same turn of the event loop go to gomuks
+     * together, as one get_specific_room_state.
+     */
+    void requestMembers(const QString &roomId, const QStringList &userIds);
+    Q_INVOKABLE void requestMember(const QString &roomId, const QString &userId)
+    {
+        requestMembers(roomId, {userId});
+    }
+    /** Fetches the whole member list of @p roomId, if not done yet (for member lists and completion). */
+    Q_INVOKABLE void loadMembers(const QString &roomId);
+    /** What the room is bridged to, as far as known: {network, networkAvatar (URL), channel}, or empty. */
+    Q_INVOKABLE QVariantMap bridgeInfo(const QString &roomId) const;
+    BridgeScanner *bridges() const
+    {
+        return m_bridges;
+    }
     /**
      * Asks gomuks for a preview of @p url (its image uploaded, encrypted if @p encrypt), to
      * attach to a message: @p done(preview as sent, the preview for display, error).
@@ -251,6 +274,7 @@ private:
 
     QString m_id;
     QUrl m_server;
+    BridgeScanner *m_bridges = nullptr;
     QString m_username;
     std::shared_ptr<Session> m_session;
     GomuksHttp *m_http;
@@ -263,6 +287,10 @@ private:
     Preferences *m_preferences = nullptr;
     QList<BotCommand> m_gomuksCommands;
     void fetchCommands();
+    void sendMemberRequests();
+    /** Member events waiting to be asked for: room ID → user IDs. */
+    QHash<QString, QStringList> m_memberRequests;
+    QSet<QString> m_loadingMembers;
     QThread *m_thread;
     GomuksConnection *m_connection;
     ConnectionStatus m_status;

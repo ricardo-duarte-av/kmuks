@@ -87,6 +87,11 @@ void MemberListModel::connectStore()
             rebuild();
         }
     });
+    m_connections << connect(store, &AccountStore::membersChanged, this, [this](const QString &roomId) {
+        if (roomId == m_roomId) {
+            rebuild();
+        }
+    });
 }
 
 int MemberListModel::powerLevel(const QString &userId) const
@@ -131,6 +136,14 @@ int MemberListModel::ownPowerLevel() const
 
 void MemberListModel::rebuild()
 {
+    if (!m_listMembers) {
+        // Power levels and roles may have changed.
+        Q_EMIT countsChanged();
+        return;
+    }
+    if (m_account && !m_roomId.isEmpty()) {
+        m_account->loadMembers(m_roomId);
+    }
     beginResetModel();
     m_all.clear();
     m_visible.clear();

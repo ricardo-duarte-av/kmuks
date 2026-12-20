@@ -562,3 +562,74 @@ void RoomSettings::invite(const QString &userId, const QJSValue &done)
                             });
 }
 }
+
+namespace kmuks
+{
+bool RoomSettings::canManageChildren() const
+{
+    return may(u"m.space.child"_s);
+}
+
+QVariantList RoomSettings::children() const
+{
+    QVariantList out;
+    const RoomData *data = room();
+    if (!data) {
+        return out;
+    }
+    const auto byKey = data->state.value(u"m.space.child"_s);
+    for (auto it = byKey.cbegin(); it != byKey.cend(); ++it) {
+        const EventPtr event = data->event(it.value());
+        if (!event || event->content.value(u"via"_s).toArray().isEmpty()) {
+            continue;
+        }
+        out << QVariantMap{
+            {u"roomId"_s, it.key()},
+            {u"suggested"_s, event->content.value(u"suggested"_s).toBool()},
+            {u"order"_s, event->content.value(u"order"_s).toString()},
+        };
+    }
+    return out;
+}
+
+void RoomSettings::addChild(const QString &roomId, const QJSValue &done)
+{
+    if (!m_account) {
+        return;
+    }
+    // Servers to join through: ours, which is in the room.
+    const QString userId = m_account->userId();
+    const QJsonArray via{userId.mid(userId.indexOf(u':') + 1)};
+    setState(u"m.space.child"_s, QJsonObject{{u"via"_s, via}}, done, roomId);
+    // And the other way, so the room shows its space (only if allowed there; quietly otherwise).
+    const RoomData *child = m_account->store()->room(roomId);
+    if (child && canSendState(*child, userId, u"m.space.parent"_s)) {
+        const QJsonObject params{
+            {u"room_id"_s, roomId},
+            {u"type"_s, u"m.space.parent"_s},
+            {u"state_key"_s, m_roomId},
+            {u"content"_s, QJsonObject{{u"via"_s, via}, {u"canonical"_s, true}}},
+        };
+        m_account->exec()->exec(u"set_state"_s, params, ExecMode::Write, this, [](const ExecResult &) { });
+    }
+}
+
+void RoomSettings::removeChild(const QString &roomId, const QJSValue &done)
+{
+    setState(u"m.space.child"_s, QJsonObject(), done, roomId);
+}
+
+void RoomSettings::setChildSuggested(const QString &roomId, bool suggested, const QJSValue &done)
+{
+    QJsonObject content = stateContent(u"m.space.child"_s, roomId);
+    if (content.value(u"via"_s).toArray().isEmpty()) {
+        return;
+    }
+    if (suggested) {
+        content.insert(u"suggested"_s, true);
+    } else {
+        content.remove(u"suggested"_s);
+    }
+    setState(u"m.space.child"_s, content, done, roomId);
+}
+}
