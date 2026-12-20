@@ -121,6 +121,8 @@ private:
     QString m_roomId;
     bool m_roomPacks = true;
     bool m_stickers = false;
+    /** Built only once reload() is called (when the picker opens): until then, setters cost nothing. */
+    bool m_wanted = false;
     QString m_filter;
     int m_category = 0;
     QList<Category> m_categories;

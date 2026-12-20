@@ -105,6 +105,7 @@ void EmojiPickerModel::setCategory(int category)
 
 void EmojiPickerModel::reload()
 {
+    m_wanted = true;
     rebuild();
 }
 
@@ -123,6 +124,9 @@ QVariantList EmojiPickerModel::categories() const
 
 void EmojiPickerModel::rebuild()
 {
+    if (!m_wanted) {
+        return;
+    }
     m_categories.clear();
     if (m_account) {
         const QList<ImagePack> packs = availableImagePacks(*m_account->store(), m_roomId, m_roomPacks);

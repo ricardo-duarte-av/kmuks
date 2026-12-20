@@ -472,34 +472,42 @@ Kirigami.ScrollablePage {
         user.mentionRequested.connect(page.insertMention)
     }
 
-    // One picker for the composer (emoji, stickers) and for reactions.
-    EmojiPicker {
-        id: picker
-        account: page.account
-        roomId: page.roomId
-        roomPacks: timeline.prefs.show_room_emoji_packs !== false
-        /** The message to react to; empty when picking for the composer. */
-        property string reactTo: ""
-        onChosen: choice => {
-            if (picker.reactTo.length > 0) {
-                if (choice.emoji !== undefined) {
-                    timeline.react(picker.reactTo, choice.emoji)
-                } else {
-                    timeline.react(picker.reactTo, choice.mxc, choice.shortcode)
+    // One picker for the composer (emoji, stickers) and for reactions, made when first opened.
+    Loader {
+        id: pickerLoader
+        active: false
+        sourceComponent: Component {
+            EmojiPicker {
+                id: picker
+                account: page.account
+                roomId: page.roomId
+                roomPacks: timeline.prefs.show_room_emoji_packs !== false
+                /** The message to react to; empty when picking for the composer. */
+                property string reactTo: ""
+                onChosen: choice => {
+                    if (picker.reactTo.length > 0) {
+                        if (choice.emoji !== undefined) {
+                            timeline.react(picker.reactTo, choice.emoji)
+                        } else {
+                            timeline.react(picker.reactTo, choice.mxc, choice.shortcode)
+                        }
+                    } else if (picker.stickers) {
+                        timeline.sendSticker(choice, page.replyTo ? page.replyTo.eventId : "")
+                        page.replyTo = null
+                        list.scrollToBottom()
+                    } else {
+                        composer.insert(composer.cursorPosition, choice.emoji !== undefined ? choice.emoji : choice.markdown + " ")
+                        composer.forceActiveFocus()
+                    }
                 }
-            } else if (picker.stickers) {
-                timeline.sendSticker(choice, page.replyTo ? page.replyTo.eventId : "")
-                page.replyTo = null
-                list.scrollToBottom()
-            } else {
-                composer.insert(composer.cursorPosition, choice.emoji !== undefined ? choice.emoji : choice.markdown + " ")
-                composer.forceActiveFocus()
             }
         }
     }
 
     /** Opens the picker over @p anchor: for the composer, or to react to @p eventId. */
     function openPicker(stickers, anchor, eventId) {
+        pickerLoader.active = true
+        const picker = pickerLoader.item
         picker.stickers = stickers
         picker.reactTo = eventId || ""
         picker.parent = anchor
@@ -561,7 +569,8 @@ Kirigami.ScrollablePage {
 
     /** Asks about @p urls (caption, gallery) before sending them. */
     function sendFiles(urls) {
-        sendDialog.openWith(urls, page.replyTo ? page.replyTo.eventId : "")
+        sendDialogLoader.active = true
+        sendDialogLoader.item.openWith(urls, page.replyTo ? page.replyTo.eventId : "")
     }
 
     VoiceRecorder {
@@ -573,21 +582,33 @@ Kirigami.ScrollablePage {
         }
     }
 
-    SendFilesDialog {
-        id: sendDialog
-        account: page.account
-        roomId: page.roomId
-        onSent: {
-            page.replyTo = null
-            list.stickToBottom = true
+    Loader {
+        id: sendDialogLoader
+        active: false
+        sourceComponent: Component {
+            SendFilesDialog {
+                id: sendDialog
+                account: page.account
+                roomId: page.roomId
+                onSent: {
+                    page.replyTo = null
+                    list.stickToBottom = true
+                }
+            }
         }
     }
 
-    Dialogs.FileDialog {
-        id: attachDialog
-        fileMode: Dialogs.FileDialog.OpenFiles
-        title: i18nc("@title:window", "Send Files")
-        onAccepted: page.sendFiles(selectedFiles)
+    Loader {
+        id: attachDialogLoader
+        active: false
+        sourceComponent: Component {
+            Dialogs.FileDialog {
+                id: attachDialog
+                fileMode: Dialogs.FileDialog.OpenFiles
+                title: i18nc("@title:window", "Send Files")
+                onAccepted: page.sendFiles(selectedFiles)
+            }
+        }
     }
 
     Connections {
@@ -831,7 +852,10 @@ Kirigami.ScrollablePage {
                             icon.name: "mail-attachment"
                             text: i18nc("@action:inmenu", "Send a File…")
                             enabled: !page.account.transfers.uploading
-                            onTriggered: attachDialog.open()
+                            onTriggered: {
+                                attachDialogLoader.active = true
+                                attachDialogLoader.item.open()
+                            }
                         }
                         QQC2.MenuItem {
                             icon.name: "office-chart-bar"

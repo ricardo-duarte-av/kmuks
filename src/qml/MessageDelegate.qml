@@ -201,11 +201,14 @@ QQC2.Control {
         saveDialogLoader.item.open()
     }
 
+    /** The download under way to open the file, if any. */
+    property string openTransferId: ""
+
     Connections {
         target: root.account.transfers
         function onFinished(transferId, error) {
-            if (transferId === openBusy.transferId) {
-                openBusy.transferId = ""
+            if (transferId === root.openTransferId) {
+                root.openTransferId = ""
                 if (error.length > 0) {
                     applicationWindow().showPassiveNotification(i18nc("@info", "Could not open %1: %2", root.fileName, error))
                 }
@@ -378,283 +381,300 @@ QQC2.Control {
 
 
                 // A gallery: its pictures and videos as tiles.
-                GridLayout {
-                    id: galleryGrid
-                    visible: root.kind === "gallery"
-                    readonly property real maxWidth: Math.min((root.timeline.prefs.max_image_width || 320) * 1.5,
-                                                              root.availableWidth - root.avatarSize - Kirigami.Units.largeSpacing)
-                    readonly property int count: visible ? root.gallery.length : 0
-                    columns: count <= 1 ? 1 : (count === 2 || count === 4 ? 2 : 3)
-                    columnSpacing: 2
-                    rowSpacing: 2
-                    readonly property real tile: (maxWidth - (columns - 1) * columnSpacing) / columns
-                    property bool revealed: root.timeline.prefs.show_media_previews !== false
+                Loader {
+                    active: root.kind === "gallery"
+                    visible: active
+                    sourceComponent: Component {
+                        GridLayout {
+                            id: galleryGrid
+                            readonly property real maxWidth: Math.min((root.timeline.prefs.max_image_width || 320) * 1.5,
+                                                                      root.availableWidth - root.avatarSize - Kirigami.Units.largeSpacing)
+                            readonly property int count: visible ? root.gallery.length : 0
+                            columns: count <= 1 ? 1 : (count === 2 || count === 4 ? 2 : 3)
+                            columnSpacing: 2
+                            rowSpacing: 2
+                            readonly property real tile: (maxWidth - (columns - 1) * columnSpacing) / columns
+                            property bool revealed: root.timeline.prefs.show_media_previews !== false
 
-                    Repeater {
-                        model: galleryGrid.visible ? root.gallery : []
-                        delegate: Item {
-                            id: tile
-                            required property var modelData
-                            required property int index
-                            readonly property bool isVideo: modelData.kind === "video"
-                            readonly property url preview: modelData.thumbnailUrl.toString().length > 0 ? modelData.thumbnailUrl
-                                                         : (isVideo ? "" : modelData.url)
-                            Layout.preferredWidth: galleryGrid.tile
-                            Layout.preferredHeight: galleryGrid.tile
-                            clip: true
+                            Repeater {
+                                model: galleryGrid.visible ? root.gallery : []
+                                delegate: Item {
+                                    id: tile
+                                    required property var modelData
+                                    required property int index
+                                    readonly property bool isVideo: modelData.kind === "video"
+                                    readonly property url preview: modelData.thumbnailUrl.toString().length > 0 ? modelData.thumbnailUrl
+                                                                 : (isVideo ? "" : modelData.url)
+                                    Layout.preferredWidth: galleryGrid.tile
+                                    Layout.preferredHeight: galleryGrid.tile
+                                    clip: true
 
-                            Image {
-                                anchors.fill: parent
-                                source: tile.modelData.blurhashUrl
-                                fillMode: Image.PreserveAspectCrop
-                                visible: tileImage.status !== Image.Ready
-                            }
-                            Rectangle {
-                                anchors.fill: parent
-                                visible: tile.modelData.blurhashUrl.toString().length === 0 && tileImage.status !== Image.Ready
-                                color: Kirigami.Theme.alternateBackgroundColor
-                            }
-                            Image {
-                                id: tileImage
-                                anchors.fill: parent
-                                source: galleryGrid.revealed ? tile.preview : ""
-                                sourceSize.width: galleryGrid.tile * Screen.devicePixelRatio * 1.5
-                                fillMode: Image.PreserveAspectCrop
-                                asynchronous: true
-                                autoTransform: true
-                            }
-                            Kirigami.Icon {
-                                anchors.centerIn: parent
-                                width: Kirigami.Units.iconSizes.large
-                                height: width
-                                visible: tile.isVideo && galleryGrid.revealed
-                                source: "media-playback-start"
-                                color: "white"
-                            }
-                            QQC2.Button {
-                                anchors.centerIn: parent
-                                visible: !galleryGrid.revealed
-                                icon.name: "view-visible"
-                                text: i18nc("@action:button show pictures", "Show")
-                                display: galleryGrid.tile > Kirigami.Units.gridUnit * 6 ? QQC2.AbstractButton.TextBesideIcon : QQC2.AbstractButton.IconOnly
-                                onClicked: galleryGrid.revealed = true
-                            }
-                            QQC2.Label {
-                                anchors.right: parent.right
-                                anchors.bottom: parent.bottom
-                                anchors.margins: Kirigami.Units.smallSpacing
-                                visible: tile.isVideo && text.length > 0
-                                text: tile.modelData.duration
-                                color: "white"
-                                font: Kirigami.Theme.smallFont
-                                style: Text.Outline
-                                styleColor: "black"
-                            }
-                            TapHandler {
-                                onTapped: {
-                                    if (!galleryGrid.revealed) {
-                                        galleryGrid.revealed = true
-                                    } else if (tile.isVideo) {
-                                        root.account.transfers.open(tile.modelData.mxc, tile.modelData.encrypted, tile.modelData.fileName)
-                                    } else {
-                                        applicationWindow().pageStack.layers.push(Qt.resolvedUrl("ImageViewer.qml"), {
-                                            account: root.account,
-                                            source: tile.modelData.url,
-                                            mxc: tile.modelData.mxc,
-                                            encrypted: tile.modelData.encrypted,
-                                            fileName: tile.modelData.fileName,
-                                            previewSource: tileImage.status === Image.Ready ? tile.preview : tile.modelData.blurhashUrl,
-                                            mediaWidth: tile.modelData.width,
-                                            mediaHeight: tile.modelData.height
-                                        })
+                                    Image {
+                                        anchors.fill: parent
+                                        source: tile.modelData.blurhashUrl
+                                        fillMode: Image.PreserveAspectCrop
+                                        visible: tileImage.status !== Image.Ready
                                     }
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        visible: tile.modelData.blurhashUrl.toString().length === 0 && tileImage.status !== Image.Ready
+                                        color: Kirigami.Theme.alternateBackgroundColor
+                                    }
+                                    Image {
+                                        id: tileImage
+                                        anchors.fill: parent
+                                        source: galleryGrid.revealed ? tile.preview : ""
+                                        sourceSize.width: galleryGrid.tile * Screen.devicePixelRatio * 1.5
+                                        fillMode: Image.PreserveAspectCrop
+                                        asynchronous: true
+                                        autoTransform: true
+                                    }
+                                    Kirigami.Icon {
+                                        anchors.centerIn: parent
+                                        width: Kirigami.Units.iconSizes.large
+                                        height: width
+                                        visible: tile.isVideo && galleryGrid.revealed
+                                        source: "media-playback-start"
+                                        color: "white"
+                                    }
+                                    QQC2.Button {
+                                        anchors.centerIn: parent
+                                        visible: !galleryGrid.revealed
+                                        icon.name: "view-visible"
+                                        text: i18nc("@action:button show pictures", "Show")
+                                        display: galleryGrid.tile > Kirigami.Units.gridUnit * 6 ? QQC2.AbstractButton.TextBesideIcon : QQC2.AbstractButton.IconOnly
+                                        onClicked: galleryGrid.revealed = true
+                                    }
+                                    QQC2.Label {
+                                        anchors.right: parent.right
+                                        anchors.bottom: parent.bottom
+                                        anchors.margins: Kirigami.Units.smallSpacing
+                                        visible: tile.isVideo && text.length > 0
+                                        text: tile.modelData.duration
+                                        color: "white"
+                                        font: Kirigami.Theme.smallFont
+                                        style: Text.Outline
+                                        styleColor: "black"
+                                    }
+                                    TapHandler {
+                                        onTapped: {
+                                            if (!galleryGrid.revealed) {
+                                                galleryGrid.revealed = true
+                                            } else if (tile.isVideo) {
+                                                root.account.transfers.open(tile.modelData.mxc, tile.modelData.encrypted, tile.modelData.fileName)
+                                            } else {
+                                                applicationWindow().pageStack.layers.push(Qt.resolvedUrl("ImageViewer.qml"), {
+                                                    account: root.account,
+                                                    source: tile.modelData.url,
+                                                    mxc: tile.modelData.mxc,
+                                                    encrypted: tile.modelData.encrypted,
+                                                    fileName: tile.modelData.fileName,
+                                                    previewSource: tileImage.status === Image.Ready ? tile.preview : tile.modelData.blurhashUrl,
+                                                    mediaWidth: tile.modelData.width,
+                                                    mediaHeight: tile.modelData.height
+                                                })
+                                            }
+                                        }
+                                    }
+                                    HoverHandler {
+                                        cursorShape: Qt.PointingHandCursor
+                                    }
+                                    Accessible.role: Accessible.Graphic
+                                    Accessible.name: tile.modelData.fileName
                                 }
                             }
-                            HoverHandler {
-                                cursorShape: Qt.PointingHandCursor
-                            }
-                            Accessible.role: Accessible.Graphic
-                            Accessible.name: tile.modelData.fileName
                         }
                     }
                 }
 
                 // Pictures and stickers.
-                Image {
-                    id: picture
-                    // gomuks' max_image_width (320 by default), in logical pixels.
-                    readonly property real maxWidth: Math.min(root.kind === "sticker" ? Kirigami.Units.gridUnit * 10 : (root.timeline.prefs.max_image_width || 320),
-                                                              root.availableWidth - root.avatarSize - Kirigami.Units.largeSpacing)
-                    // gomuks' show_media_previews: if off, nothing loads until asked (stickers aside).
-                    property bool revealed: root.kind === "sticker" || root.timeline.prefs.show_media_previews !== false
-                    readonly property real aspect: root.mediaWidth > 0 && root.mediaHeight > 0 ? root.mediaHeight / root.mediaWidth : 0.75
-                    visible: root.isMedia
-                    Layout.preferredWidth: root.mediaWidth > 0 ? Math.min(root.mediaWidth, maxWidth) : maxWidth
-                    Layout.preferredHeight: Math.min(Layout.preferredWidth * aspect, maxWidth * 1.25)
-                    // The sender's thumbnail, like xmuks: the full picture only opens in the viewer.
-                    // Stickers are small anyway, and a thumbnail that fails falls back to the full one.
-                    property bool thumbnailFailed: false
-                    readonly property bool useThumbnail: root.kind === "image" && root.thumbnailUrl.toString().length > 0 && !thumbnailFailed
-                    source: !root.isMedia || !revealed ? "" : (useThumbnail ? root.thumbnailUrl : root.mediaUrl)
-                    onStatusChanged: if (status === Image.Error && useThumbnail) thumbnailFailed = true
-                    sourceSize.width: Layout.preferredWidth * Screen.devicePixelRatio
-                    fillMode: Image.PreserveAspectFit
-                    horizontalAlignment: Image.AlignLeft
-                    asynchronous: true
-                    Accessible.role: Accessible.Graphic
-                    Accessible.name: root.fileName
-                    Accessible.onPressAction: openViewer()
+                Loader {
+                    active: root.isMedia
+                    visible: active
+                    Layout.preferredWidth: item ? item.wantedWidth : 0
+                    Layout.preferredHeight: item ? item.wantedHeight : 0
+                    sourceComponent: Component {
+                        Image {
+                            id: picture
+                            // gomuks' max_image_width (320 by default), in logical pixels.
+                            readonly property real maxWidth: Math.min(root.kind === "sticker" ? Kirigami.Units.gridUnit * 10 : (root.timeline.prefs.max_image_width || 320),
+                                                                      root.availableWidth - root.avatarSize - Kirigami.Units.largeSpacing)
+                            // gomuks' show_media_previews: if off, nothing loads until asked (stickers aside).
+                            property bool revealed: root.kind === "sticker" || root.timeline.prefs.show_media_previews !== false
+                            readonly property real aspect: root.mediaWidth > 0 && root.mediaHeight > 0 ? root.mediaHeight / root.mediaWidth : 0.75
+                            readonly property real wantedWidth: root.mediaWidth > 0 ? Math.min(root.mediaWidth, maxWidth) : maxWidth
+                            readonly property real wantedHeight: Math.min(wantedWidth * aspect, maxWidth * 1.25)
+                            // The sender's thumbnail, like xmuks: the full picture only opens in the viewer.
+                            // Stickers are small anyway, and a thumbnail that fails falls back to the full one.
+                            property bool thumbnailFailed: false
+                            readonly property bool useThumbnail: root.kind === "image" && root.thumbnailUrl.toString().length > 0 && !thumbnailFailed
+                            source: !root.isMedia || !revealed ? "" : (useThumbnail ? root.thumbnailUrl : root.mediaUrl)
+                            onStatusChanged: if (status === Image.Error && useThumbnail) thumbnailFailed = true
+                            sourceSize.width: wantedWidth * Screen.devicePixelRatio
+                            fillMode: Image.PreserveAspectFit
+                            horizontalAlignment: Image.AlignLeft
+                            asynchronous: true
+                            Accessible.role: Accessible.Graphic
+                            Accessible.name: root.fileName
+                            Accessible.onPressAction: openViewer()
 
-                    function openViewer() {
-                        if (root.kind !== "image") {
-                            return
-                        }
-                        applicationWindow().pageStack.layers.push(Qt.resolvedUrl("ImageViewer.qml"), {
-                            account: root.account,
-                            source: root.mediaUrl,
-                            mxc: root.mediaMxc,
-                            encrypted: root.mediaEncrypted,
-                            fileName: root.fileName,
-                            previewSource: picture.useThumbnail ? root.thumbnailUrl : root.blurhashUrl,
-                            mediaWidth: root.mediaWidth,
-                            mediaHeight: root.mediaHeight
-                        })
-                    }
-
-                    TapHandler {
-                        enabled: root.kind === "image"
-                        onTapped: {
-                            if (!picture.revealed) {
-                                picture.revealed = true
-                            } else if (root.isGif && !gif.playing) {
-                                gif.start()
-                            } else {
-                                picture.openViewer()
+                            function openViewer() {
+                                if (root.kind !== "image") {
+                                    return
+                                }
+                                applicationWindow().pageStack.layers.push(Qt.resolvedUrl("ImageViewer.qml"), {
+                                    account: root.account,
+                                    source: root.mediaUrl,
+                                    mxc: root.mediaMxc,
+                                    encrypted: root.mediaEncrypted,
+                                    fileName: root.fileName,
+                                    previewSource: picture.useThumbnail ? root.thumbnailUrl : root.blurhashUrl,
+                                    mediaWidth: root.mediaWidth,
+                                    mediaHeight: root.mediaHeight
+                                })
                             }
-                        }
-                    }
 
-                    // A GIF moves: by itself (gomuks' autoplay_gifs), or once clicked.
-                    AnimatedImage {
-                        id: gif
-                        property string fetchId: ""
-                        readonly property bool wanted: root.isGif && root.kind === "image" && picture.revealed
-                                                       && root.timeline.prefs.autoplay_gifs === true
-                        function start() {
-                            if (gif.fetchId.length === 0) {
-                                gif.fetchId = root.account.transfers.fetch(root.mediaMxc, root.mediaEncrypted, root.fileName)
-                            }
-                        }
-                        onWantedChanged: if (wanted) start()
-                        Component.onCompleted: if (wanted) start()
-                        anchors.fill: parent
-                        fillMode: Image.PreserveAspectFit
-                        horizontalAlignment: Image.AlignLeft
-                        visible: status === AnimatedImage.Ready
-                        playing: status === AnimatedImage.Ready
-                        Connections {
-                            target: gif.fetchId.length > 0 ? root.account.transfers : null
-                            function onFetched(transferId, file, error) {
-                                if (transferId === gif.fetchId && file.toString().length > 0) {
-                                    gif.source = file
+                            TapHandler {
+                                enabled: root.kind === "image"
+                                onTapped: {
+                                    if (!picture.revealed) {
+                                        picture.revealed = true
+                                    } else if (root.isGif && !gif.playing) {
+                                        gif.start()
+                                    } else {
+                                        picture.openViewer()
+                                    }
                                 }
                             }
-                        }
-                    }
-                    QQC2.Label {
-                        anchors.left: parent.left
-                        anchors.bottom: parent.bottom
-                        anchors.margins: Kirigami.Units.smallSpacing
-                        visible: root.isGif && root.kind === "image" && picture.revealed && gif.status !== AnimatedImage.Ready
-                        text: "GIF"
-                        color: "white"
-                        font.bold: true
-                        padding: 2
-                        background: Rectangle {
-                            color: Qt.rgba(0, 0, 0, 0.6)
-                            radius: 2
-                        }
-                    }
-                    HoverHandler {
-                        cursorShape: root.kind === "image" ? Qt.PointingHandCursor : Qt.ArrowCursor
-                    }
 
-                    Rectangle {
-                        anchors.fill: parent
-                        visible: picture.status !== Image.Ready
-                        color: Kirigami.Theme.alternateBackgroundColor
-                        radius: Kirigami.Units.cornerRadius
-                        // The sender's blurhash, at the picture's size, until the picture is in.
-                        Image {
-                            anchors.fill: parent
-                            visible: root.blurhashUrl.toString().length > 0 && picture.status !== Image.Error
-                            source: visible ? root.blurhashUrl : ""
-                            sourceSize.width: 32
-                            sourceSize.height: Math.max(1, Math.round(32 * picture.aspect))
-                            fillMode: Image.Stretch
-                            smooth: true
-                        }
-                        QQC2.BusyIndicator {
-                            anchors.centerIn: parent
-                            running: picture.status === Image.Loading
-                            visible: running
-                        }
-                        QQC2.Button {
-                            anchors.centerIn: parent
-                            visible: !picture.revealed
-                            icon.name: "view-visible"
-                            text: i18nc("@action:button show a picture", "Show")
-                            onClicked: picture.revealed = true
-                        }
-                        Kirigami.Icon {
-                            anchors.centerIn: parent
-                            visible: picture.status === Image.Error
-                            source: "image-missing"
+                            // A GIF moves: by itself (gomuks' autoplay_gifs), or once clicked.
+                            AnimatedImage {
+                                id: gif
+                                property string fetchId: ""
+                                readonly property bool wanted: root.isGif && root.kind === "image" && picture.revealed
+                                                               && root.timeline.prefs.autoplay_gifs === true
+                                function start() {
+                                    if (gif.fetchId.length === 0) {
+                                        gif.fetchId = root.account.transfers.fetch(root.mediaMxc, root.mediaEncrypted, root.fileName)
+                                    }
+                                }
+                                onWantedChanged: if (wanted) start()
+                                Component.onCompleted: if (wanted) start()
+                                anchors.fill: parent
+                                fillMode: Image.PreserveAspectFit
+                                horizontalAlignment: Image.AlignLeft
+                                visible: status === AnimatedImage.Ready
+                                playing: status === AnimatedImage.Ready
+                                Connections {
+                                    target: gif.fetchId.length > 0 ? root.account.transfers : null
+                                    function onFetched(transferId, file, error) {
+                                        if (transferId === gif.fetchId && file.toString().length > 0) {
+                                            gif.source = file
+                                        }
+                                    }
+                                }
+                            }
+                            QQC2.Label {
+                                anchors.left: parent.left
+                                anchors.bottom: parent.bottom
+                                anchors.margins: Kirigami.Units.smallSpacing
+                                visible: root.isGif && root.kind === "image" && picture.revealed && gif.status !== AnimatedImage.Ready
+                                text: "GIF"
+                                color: "white"
+                                font.bold: true
+                                padding: 2
+                                background: Rectangle {
+                                    color: Qt.rgba(0, 0, 0, 0.6)
+                                    radius: 2
+                                }
+                            }
+                            HoverHandler {
+                                cursorShape: root.kind === "image" ? Qt.PointingHandCursor : Qt.ArrowCursor
+                            }
+
+                            Rectangle {
+                                anchors.fill: parent
+                                visible: picture.status !== Image.Ready
+                                color: Kirigami.Theme.alternateBackgroundColor
+                                radius: Kirigami.Units.cornerRadius
+                                // The sender's blurhash, at the picture's size, until the picture is in.
+                                Image {
+                                    anchors.fill: parent
+                                    visible: root.blurhashUrl.toString().length > 0 && picture.status !== Image.Error
+                                    source: visible ? root.blurhashUrl : ""
+                                    sourceSize.width: 32
+                                    sourceSize.height: Math.max(1, Math.round(32 * picture.aspect))
+                                    fillMode: Image.Stretch
+                                    smooth: true
+                                }
+                                QQC2.BusyIndicator {
+                                    anchors.centerIn: parent
+                                    running: picture.status === Image.Loading
+                                    visible: running
+                                }
+                                QQC2.Button {
+                                    anchors.centerIn: parent
+                                    visible: !picture.revealed
+                                    icon.name: "view-visible"
+                                    text: i18nc("@action:button show a picture", "Show")
+                                    onClicked: picture.revealed = true
+                                }
+                                Kirigami.Icon {
+                                    anchors.centerIn: parent
+                                    visible: picture.status === Image.Error
+                                    source: "image-missing"
+                                }
+                            }
                         }
                     }
                 }
 
                 // A shared location: where it is, and a way to see it on a map.
-                QQC2.Control {
-                    visible: root.kind === "location" && !!root.location
+                Loader {
+                    active: root.kind === "location" && !!root.location
+                    visible: active
                     Layout.fillWidth: true
                     Layout.maximumWidth: Kirigami.Units.gridUnit * 24
-                    padding: Kirigami.Units.largeSpacing
-                    background: Rectangle {
-                        color: Kirigami.Theme.alternateBackgroundColor
-                        radius: Kirigami.Units.cornerRadius
-                    }
-                    contentItem: RowLayout {
-                        spacing: Kirigami.Units.largeSpacing
-                        Kirigami.Icon {
-                            source: "mark-location"
-                            Layout.preferredWidth: Kirigami.Units.iconSizes.medium
-                            Layout.preferredHeight: Kirigami.Units.iconSizes.medium
-                        }
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 0
-                            QQC2.Label {
-                                Layout.fillWidth: true
-                                text: root.location && root.location.description ? root.location.description : i18nc("@info", "Location")
-                                textFormat: Text.PlainText
-                                wrapMode: Text.Wrap
-                                font.bold: true
+                    sourceComponent: Component {
+                        QQC2.Control {
+                            padding: Kirigami.Units.largeSpacing
+                            background: Rectangle {
+                                color: Kirigami.Theme.alternateBackgroundColor
+                                radius: Kirigami.Units.cornerRadius
                             }
-                            QQC2.Label {
-                                text: root.location ? "%1, %2".arg(root.location.latitude.toFixed(5)).arg(root.location.longitude.toFixed(5)) : ""
-                                font: Kirigami.Theme.smallFont
-                                opacity: 0.7
+                            contentItem: RowLayout {
+                                spacing: Kirigami.Units.largeSpacing
+                                Kirigami.Icon {
+                                    source: "mark-location"
+                                    Layout.preferredWidth: Kirigami.Units.iconSizes.medium
+                                    Layout.preferredHeight: Kirigami.Units.iconSizes.medium
+                                }
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 0
+                                    QQC2.Label {
+                                        Layout.fillWidth: true
+                                        text: root.location && root.location.description ? root.location.description : i18nc("@info", "Location")
+                                        textFormat: Text.PlainText
+                                        wrapMode: Text.Wrap
+                                        font.bold: true
+                                    }
+                                    QQC2.Label {
+                                        text: root.location ? "%1, %2".arg(root.location.latitude.toFixed(5)).arg(root.location.longitude.toFixed(5)) : ""
+                                        font: Kirigami.Theme.smallFont
+                                        opacity: 0.7
+                                    }
+                                }
+                                QQC2.Button {
+                                    text: i18nc("@action:button", "Open Map")
+                                    display: parent.width < Kirigami.Units.gridUnit * 16 ? QQC2.AbstractButton.IconOnly : QQC2.AbstractButton.TextBesideIcon
+                                    QQC2.ToolTip.text: text
+                                    QQC2.ToolTip.visible: hovered && display === QQC2.AbstractButton.IconOnly
+                                    icon.name: "map-flat"
+                                    onClicked: Qt.openUrlExternally("https://www.openstreetmap.org/?mlat=%1&mlon=%2#map=16/%1/%2"
+                                                                    .arg(root.location.latitude).arg(root.location.longitude))
+                                }
                             }
-                        }
-                        QQC2.Button {
-                            text: i18nc("@action:button", "Open Map")
-                            display: parent.width < Kirigami.Units.gridUnit * 16 ? QQC2.AbstractButton.IconOnly : QQC2.AbstractButton.TextBesideIcon
-                            QQC2.ToolTip.text: text
-                            QQC2.ToolTip.visible: hovered && display === QQC2.AbstractButton.IconOnly
-                            icon.name: "map-flat"
-                            onClicked: Qt.openUrlExternally("https://www.openstreetmap.org/?mlat=%1&mlon=%2#map=16/%1/%2"
-                                                            .arg(root.location.latitude).arg(root.location.longitude))
                         }
                     }
                 }
@@ -719,92 +739,96 @@ QQC2.Control {
                 }
 
                 // Files: what it is, and ways to get at it.
-                QQC2.Control {
+                Loader {
+                    active: root.isAttachment
+                    visible: active
                     Layout.fillWidth: true
                     Layout.maximumWidth: Kirigami.Units.gridUnit * 24
-                    visible: root.isAttachment
-                    padding: Kirigami.Units.smallSpacing
-                    background: Rectangle {
-                        color: Kirigami.Theme.alternateBackgroundColor
-                        radius: Kirigami.Units.cornerRadius
-                    }
-                    contentItem: RowLayout {
-                        spacing: Kirigami.Units.smallSpacing
+                    sourceComponent: Component {
+                        QQC2.Control {
+                            padding: Kirigami.Units.smallSpacing
+                            background: Rectangle {
+                                color: Kirigami.Theme.alternateBackgroundColor
+                                radius: Kirigami.Units.cornerRadius
+                            }
+                            contentItem: RowLayout {
+                                spacing: Kirigami.Units.smallSpacing
 
-                        Item {
-                            Layout.preferredWidth: root.kind === "video" && root.thumbnailUrl.toString().length > 0 ? Kirigami.Units.gridUnit * 6 : Kirigami.Units.iconSizes.medium
-                            Layout.preferredHeight: root.kind === "video" && root.thumbnailUrl.toString().length > 0 ? Kirigami.Units.gridUnit * 4 : Kirigami.Units.iconSizes.medium
-                            Image {
-                                anchors.fill: parent
-                                visible: thumbnail.visible && thumbnail.status !== Image.Ready && root.blurhashUrl.toString().length > 0
-                                source: visible ? root.blurhashUrl : ""
-                                sourceSize.width: 32
-                                sourceSize.height: 24
-                                fillMode: Image.Stretch
-                                smooth: true
+                                Item {
+                                    Layout.preferredWidth: root.kind === "video" && root.thumbnailUrl.toString().length > 0 ? Kirigami.Units.gridUnit * 6 : Kirigami.Units.iconSizes.medium
+                                    Layout.preferredHeight: root.kind === "video" && root.thumbnailUrl.toString().length > 0 ? Kirigami.Units.gridUnit * 4 : Kirigami.Units.iconSizes.medium
+                                    Image {
+                                        anchors.fill: parent
+                                        visible: thumbnail.visible && thumbnail.status !== Image.Ready && root.blurhashUrl.toString().length > 0
+                                        source: visible ? root.blurhashUrl : ""
+                                        sourceSize.width: 32
+                                        sourceSize.height: 24
+                                        fillMode: Image.Stretch
+                                        smooth: true
+                                    }
+                                    Image {
+                                        id: thumbnail
+                                        anchors.fill: parent
+                                        visible: root.kind === "video" && root.thumbnailUrl.toString().length > 0
+                                        source: visible ? root.thumbnailUrl : ""
+                                        sourceSize.width: width * Screen.devicePixelRatio
+                                        fillMode: Image.PreserveAspectCrop
+                                        asynchronous: true
+                                    }
+                                    Kirigami.Icon {
+                                        anchors.centerIn: parent
+                                        width: Kirigami.Units.iconSizes.medium
+                                        height: width
+                                        source: root.kind === "video" ? "media-playback-start"
+                                              : root.kind === "audio" ? "audio-x-generic"
+                                              : "text-x-generic"
+                                    }
+                                }
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 0
+                                    QQC2.Label {
+                                        Layout.fillWidth: true
+                                        text: root.fileName
+                                        textFormat: Text.PlainText
+                                        elide: Text.ElideMiddle
+                                    }
+                                    QQC2.Label {
+                                        Layout.fillWidth: true
+                                        text: [root.duration, root.fileSize].filter(s => s.length > 0).join(" · ")
+                                        visible: text.length > 0
+                                        font: Kirigami.Theme.smallFont
+                                        opacity: 0.7
+                                    }
+                                }
+                                QQC2.ToolButton {
+                                    visible: root.mediaMxc.length > 0
+                                    icon.name: "document-open"
+                                    text: i18nc("@action:button", "Open")
+                                    display: QQC2.AbstractButton.IconOnly
+                                    enabled: !openBusy.running
+                                    onClicked: {
+                                        root.openTransferId = root.account.transfers.open(root.mediaMxc, root.mediaEncrypted, root.fileName)
+                                    }
+                                    QQC2.ToolTip.text: text
+                                    QQC2.ToolTip.visible: hovered
+                                    QQC2.BusyIndicator {
+                                        id: openBusy
+                                        anchors.fill: parent
+                                        running: root.openTransferId.length > 0
+                                        visible: running
+                                    }
+                                }
+                                QQC2.ToolButton {
+                                    visible: root.mediaMxc.length > 0
+                                    icon.name: "document-save-as"
+                                    text: i18nc("@action:button", "Save As…")
+                                    display: QQC2.AbstractButton.IconOnly
+                                    onClicked: root.openSaveDialog()
+                                    QQC2.ToolTip.text: text
+                                    QQC2.ToolTip.visible: hovered
+                                }
                             }
-                            Image {
-                                id: thumbnail
-                                anchors.fill: parent
-                                visible: root.kind === "video" && root.thumbnailUrl.toString().length > 0
-                                source: visible ? root.thumbnailUrl : ""
-                                sourceSize.width: width * Screen.devicePixelRatio
-                                fillMode: Image.PreserveAspectCrop
-                                asynchronous: true
-                            }
-                            Kirigami.Icon {
-                                anchors.centerIn: parent
-                                width: Kirigami.Units.iconSizes.medium
-                                height: width
-                                source: root.kind === "video" ? "media-playback-start"
-                                      : root.kind === "audio" ? "audio-x-generic"
-                                      : "text-x-generic"
-                            }
-                        }
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 0
-                            QQC2.Label {
-                                Layout.fillWidth: true
-                                text: root.fileName
-                                textFormat: Text.PlainText
-                                elide: Text.ElideMiddle
-                            }
-                            QQC2.Label {
-                                Layout.fillWidth: true
-                                text: [root.duration, root.fileSize].filter(s => s.length > 0).join(" · ")
-                                visible: text.length > 0
-                                font: Kirigami.Theme.smallFont
-                                opacity: 0.7
-                            }
-                        }
-                        QQC2.ToolButton {
-                            visible: root.mediaMxc.length > 0
-                            icon.name: "document-open"
-                            text: i18nc("@action:button", "Open")
-                            display: QQC2.AbstractButton.IconOnly
-                            enabled: !openBusy.running
-                            onClicked: {
-                                openBusy.transferId = root.account.transfers.open(root.mediaMxc, root.mediaEncrypted, root.fileName)
-                            }
-                            QQC2.ToolTip.text: text
-                            QQC2.ToolTip.visible: hovered
-                            QQC2.BusyIndicator {
-                                id: openBusy
-                                property string transferId
-                                anchors.fill: parent
-                                running: transferId.length > 0
-                                visible: running
-                            }
-                        }
-                        QQC2.ToolButton {
-                            visible: root.mediaMxc.length > 0
-                            icon.name: "document-save-as"
-                            text: i18nc("@action:button", "Save As…")
-                            display: QQC2.AbstractButton.IconOnly
-                            onClicked: root.openSaveDialog()
-                            QQC2.ToolTip.text: text
-                            QQC2.ToolTip.visible: hovered
                         }
                     }
                 }
@@ -1116,79 +1140,89 @@ QQC2.Control {
     TapHandler {
         acceptedButtons: Qt.RightButton
         enabled: !root.isState && root.eventId.startsWith("$")
-        onTapped: menu.popup()
+        onTapped: root.openMenu()
     }
 
-    QQC2.Menu {
-        id: menu
+    /** The context menu, made when wanted: most messages never need one. */
+    function openMenu() {
+        const menu = menuComponent.createObject(root)
+        menu.closed.connect(() => menu.destroy())
+        menu.popup()
+    }
 
-        QQC2.MenuItem {
-            icon.name: "dialog-messages"
-            text: root.threadRoot.length > 0 ? i18nc("@action:inmenu", "Open Thread") : i18nc("@action:inmenu", "Reply in Thread")
-            visible: root.timeline.threadRootId.length === 0
-            height: visible ? implicitHeight : 0
-            onTriggered: root.threadRequested(root.threadRoot.length > 0 ? root.threadRoot : root.eventId)
-        }
-        QQC2.MenuItem {
-            icon.name: "mail-reply-sender"
-            text: i18nc("@action:inmenu", "Reply")
-            onTriggered: root.replyRequested(root.eventId, root.senderName, root.plainText)
-        }
-        QQC2.MenuItem {
-            visible: root.canEdit
-            height: visible ? implicitHeight : 0
-            icon.name: "document-edit"
-            text: i18nc("@action:inmenu", "Edit")
-            onTriggered: root.editRequested(root.eventId)
-        }
+    Component {
+        id: menuComponent
         QQC2.Menu {
-            title: i18nc("@action:inmenu", "React")
-            icon.name: "smiley"
-            Repeater {
-                model: ["👍", "❤️", "😂", "😮", "😢", "🎉"]
-                delegate: QQC2.MenuItem {
-                    required property string modelData
-                    text: modelData
-                    onTriggered: root.timeline.react(root.eventId, modelData)
+            id: menu
+
+            QQC2.MenuItem {
+                icon.name: "dialog-messages"
+                text: root.threadRoot.length > 0 ? i18nc("@action:inmenu", "Open Thread") : i18nc("@action:inmenu", "Reply in Thread")
+                visible: root.timeline.threadRootId.length === 0
+                height: visible ? implicitHeight : 0
+                onTriggered: root.threadRequested(root.threadRoot.length > 0 ? root.threadRoot : root.eventId)
+            }
+            QQC2.MenuItem {
+                icon.name: "mail-reply-sender"
+                text: i18nc("@action:inmenu", "Reply")
+                onTriggered: root.replyRequested(root.eventId, root.senderName, root.plainText)
+            }
+            QQC2.MenuItem {
+                visible: root.canEdit
+                height: visible ? implicitHeight : 0
+                icon.name: "document-edit"
+                text: i18nc("@action:inmenu", "Edit")
+                onTriggered: root.editRequested(root.eventId)
+            }
+            QQC2.Menu {
+                title: i18nc("@action:inmenu", "React")
+                icon.name: "smiley"
+                Repeater {
+                    model: ["👍", "❤️", "😂", "😮", "😢", "🎉"]
+                    delegate: QQC2.MenuItem {
+                        required property string modelData
+                        text: modelData
+                        onTriggered: root.timeline.react(root.eventId, modelData)
+                    }
+                }
+                QQC2.MenuSeparator {}
+                QQC2.MenuItem {
+                    text: i18nc("@action:inmenu", "More…")
+                    icon.name: "smiley-add"
+                    onTriggered: root.reactionPickerRequested(root.eventId, root)
                 }
             }
-            QQC2.MenuSeparator {}
             QQC2.MenuItem {
-                text: i18nc("@action:inmenu", "More…")
-                icon.name: "smiley-add"
-                onTriggered: root.reactionPickerRequested(root.eventId, root)
+                readonly property bool pinned: root.timeline.pinnedEventIds.includes(root.eventId)
+                visible: root.timeline.canPin && root.eventId.startsWith("$")
+                height: visible ? implicitHeight : 0
+                icon.name: pinned ? "window-unpin" : "pin"
+                text: pinned ? i18nc("@action:inmenu", "Unpin") : i18nc("@action:inmenu", "Pin")
+                onTriggered: root.timeline.setPinned(root.eventId, !pinned)
             }
-        }
-        QQC2.MenuItem {
-            readonly property bool pinned: root.timeline.pinnedEventIds.includes(root.eventId)
-            visible: root.timeline.canPin && root.eventId.startsWith("$")
-            height: visible ? implicitHeight : 0
-            icon.name: pinned ? "window-unpin" : "pin"
-            text: pinned ? i18nc("@action:inmenu", "Unpin") : i18nc("@action:inmenu", "Pin")
-            onTriggered: root.timeline.setPinned(root.eventId, !pinned)
-        }
-        QQC2.MenuItem {
-            visible: root.mediaMxc.length > 0
-            height: visible ? implicitHeight : 0
-            icon.name: "document-save-as"
-            text: i18nc("@action:inmenu", "Save As…")
-            onTriggered: root.openSaveDialog()
-        }
-        QQC2.MenuItem {
-            icon.name: "edit-copy"
-            text: i18nc("@action:inmenu", "Copy Text")
-            enabled: root.plainText.length > 0
-            onTriggered: root.copyText()
-        }
-        QQC2.MenuSeparator {
-            visible: root.isOwn
-        }
-        QQC2.MenuItem {
-            visible: root.isOwn && root.kind !== "redacted"
-            height: visible ? implicitHeight : 0
-            icon.name: "edit-delete"
-            text: i18nc("@action:inmenu", "Delete")
-            onTriggered: root.timeline.redact(root.eventId)
+            QQC2.MenuItem {
+                visible: root.mediaMxc.length > 0
+                height: visible ? implicitHeight : 0
+                icon.name: "document-save-as"
+                text: i18nc("@action:inmenu", "Save As…")
+                onTriggered: root.openSaveDialog()
+            }
+            QQC2.MenuItem {
+                icon.name: "edit-copy"
+                text: i18nc("@action:inmenu", "Copy Text")
+                enabled: root.plainText.length > 0
+                onTriggered: root.copyText()
+            }
+            QQC2.MenuSeparator {
+                visible: root.isOwn
+            }
+            QQC2.MenuItem {
+                visible: root.isOwn && root.kind !== "redacted"
+                height: visible ? implicitHeight : 0
+                icon.name: "edit-delete"
+                text: i18nc("@action:inmenu", "Delete")
+                onTriggered: root.timeline.redact(root.eventId)
+            }
         }
     }
 }
