@@ -678,6 +678,13 @@ const DisplayContent &TimelineModel::content(const Item &item) const
             for (const OutboxEntry &entry : m_account->outbox()->entries(m_roomId)) {
                 if (entry.localId == item.localId) {
                     m_scratchContent.body = entry.params.value(u"text"_s).toString();
+                    // An uploaded file waiting to be sent: show what it is.
+                    const QJsonObject base = entry.params.value(u"base_content"_s).toObject();
+                    if (!base.isEmpty()) {
+                        m_scratchContent.kind = ItemKind::File;
+                        m_scratchContent.media.fileName = base.value(u"filename"_s).toString(base.value(u"body"_s).toString());
+                        m_scratchContent.media.size = base.value(u"info"_s).toObject().value(u"size"_s).toInteger();
+                    }
                     m_scratchContent.replyToEventId =
                         entry.params.value(u"relates_to"_s).toObject().value(u"m.in_reply_to"_s).toObject().value(u"event_id"_s).toString();
                     break;
@@ -909,6 +916,20 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
         if (display.kind == ItemKind::Encrypted) {
             return i18nc("@info", "Waiting for the key to decrypt this message").toHtmlEscaped();
         }
+        switch (display.kind) {
+        case ItemKind::Image:
+        case ItemKind::Sticker:
+        case ItemKind::Video:
+        case ItemKind::Audio:
+        case ItemKind::File:
+            // Only a caption; the file name is shown with the attachment.
+            if (display.caption.isEmpty()) {
+                return QString();
+            }
+            return display.html.isEmpty() ? plainToRich(display.caption) : display.html;
+        default:
+            break;
+        }
         if (!display.html.isEmpty()) {
             return display.html;
         }
@@ -1015,6 +1036,18 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
         return item.localId;
     case DecryptionErrorRole:
         return event ? event->decryptionError : QString();
+    case MediaMxcRole:
+        return content(item).media.mxc;
+    case MediaEncryptedRole:
+        return content(item).media.encrypted;
+    case ThumbnailUrlRole: {
+        const MediaInfo &media = content(item).media;
+        return media.thumbnailMxc.isEmpty() ? QUrl() : m_account->mediaUrl(media.thumbnailMxc, media.thumbnailEncrypted);
+    }
+    case DurationRole: {
+        const qint64 seconds = content(item).media.durationMs / 1000;
+        return seconds > 0 ? QStringLiteral("%1:%2").arg(seconds / 60).arg(seconds % 60, 2, 10, QLatin1Char('0')) : QString();
+    }
     }
     return {};
 }
@@ -1051,6 +1084,10 @@ QHash<int, QByteArray> TimelineModel::roleNames() const
         {SendErrorRole, "sendError"},
         {LocalIdRole, "localId"},
         {DecryptionErrorRole, "decryptionError"},
+        {MediaMxcRole, "mediaMxc"},
+        {MediaEncryptedRole, "mediaEncrypted"},
+        {ThumbnailUrlRole, "thumbnailUrl"},
+        {DurationRole, "duration"},
     };
 }
 }

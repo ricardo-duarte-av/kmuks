@@ -154,6 +154,12 @@ DisplayContent resolveContent(const RoomData &room, const Event &event)
     case ItemKind::Audio:
     case ItemKind::File:
         readMedia(content, out.media);
+        // MSC2530: with a separate file name, the body is a caption.
+        if (content.contains(u"filename"_s) && out.body != content.value(u"filename"_s).toString()) {
+            out.caption = out.body;
+        } else {
+            out.html.clear();
+        }
         break;
     default:
         break;

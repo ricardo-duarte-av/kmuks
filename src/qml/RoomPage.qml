@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
 import QtQuick.Controls as QQC2
+import QtQuick.Dialogs as Dialogs
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.kirigamiaddons.components as Components
@@ -172,6 +173,51 @@ Kirigami.ScrollablePage {
         }
     }
 
+    function sendFiles(urls) {
+        for (const url of urls) {
+            page.account.transfers.sendFile(page.roomId, url)
+        }
+        list.stickToBottom = true
+    }
+
+    Dialogs.FileDialog {
+        id: attachDialog
+        fileMode: Dialogs.FileDialog.OpenFiles
+        title: i18nc("@title:window", "Send Files")
+        onAccepted: page.sendFiles(selectedFiles)
+    }
+
+    Connections {
+        target: page.account.transfers
+        function onFinished(transferId, error) {
+            if (error.length > 0) {
+                applicationWindow().showPassiveNotification(i18nc("@info", "Could not send the file: %1", error))
+            }
+        }
+    }
+
+    DropArea {
+        id: dropArea
+        parent: page.contentItem ? page.contentItem : page
+        anchors.fill: parent
+        keys: ["text/uri-list"]
+        onDropped: drop => {
+            const files = drop.urls.filter(url => url.toString().startsWith("file:"))
+            if (files.length > 0) {
+                page.sendFiles(files)
+                drop.accept(Qt.CopyAction)
+            }
+        }
+        Rectangle {
+            anchors.fill: parent
+            visible: dropArea.containsDrag
+            color: Kirigami.Theme.highlightColor
+            opacity: 0.2
+            border.color: Kirigami.Theme.highlightColor
+            border.width: 2
+        }
+    }
+
     Connections {
         target: Qt.application
         function onStateChanged() {
@@ -204,6 +250,21 @@ Kirigami.ScrollablePage {
                 font: Kirigami.Theme.smallFont
                 opacity: 0.7
                 elide: Text.ElideRight
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                visible: page.account.transfers.uploading
+                QQC2.Label {
+                    text: i18nc("@info", "Uploading…")
+                    font: Kirigami.Theme.smallFont
+                }
+                QQC2.ProgressBar {
+                    Layout.fillWidth: true
+                    from: 0
+                    to: 1
+                    value: page.account.transfers.uploadProgress
+                }
             }
 
             RowLayout {
@@ -245,6 +306,16 @@ Kirigami.ScrollablePage {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: Kirigami.Units.smallSpacing
+
+                QQC2.ToolButton {
+                    icon.name: "mail-attachment"
+                    text: i18nc("@action:button", "Send a File…")
+                    display: QQC2.AbstractButton.IconOnly
+                    enabled: !page.account.transfers.uploading
+                    onClicked: attachDialog.open()
+                    QQC2.ToolTip.text: text
+                    QQC2.ToolTip.visible: hovered
+                }
 
                 QQC2.ScrollView {
                     Layout.fillWidth: true

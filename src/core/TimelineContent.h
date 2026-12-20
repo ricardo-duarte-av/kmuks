@@ -44,6 +44,8 @@ struct DisplayContent {
     QString msgtype;
     /** Plain text body (after edits). */
     QString body;
+    /** For media: the text sent with it (the body when it isn't just the file name). */
+    QString caption;
     /** gomuks' sanitized HTML, when the message was formatted. */
     QString html;
     bool edited = false;

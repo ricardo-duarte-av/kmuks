@@ -33,6 +33,7 @@ Account::Account(const QString &id, const QUrl &server, const QString &username,
                               m_exec->execOnce(entry.command, entry.params, entry.txnId, entry.startTs, context, std::move(done));
                           },
                           this))
+    , m_transfers(new MediaTransfers(this))
     , m_thread(new QThread(this))
     , m_connection(new GomuksConnection(m_session))
 {

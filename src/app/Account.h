@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "MediaTransfers.h"
 #include "RoomListModel.h"
 #include "core/GomuksConnection.h"
 
@@ -18,6 +19,7 @@ namespace kmuks
 class AccountStore;
 class ExecClient;
 class GomuksHttp;
+class MediaTransfers;
 class Outbox;
 class Session;
 
@@ -47,6 +49,7 @@ class Account : public QObject
     Q_PROPERTY(bool needsPassword READ needsPassword NOTIFY needsPasswordChanged)
     Q_PROPERTY(kmuks::RoomListModel *rooms READ rooms CONSTANT)
     Q_PROPERTY(kmuks::SpaceListModel *spaces READ spaces CONSTANT)
+    Q_PROPERTY(kmuks::MediaTransfers *transfers READ transfers CONSTANT)
 
 public:
     enum State {
@@ -128,6 +131,10 @@ public:
     {
         return m_spaces;
     }
+    MediaTransfers *transfers() const
+    {
+        return m_transfers;
+    }
     Outbox *outbox() const
     {
         return m_outbox;
@@ -179,6 +186,7 @@ private:
     RoomListModel *m_rooms;
     SpaceListModel *m_spaces;
     Outbox *m_outbox;
+    MediaTransfers *m_transfers;
     QThread *m_thread;
     GomuksConnection *m_connection;
     ConnectionStatus m_status;

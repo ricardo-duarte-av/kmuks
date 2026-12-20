@@ -67,6 +67,10 @@ public:
         SendErrorRole,
         LocalIdRole,
         DecryptionErrorRole,
+        MediaMxcRole,
+        MediaEncryptedRole,
+        ThumbnailUrlRole,
+        DurationRole,
     };
     Q_ENUM(Roles)
 

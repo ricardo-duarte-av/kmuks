@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
 import QtQuick.Controls as QQC2
+import QtQuick.Dialogs as Dialogs
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.kirigamiaddons.components as Components
@@ -41,11 +42,16 @@ QQC2.Control {
     required property string sendError
     required property string localId
     required property string decryptionError
+    required property string mediaMxc
+    required property bool mediaEncrypted
+    required property url thumbnailUrl
+    required property string duration
 
     signal replyRequested(string eventId, string senderName, string text)
 
     readonly property bool isState: kind === "state"
     readonly property bool isMedia: kind === "image" || kind === "sticker"
+    readonly property bool isAttachment: kind === "file" || kind === "video" || kind === "audio"
     readonly property real avatarSize: Kirigami.Units.iconSizes.medium
     readonly property var senderColors: ["#e0457b", "#2e86de", "#20bf6b", "#a55eea", "#fa8231",
                                          "#0fb9b1", "#eb3b5a", "#3867d6", "#8854d0", "#f7b731"]
@@ -70,6 +76,32 @@ QQC2.Control {
     TextEdit {
         id: clipboardHelper
         visible: false
+    }
+
+    Loader {
+        id: saveDialogLoader
+        active: false
+        sourceComponent: Dialogs.FileDialog {
+            fileMode: Dialogs.FileDialog.SaveFile
+            selectedFile: root.fileName
+            onAccepted: root.account.transfers.save(root.mediaMxc, root.mediaEncrypted, selectedFile)
+        }
+    }
+    function openSaveDialog() {
+        saveDialogLoader.active = true
+        saveDialogLoader.item.open()
+    }
+
+    Connections {
+        target: root.account.transfers
+        function onFinished(transferId, error) {
+            if (transferId === openBusy.transferId) {
+                openBusy.transferId = ""
+                if (error.length > 0) {
+                    applicationWindow().showPassiveNotification(i18nc("@info", "Could not open %1: %2", root.fileName, error))
+                }
+            }
+        }
     }
 
     contentItem: ColumnLayout {
@@ -184,10 +216,10 @@ QQC2.Control {
                     }
                 }
 
-                // Text body.
+                // Text body (for media, the caption).
                 RowLayout {
                     Layout.fillWidth: true
-                    visible: !root.isMedia
+                    visible: root.text.length > 0
                     spacing: Kirigami.Units.smallSpacing
 
                     TextEdit {
@@ -235,7 +267,30 @@ QQC2.Control {
                     fillMode: Image.PreserveAspectFit
                     horizontalAlignment: Image.AlignLeft
                     asynchronous: true
-                    Accessible.name: root.plainText
+                    Accessible.role: Accessible.Graphic
+                    Accessible.name: root.fileName
+                    Accessible.onPressAction: openViewer()
+
+                    function openViewer() {
+                        if (root.kind !== "image") {
+                            return
+                        }
+                        applicationWindow().pageStack.layers.push(Qt.resolvedUrl("ImageViewer.qml"), {
+                            account: root.account,
+                            source: root.mediaUrl,
+                            mxc: root.mediaMxc,
+                            encrypted: root.mediaEncrypted,
+                            fileName: root.fileName
+                        })
+                    }
+
+                    TapHandler {
+                        enabled: root.kind === "image" && picture.status === Image.Ready
+                        onTapped: picture.openViewer()
+                    }
+                    HoverHandler {
+                        cursorShape: root.kind === "image" ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    }
 
                     Rectangle {
                         anchors.fill: parent
@@ -255,14 +310,86 @@ QQC2.Control {
                     }
                 }
 
-                // Attachments that aren't shown inline yet.
-                QQC2.Label {
-                    visible: root.kind === "file" || root.kind === "video" || root.kind === "audio"
-                    text: root.fileSize.length > 0 ? root.fileName + " · " + root.fileSize : root.fileName
-                    textFormat: Text.PlainText
-                    elide: Text.ElideMiddle
+                // Files, videos and sound: what it is, and ways to get at it.
+                QQC2.Control {
                     Layout.fillWidth: true
-                    opacity: 0.8
+                    Layout.maximumWidth: Kirigami.Units.gridUnit * 24
+                    visible: root.isAttachment
+                    padding: Kirigami.Units.smallSpacing
+                    background: Rectangle {
+                        color: Kirigami.Theme.alternateBackgroundColor
+                        radius: Kirigami.Units.cornerRadius
+                    }
+                    contentItem: RowLayout {
+                        spacing: Kirigami.Units.smallSpacing
+
+                        Item {
+                            Layout.preferredWidth: root.kind === "video" && root.thumbnailUrl.toString().length > 0 ? Kirigami.Units.gridUnit * 6 : Kirigami.Units.iconSizes.medium
+                            Layout.preferredHeight: root.kind === "video" && root.thumbnailUrl.toString().length > 0 ? Kirigami.Units.gridUnit * 4 : Kirigami.Units.iconSizes.medium
+                            Image {
+                                id: thumbnail
+                                anchors.fill: parent
+                                visible: root.kind === "video" && root.thumbnailUrl.toString().length > 0
+                                source: visible ? root.thumbnailUrl : ""
+                                sourceSize.width: width * Screen.devicePixelRatio
+                                fillMode: Image.PreserveAspectCrop
+                                asynchronous: true
+                            }
+                            Kirigami.Icon {
+                                anchors.centerIn: parent
+                                width: Kirigami.Units.iconSizes.medium
+                                height: width
+                                source: root.kind === "video" ? "media-playback-start"
+                                      : root.kind === "audio" ? "audio-x-generic"
+                                      : "text-x-generic"
+                            }
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 0
+                            QQC2.Label {
+                                Layout.fillWidth: true
+                                text: root.fileName
+                                textFormat: Text.PlainText
+                                elide: Text.ElideMiddle
+                            }
+                            QQC2.Label {
+                                Layout.fillWidth: true
+                                text: [root.duration, root.fileSize].filter(s => s.length > 0).join(" · ")
+                                visible: text.length > 0
+                                font: Kirigami.Theme.smallFont
+                                opacity: 0.7
+                            }
+                        }
+                        QQC2.ToolButton {
+                            visible: root.mediaMxc.length > 0
+                            icon.name: "document-open"
+                            text: i18nc("@action:button", "Open")
+                            display: QQC2.AbstractButton.IconOnly
+                            enabled: !openBusy.running
+                            onClicked: {
+                                openBusy.transferId = root.account.transfers.open(root.mediaMxc, root.mediaEncrypted, root.fileName)
+                            }
+                            QQC2.ToolTip.text: text
+                            QQC2.ToolTip.visible: hovered
+                            QQC2.BusyIndicator {
+                                id: openBusy
+                                property string transferId
+                                anchors.fill: parent
+                                running: transferId.length > 0
+                                visible: running
+                            }
+                        }
+                        QQC2.ToolButton {
+                            visible: root.mediaMxc.length > 0
+                            icon.name: "document-save-as"
+                            text: i18nc("@action:button", "Save As…")
+                            display: QQC2.AbstractButton.IconOnly
+                            onClicked: root.openSaveDialog()
+                            QQC2.ToolTip.text: text
+                            QQC2.ToolTip.visible: hovered
+                        }
+                    }
                 }
 
                 // Reactions.
@@ -348,6 +475,13 @@ QQC2.Control {
                     onTriggered: root.timeline.react(root.eventId, modelData)
                 }
             }
+        }
+        QQC2.MenuItem {
+            visible: root.mediaMxc.length > 0
+            height: visible ? implicitHeight : 0
+            icon.name: "document-save-as"
+            text: i18nc("@action:inmenu", "Save As…")
+            onTriggered: root.openSaveDialog()
         }
         QQC2.MenuItem {
             icon.name: "edit-copy"

@@ -61,15 +61,17 @@ def describe(node):
         return f"<{e}>"
 
 
-def matches(node, name):
-    """Matches by accessible name, or by role with "role:<role name>" (e.g. "role:password text")."""
+def matches(node, name, showing=True):
+    """Matches by accessible name, or by role with "role:<role name>" (e.g. "role:password text").
+
+    Only elements on screen, unless showing is False: Qt is slow to report delegates as showing."""
     try:
         if name.startswith("role:"):
             if node.get_role_name() != name[5:]:
                 return False
         elif node.get_name() != name:
             return False
-        return node.get_state_set().contains(Atspi.StateType.SHOWING)
+        return not showing or node.get_state_set().contains(Atspi.StateType.SHOWING)
     except Exception:
         return False
 
@@ -104,9 +106,9 @@ def main():
             root.clear_cache()
         sys.exit(f"no editable element named {sys.argv[2]!r}")
     elif cmd == "press":
-        for _ in range(RETRIES):
+        for attempt in range(RETRIES):
             for node, _ in walk(root):
-                if matches(node, sys.argv[2]):
+                if matches(node, sys.argv[2], showing=attempt < RETRIES - 1):
                     action = node.get_action_iface()
                     if action and Atspi.Action.get_n_actions(action) > 0:
                         Atspi.Action.do_action(action, 0)

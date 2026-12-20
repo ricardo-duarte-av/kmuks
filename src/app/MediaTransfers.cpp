@@ -1,0 +1,278 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "MediaTransfers.h"
+
+#include "Account.h"
+#include "core/AccountStore.h"
+#include "core/GomuksHttp.h"
+#include "core/Outbox.h"
+#include "core/ServerUrl.h"
+
+#include <KLocalizedString>
+
+#include <QDesktopServices>
+#include <algorithm>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QLoggingCategory>
+#include <QMimeDatabase>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QSaveFile>
+#include <QStandardPaths>
+#include <QUrlQuery>
+#include <QUuid>
+
+using namespace Qt::StringLiterals;
+
+Q_LOGGING_CATEGORY(lcTransfers, "kmuks.media", QtInfoMsg)
+
+namespace kmuks
+{
+namespace
+{
+/** A name safe to use as a file name: no directories, never empty. */
+QString safeFileName(const QString &name)
+{
+    QString out = QFileInfo(name).fileName();
+    out.replace(u'/', u'_');
+    out.replace(QChar(0), u'_');
+    if (out.isEmpty() || out == u"."_s || out == u".."_s) {
+        out = u"attachment"_s;
+    }
+    return out;
+}
+}
+
+MediaTransfers::MediaTransfers(Account *account)
+    : QObject(account)
+    , m_account(account)
+{
+}
+
+QUrl MediaTransfers::mediaUrl(const QString &mxc, bool encrypted) const
+{
+    if (!mxc.startsWith(u"mxc://"_s)) {
+        return {};
+    }
+    const QStringList parts = mxc.mid(6).split(u'/');
+    if (parts.size() != 2 || parts[0].isEmpty() || parts[1].isEmpty()) {
+        return {};
+    }
+    QUrl url = gomuksUrl(m_account->server(), {u"media"_s, parts[0], parts[1]});
+    url.setQuery(encrypted ? u"encrypted=true"_s : u"encrypted=false"_s);
+    return url;
+}
+
+QString MediaTransfers::open(const QString &mxc, bool encrypted, const QString &fileName)
+{
+    // One folder per media ID, so two files with the same name don't collide.
+    const QString dir = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + u"/files/"_s + m_account->id() + u'/'
+        + QString::fromLatin1(QUrl::toPercentEncoding(mxc.mid(6), {}, "/").replace('/', '_'));
+    const QString path = dir + u'/' + safeFileName(fileName);
+    if (QFileInfo::exists(path)) {
+        QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+        const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        QMetaObject::invokeMethod(
+            this,
+            [this, id] {
+                Q_EMIT finished(id, {});
+            },
+            Qt::QueuedConnection);
+        return id;
+    }
+    QDir().mkpath(dir);
+    return download(mxc, encrypted, path, true);
+}
+
+QString MediaTransfers::save(const QString &mxc, bool encrypted, const QUrl &target)
+{
+    if (!target.isLocalFile()) {
+        return {};
+    }
+    return download(mxc, encrypted, target.toLocalFile(), false);
+}
+
+QString MediaTransfers::download(const QString &mxc, bool encrypted, const QString &path, bool openWhenDone)
+{
+    const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    const QUrl url = mediaUrl(mxc, encrypted);
+    if (url.isEmpty()) {
+        QMetaObject::invokeMethod(
+            this,
+            [this, id] {
+                Q_EMIT finished(id, i18nc("@info", "Not a valid attachment"));
+            },
+            Qt::QueuedConnection);
+        return id;
+    }
+    m_transfers.insert(id, {});
+    GomuksHttp *http = m_account->http();
+    http->ensureToken([this, http, id, url, path, openWhenDone](const AuthResult &auth) {
+        if (!m_transfers.contains(id)) {
+            return;
+        }
+        if (auth.outcome != AuthResult::Success) {
+            finish(id, i18nc("@info", "Not logged in to gomuks"));
+            return;
+        }
+        auto file = std::make_shared<QSaveFile>(path);
+        if (!file->open(QIODevice::WriteOnly)) {
+            finish(id, file->errorString());
+            return;
+        }
+        QNetworkRequest request = http->authorizedRequest(url);
+        request.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::PreferNetwork);
+        request.setAttribute(QNetworkRequest::CacheSaveControlAttribute, false);
+        QNetworkReply *reply = http->nam()->get(request);
+        m_transfers[id].reply = reply;
+        connect(reply, &QNetworkReply::readyRead, this, [reply, file] {
+            file->write(reply->readAll());
+        });
+        connect(reply, &QNetworkReply::downloadProgress, this, [this, id](qint64 done, qint64 total) {
+            Q_EMIT progress(id, done, total);
+        });
+        connect(reply, &QNetworkReply::finished, this, [this, reply, file, id, path, openWhenDone] {
+            reply->deleteLater();
+            const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            if (reply->error() != QNetworkReply::NoError || status < 200 || status >= 300) {
+                file->cancelWriting();
+                finish(id, reply->error() == QNetworkReply::OperationCanceledError ? QString() : reply->errorString());
+                return;
+            }
+            file->write(reply->readAll());
+            if (!file->commit()) {
+                finish(id, file->errorString());
+                return;
+            }
+            if (openWhenDone) {
+                QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+            }
+            finish(id, {});
+        });
+    });
+    return id;
+}
+
+QString MediaTransfers::sendFile(const QString &roomId, const QUrl &fileUrl, const QString &caption)
+{
+    const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    auto file = std::make_shared<QFile>(fileUrl.toLocalFile());
+    if (!fileUrl.isLocalFile() || !file->open(QIODevice::ReadOnly)) {
+        QMetaObject::invokeMethod(
+            this,
+            [this, id, error = file->errorString()] {
+                Q_EMIT finished(id, i18nc("@info", "Cannot read the file: %1", error));
+            },
+            Qt::QueuedConnection);
+        return id;
+    }
+    const RoomData *room = m_account->store()->room(roomId);
+    const bool encrypt = room && room->meta.encrypted;
+    QUrl url = gomuksUrl(m_account->server(), {u"upload"_s});
+    QUrlQuery query;
+    query.addQueryItem(u"encrypt"_s, encrypt ? u"true"_s : u"false"_s);
+    query.addQueryItem(u"filename"_s, QFileInfo(*file).fileName());
+    url.setQuery(query);
+    const QString mime = QMimeDatabase().mimeTypeForFile(QFileInfo(*file)).name();
+
+    m_transfers.insert(id, {nullptr, true, 0, file->size()});
+    Q_EMIT uploadsChanged();
+    GomuksHttp *http = m_account->http();
+    http->ensureToken([this, http, id, url, file, mime, roomId, caption](const AuthResult &auth) {
+        if (!m_transfers.contains(id)) {
+            return;
+        }
+        if (auth.outcome != AuthResult::Success) {
+            finish(id, i18nc("@info", "Not logged in to gomuks"));
+            return;
+        }
+        QNetworkRequest request = http->authorizedRequest(url);
+        request.setHeader(QNetworkRequest::ContentTypeHeader, mime);
+        // Large files take a while, and gomuks answers only once the homeserver has them.
+        request.setTransferTimeout(0);
+        QNetworkReply *reply = http->nam()->post(request, file.get());
+        m_transfers[id].reply = reply;
+        connect(reply, &QNetworkReply::uploadProgress, this, [this, id](qint64 done, qint64 total) {
+            auto it = m_transfers.find(id);
+            if (it != m_transfers.end() && total > 0) {
+                it->done = done;
+                it->total = total;
+                Q_EMIT progress(id, done, total);
+                Q_EMIT uploadsChanged();
+            }
+        });
+        connect(reply, &QNetworkReply::finished, this, [this, reply, file, id, roomId, caption] {
+            reply->deleteLater();
+            file->close();
+            const QByteArray body = reply->readAll();
+            const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            const QJsonObject content = QJsonDocument::fromJson(body).object();
+            if (reply->error() != QNetworkReply::NoError || status < 200 || status >= 300 || content.isEmpty()) {
+                QString error = content.value(u"error"_s).toString();
+                if (error.isEmpty()) {
+                    error = reply->error() == QNetworkReply::OperationCanceledError ? QString() : reply->errorString();
+                }
+                qCWarning(lcTransfers) << "Upload failed:" << status << error;
+                finish(id, error);
+                return;
+            }
+            // Uploaded: from here on it's an ordinary message, sent through the outbox.
+            QJsonObject params{
+                {u"room_id"_s, roomId},
+                {u"base_content"_s, content},
+                {u"text"_s, caption.trimmed()},
+                {u"mentions"_s, QJsonObject{{u"user_ids"_s, QJsonArray()}, {u"room"_s, false}}},
+            };
+            m_account->outbox()->enqueue(roomId, u"send_message"_s, params);
+            finish(id, {});
+        });
+    });
+    return id;
+}
+
+void MediaTransfers::cancel(const QString &transferId)
+{
+    const auto it = m_transfers.constFind(transferId);
+    if (it != m_transfers.constEnd() && it->reply) {
+        it->reply->abort();
+    }
+}
+
+bool MediaTransfers::uploading() const
+{
+    return std::any_of(m_transfers.cbegin(), m_transfers.cend(), [](const Transfer &t) {
+        return t.upload;
+    });
+}
+
+double MediaTransfers::uploadProgress() const
+{
+    qint64 done = 0;
+    qint64 total = 0;
+    for (const Transfer &transfer : m_transfers) {
+        if (transfer.upload) {
+            done += transfer.done;
+            total += transfer.total;
+        }
+    }
+    return total > 0 ? double(done) / double(total) : 0.0;
+}
+
+void MediaTransfers::finish(const QString &id, const QString &error)
+{
+    const auto it = m_transfers.constFind(id);
+    const bool upload = it != m_transfers.constEnd() && it->upload;
+    m_transfers.remove(id);
+    if (!error.isEmpty()) {
+        qCWarning(lcTransfers) << "Transfer" << id << "failed:" << error;
+    }
+    Q_EMIT finished(id, error);
+    if (upload) {
+        Q_EMIT uploadsChanged();
+    }
+}
+}

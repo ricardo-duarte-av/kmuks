@@ -29,6 +29,7 @@ qt_add_qml_module(kmuks
         app/MediaImageProvider.cpp app/MediaImageProvider.h
         app/RoomListModel.cpp app/RoomListModel.h
         app/TimelineModel.cpp app/TimelineModel.h
+        app/MediaTransfers.cpp app/MediaTransfers.h
         app/Notifier.cpp app/Notifier.h
         app/TrayIcon.cpp app/TrayIcon.h
     QML_FILES
@@ -39,6 +40,7 @@ qt_add_qml_module(kmuks
         qml/RoomListPage.qml
         qml/RoomPage.qml
         qml/MessageDelegate.qml
+        qml/ImageViewer.qml
 )
 
 qt_add_resources(kmuks "kmuks-icons"
