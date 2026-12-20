@@ -6,3 +6,4 @@ install(FILES icons/${KMUKS_APP_ID}-256.png
     DESTINATION ${KDE_INSTALL_FULL_ICONDIR}/hicolor/256x256/apps
     RENAME ${KMUKS_APP_ID}.png
 )
+install(FILES kmuks.notifyrc DESTINATION ${KDE_INSTALL_KNOTIFYRCDIR})

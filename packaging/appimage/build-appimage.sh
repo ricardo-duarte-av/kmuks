@@ -87,6 +87,10 @@ copy_qml org/kde/desktop
 copy_qml org/kde/qqc2desktopstyle
 copy_qml org/kde/sonnet
 
+# Notification events, looked up by KNotifications at run time.
+mkdir -p "$APPDIR/usr/share/knotifications6"
+cp "$ROOT/data/kmuks.notifyrc" "$APPDIR/usr/share/knotifications6/"
+
 # Sourced by AppRun before it starts the binary. Points Qt at the bundled plugins and QML
 # modules only: the host's are built against a different Qt and must never be loaded.
 mkdir -p "$APPDIR/apprun-hooks"
@@ -95,6 +99,8 @@ kmuks_appdir=${APPDIR:-$this_dir}
 export QT_PLUGIN_PATH="$kmuks_appdir/usr/plugins"
 export QML_IMPORT_PATH="$kmuks_appdir/usr/qml"
 unset QML2_IMPORT_PATH
+# The bundled data (notification events, icons) first; the host's after it.
+export XDG_DATA_DIRS="$kmuks_appdir/usr/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 HOOK
 
 # linuxdeploy puts the SVG at the AppDir root, but appimagetool wants a PNG there for .DirIcon.

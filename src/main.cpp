@@ -9,6 +9,8 @@
 #include <QQuickWindow>
 
 #include <KAboutData>
+#include <KConfigGroup>
+#include <KSharedConfig>
 #include <KDBusService>
 #include <KIconTheme>
 #include <KLocalizedQmlContext>
@@ -18,6 +20,8 @@
 
 #include "app/AccountManager.h"
 #include "app/MediaImageProvider.h"
+#include "app/Notifier.h"
+#include "app/TrayIcon.h"
 #include "kmuks-version.h"
 
 using namespace Qt::StringLiterals;
@@ -102,6 +106,18 @@ int main(int argc, char *argv[])
             }
         });
         poll->start(250);
+    }
+
+    kmuks::Notifier notifier(&accounts);
+
+    // With a tray icon, closing the window keeps kmuks running, and notifying.
+    const bool closeToTray = KSharedConfig::openConfig()->group(u"General"_s).readEntry("CloseToTray", true);
+    std::unique_ptr<kmuks::TrayIcon> tray;
+    if (closeToTray && !engine.rootObjects().isEmpty()) {
+        if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first())) {
+            tray = std::make_unique<kmuks::TrayIcon>(&accounts, window);
+            app.setQuitOnLastWindowClosed(false);
+        }
     }
 
     QObject::connect(&service, &KDBusService::activateRequested, &app, [&engine](const QStringList &, const QString &) {

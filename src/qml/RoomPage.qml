@@ -37,6 +37,15 @@ Kirigami.ScrollablePage {
         list.positionViewAtBeginning()
     }
 
+    // Tell the notifier which room is on screen, so it stays quiet about it.
+    function updateVisibleRoom() {
+        if (page.isCurrentPage || (applicationWindow().pageStack.wideMode && page.visible)) {
+            AccountManager.setVisibleRoom(page.account, page.roomId)
+        }
+    }
+    onVisibleChanged: updateVisibleRoom()
+    Component.onDestruction: AccountManager.clearVisibleRoom(page.account, page.roomId)
+
     function markReadIfVisible() {
         if (Qt.application.state === Qt.ApplicationActive && page.isCurrentPage && list.atYEnd) {
             timeline.markRead()
@@ -169,7 +178,10 @@ Kirigami.ScrollablePage {
             page.markReadIfVisible()
         }
     }
-    onIsCurrentPageChanged: markReadIfVisible()
+    onIsCurrentPageChanged: {
+        updateVisibleRoom()
+        markReadIfVisible()
+    }
 
     footer: QQC2.Control {
         padding: Kirigami.Units.smallSpacing
@@ -272,5 +284,8 @@ Kirigami.ScrollablePage {
         }
     }
 
-    Component.onCompleted: composer.forceActiveFocus()
+    Component.onCompleted: {
+        updateVisibleRoom()
+        composer.forceActiveFocus()
+    }
 }

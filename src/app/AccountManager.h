@@ -4,6 +4,7 @@
 #include "Account.h"
 
 #include <QAbstractListModel>
+#include <QPointer>
 #include <QQmlEngine>
 
 namespace kmuks
@@ -58,6 +59,18 @@ public:
         return m_busy;
     }
     Account *account(const QString &id) const;
+    const QList<Account *> &accounts() const
+    {
+        return m_accounts;
+    }
+
+    /** The room shown in the window, so its messages don't notify while the user looks at it. */
+    Q_INVOKABLE void setVisibleRoom(kmuks::Account *account, const QString &roomId);
+    /** Forgets the visible room if it is still @p roomId (a page closing). */
+    Q_INVOKABLE void clearVisibleRoom(kmuks::Account *account, const QString &roomId);
+    bool isRoomVisible(const Account *account, const QString &roomId) const;
+    /** Asks the window to show @p roomId of @p account (from a notification, for instance). */
+    void requestRoom(Account *account, const QString &roomId);
 
     /** Reads the saved accounts and their passwords, and connects them. */
     void load();
@@ -77,6 +90,9 @@ Q_SIGNALS:
     void busyChanged();
     void loginFailed(const QString &message);
     void loginSucceeded();
+    void accountAdded(kmuks::Account *account);
+    void accountRemoved(kmuks::Account *account);
+    void roomRequested(kmuks::Account *account, const QString &roomId);
     void passwordUpdateFailed(kmuks::Account *account, const QString &message);
 
 private Q_SLOTS:
@@ -92,6 +108,8 @@ private:
 
     QList<Account *> m_accounts;
     Account *m_active = nullptr;
+    QPointer<Account> m_visibleAccount;
+    QString m_visibleRoom;
     bool m_loaded = false;
     bool m_busy = false;
 };

@@ -29,6 +29,8 @@ qt_add_qml_module(kmuks
         app/MediaImageProvider.cpp app/MediaImageProvider.h
         app/RoomListModel.cpp app/RoomListModel.h
         app/TimelineModel.cpp app/TimelineModel.h
+        app/Notifier.cpp app/Notifier.h
+        app/TrayIcon.cpp app/TrayIcon.h
     QML_FILES
         qml/Main.qml
         qml/AboutPage.qml
@@ -64,6 +66,7 @@ target_link_libraries(kmuks PRIVATE
     KF6::CoreAddons
     KF6::DBusAddons
     KF6::Notifications
+    KF6::StatusNotifierItem
     KF6::WindowSystem
     KF6::IconThemes
     KF6::ConfigWidgets

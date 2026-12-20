@@ -26,6 +26,8 @@ def app():
     for i in range(desktop.get_child_count()):
         child = desktop.get_child_at_index(i)
         if child and child.get_name() == APP:
+            # Qt doesn't announce every delegate a ListView creates: never trust a cached tree.
+            child.set_cache_mask(Atspi.Cache.NONE)
             return child
     sys.exit(f"{APP} is not running (or accessibility is off)")
 

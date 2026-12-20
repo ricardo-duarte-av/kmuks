@@ -1,0 +1,31 @@
+[Global]
+IconName=pt.aguiarvieira.kmuks
+DesktopEntry=pt.aguiarvieira.kmuks
+Comment=kmuks
+
+[Event/message]
+Name=New message
+Comment=A new message in a room that notifies with a sound
+Action=Popup|Sound
+Sound=message-new-instant
+Urgency=Normal
+
+[Event/message-silent]
+Name=New message (silent)
+Comment=A new message in a room set to notify without a sound
+Action=Popup
+Urgency=Normal
+
+[Event/highlight]
+Name=Mention
+Comment=A message that mentions you or one of your keywords
+Action=Popup|Sound
+Sound=message-highlight
+Urgency=High
+
+[Event/invite]
+Name=Invitation
+Comment=Someone invited you to a room
+Action=Popup|Sound
+Sound=message-new-instant
+Urgency=Normal

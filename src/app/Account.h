@@ -145,6 +145,13 @@ public:
     /** Data to drop when the account is removed (the outbox). */
     void wipeLocalData();
 
+    /** Sets the read receipt in @p roomId at @p eventId. */
+    void markRead(const QString &roomId, const QString &eventId);
+    /** Queues a text message (markdown) for @p roomId in the outbox. */
+    void sendText(const QString &roomId, const QString &text);
+
+    Q_INVOKABLE bool isInvite(const QString &roomId) const;
+
     /** Joins an invited room; @p done(error) runs with an empty error on success. */
     Q_INVOKABLE void acceptInvite(const QString &roomId, const QJSValue &done = {});
     Q_INVOKABLE void declineInvite(const QString &roomId, const QJSValue &done = {});

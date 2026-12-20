@@ -31,7 +31,7 @@ find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS
 )
 find_package(Qt6Keychain REQUIRED)
 find_package(KF6 ${KF_MIN_VERSION} REQUIRED COMPONENTS
-    Kirigami I18n CoreAddons DBusAddons Notifications WindowSystem IconThemes ConfigWidgets
+    Kirigami I18n CoreAddons DBusAddons Notifications WindowSystem IconThemes ConfigWidgets StatusNotifierItem
 )
 
 ecm_find_qmlmodule(org.kde.kirigamiaddons.formcard 1.0)

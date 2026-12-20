@@ -27,6 +27,26 @@ Kirigami.Page {
         stack.push(roomComponent, { account: page.account, roomId: roomId })
     }
 
+    /** Opens a room, or the invitation dialog for an invited room. */
+    function showRoom(roomId) {
+        if (page.account.isInvite(roomId)) {
+            const rooms = page.account.rooms
+            inviteDialog.roomId = roomId
+            inviteDialog.roomName = ""
+            inviteDialog.inviter = ""
+            for (let i = 0; i < rooms.rowCount(); ++i) {
+                const idx = rooms.index(i, 0)
+                if (rooms.data(idx, RoomListModel.RoomIdRole) === roomId) {
+                    inviteDialog.roomName = rooms.data(idx, RoomListModel.DisplayNameRole)
+                    inviteDialog.inviter = rooms.data(idx, RoomListModel.PreviewRole)
+                }
+            }
+            inviteDialog.open()
+        } else {
+            page.openRoom(roomId)
+        }
+    }
+
     Component {
         id: roomComponent
         RoomPage {}

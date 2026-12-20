@@ -13,6 +13,7 @@
 
 #include <QDBusConnection>
 #include <QDir>
+#include <QGuiApplication>
 #include <QLoggingCategory>
 #include <QNetworkAccessManager>
 #include <QNetworkDiskCache>
@@ -143,6 +144,7 @@ Account *AccountManager::addAccount(const QString &id, const QUrl &server, const
     m_accounts.append(account);
     endInsertRows();
     Q_EMIT countChanged();
+    Q_EMIT accountAdded(account);
     return account;
 }
 
@@ -290,6 +292,7 @@ void AccountManager::removeAccount(Account *account)
     account->wipeLocalData();
     QDir(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + u"/media/"_s + account->id()).removeRecursively();
 
+    Q_EMIT accountRemoved(account);
     beginRemoveRows({}, row, row);
     m_accounts.removeAt(row);
     endRemoveRows();
@@ -311,6 +314,34 @@ void AccountManager::setActiveAccount(Account *account)
         saveAccounts();
     }
     Q_EMIT activeAccountChanged();
+}
+
+void AccountManager::setVisibleRoom(Account *account, const QString &roomId)
+{
+    m_visibleAccount = account;
+    m_visibleRoom = roomId;
+}
+
+void AccountManager::clearVisibleRoom(Account *account, const QString &roomId)
+{
+    if (m_visibleAccount == account && m_visibleRoom == roomId) {
+        m_visibleAccount = nullptr;
+        m_visibleRoom.clear();
+    }
+}
+
+bool AccountManager::isRoomVisible(const Account *account, const QString &roomId) const
+{
+    return m_visibleAccount == account && m_visibleRoom == roomId && QGuiApplication::applicationState() == Qt::ApplicationActive;
+}
+
+void AccountManager::requestRoom(Account *account, const QString &roomId)
+{
+    if (!m_accounts.contains(account)) {
+        return;
+    }
+    setActiveAccount(account);
+    Q_EMIT roomRequested(account, roomId);
 }
 
 void AccountManager::reconnectAll(bool force)

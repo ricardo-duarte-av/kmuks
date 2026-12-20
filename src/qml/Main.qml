@@ -58,6 +58,12 @@ Kirigami.ApplicationWindow {
         function onActiveAccountChanged() {
             root.showMainView()
         }
+        function onRoomRequested(account, roomId) {
+            const list = root.pageStack.items[0]
+            if (list && list.account === account && list.showRoom) {
+                list.showRoom(roomId)
+            }
+        }
     }
 
     Component.onCompleted: showMainView()

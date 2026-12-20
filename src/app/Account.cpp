@@ -8,6 +8,7 @@
 #include "core/Outbox.h"
 #include "core/Session.h"
 
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QStandardPaths>
 #include <QThread>
@@ -153,6 +154,34 @@ void runCallback(QJSValue callback, const ExecResult &result)
         callback.call({QJSValue(result.ok() ? QString() : (result.message.isEmpty() ? result.errcode : result.message))});
     }
 }
+}
+
+void Account::markRead(const QString &roomId, const QString &eventId)
+{
+    m_exec->exec(u"mark_read"_s,
+                 QJsonObject{{u"room_id"_s, roomId}, {u"event_id"_s, eventId}, {u"receipt_type"_s, u"m.read"_s}},
+                 ExecMode::Write,
+                 this,
+                 [](const ExecResult &) { });
+}
+
+void Account::sendText(const QString &roomId, const QString &text)
+{
+    if (text.trimmed().isEmpty()) {
+        return;
+    }
+    m_outbox->enqueue(roomId,
+                      u"send_message"_s,
+                      QJsonObject{
+                          {u"room_id"_s, roomId},
+                          {u"text"_s, text.trimmed()},
+                          {u"mentions"_s, QJsonObject{{u"user_ids"_s, QJsonArray()}, {u"room"_s, false}}},
+                      });
+}
+
+bool Account::isInvite(const QString &roomId) const
+{
+    return m_store->invites().contains(roomId) && !m_store->room(roomId);
 }
 
 void Account::acceptInvite(const QString &roomId, const QJSValue &done)

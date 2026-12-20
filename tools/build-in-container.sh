@@ -9,7 +9,8 @@
 #   tools/build-in-container.sh appimage   build the AppImage
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
-image=localhost/kmuks-appimage-deps
+# Tagged with the dependency script's hash: changing the dependencies builds a new image.
+image=localhost/kmuks-appimage-deps:$(sha256sum "$repo/packaging/appimage/install-deps.sh" | cut -c1-12)
 if ! podman image exists $image; then
     podman run --name kmuks-deps-build -v "$repo/packaging/appimage":/p:Z ubuntu:24.04 /p/install-deps.sh
     podman commit kmuks-deps-build $image
