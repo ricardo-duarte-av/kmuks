@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include "AccountStore.h"
+
+namespace kmuks
+{
+/** What a timeline event shows as. */
+enum class ItemKind {
+    Text,
+    Emote,
+    Notice,
+    Image,
+    Sticker,
+    Video,
+    Audio,
+    File,
+    Location,
+    Poll,
+    /** A state change shown as a one-line notice (joins, renames…). */
+    State,
+    Redacted,
+    /** Encrypted and not (yet) decrypted. */
+    Encrypted,
+    Unknown,
+};
+
+struct MediaInfo {
+    QString mxc;
+    bool encrypted = false;
+    QString thumbnailMxc;
+    bool thumbnailEncrypted = false;
+    int width = 0;
+    int height = 0;
+    QString mimeType;
+    QString fileName;
+    qint64 size = 0;
+    qint64 durationMs = 0;
+};
+
+/** An event resolved for display: edits applied, media and relations pulled out. */
+struct DisplayContent {
+    ItemKind kind = ItemKind::Unknown;
+    QString msgtype;
+    /** Plain text body (after edits). */
+    QString body;
+    /** gomuks' sanitized HTML, when the message was formatted. */
+    QString html;
+    bool edited = false;
+    bool bigEmoji = false;
+    MediaInfo media;
+    QString replyToEventId;
+    QString threadRootEventId;
+    /** The effective content after edits. */
+    QJsonObject content;
+};
+
+/**
+ * Whether an event is drawn as its own timeline row. Edits, reactions and redactions only change
+ * other rows; most state events (power levels, join rules…) are noise in a chat view.
+ */
+bool isShownInTimeline(const Event &event);
+
+DisplayContent resolveContent(const RoomData &room, const Event &event);
+
+ItemKind kindOf(const QString &eventType, const QString &msgtype);
+}

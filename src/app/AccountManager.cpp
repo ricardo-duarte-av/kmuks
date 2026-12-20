@@ -287,6 +287,7 @@ void AccountManager::removeAccount(Account *account)
     job->setKey(account->id());
     job->start();
     KSharedConfig::openConfig()->deleteGroup(u"Account "_s + account->id());
+    account->wipeLocalData();
     QDir(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + u"/media/"_s + account->id()).removeRecursively();
 
     beginRemoveRows({}, row, row);

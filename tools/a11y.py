@@ -9,6 +9,9 @@ Start kmuks with QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1, then:
     a11y.py find "<text>"             list elements whose name contains text
 """
 import sys
+import time
+
+RETRIES = 10
 
 import gi
 
@@ -88,19 +91,26 @@ def main():
             except Exception:
                 pass
     elif cmd == "set":
-        for node, _ in walk(root):
-            if matches(node, sys.argv[2]) and node.get_editable_text_iface():
-                iface = node.get_editable_text_iface()
-                Atspi.EditableText.set_text_contents(iface, sys.argv[3])
-                return
+        # Retried for a while: delegates and pages appear asynchronously.
+        for _ in range(RETRIES):
+            for node, _ in walk(root):
+                if matches(node, sys.argv[2]) and node.get_editable_text_iface():
+                    iface = node.get_editable_text_iface()
+                    Atspi.EditableText.set_text_contents(iface, sys.argv[3])
+                    return
+            time.sleep(0.5)
+            root.clear_cache()
         sys.exit(f"no editable element named {sys.argv[2]!r}")
     elif cmd == "press":
-        for node, _ in walk(root):
-            if matches(node, sys.argv[2]):
-                action = node.get_action_iface()
-                if action and Atspi.Action.get_n_actions(action) > 0:
-                    Atspi.Action.do_action(action, 0)
-                    return
+        for _ in range(RETRIES):
+            for node, _ in walk(root):
+                if matches(node, sys.argv[2]):
+                    action = node.get_action_iface()
+                    if action and Atspi.Action.get_n_actions(action) > 0:
+                        Atspi.Action.do_action(action, 0)
+                        return
+            time.sleep(0.5)
+            root.clear_cache()
         sys.exit(f"no actionable element named {sys.argv[2]!r}")
     else:
         sys.exit(__doc__)

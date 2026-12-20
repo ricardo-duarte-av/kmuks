@@ -24,6 +24,8 @@ struct ExecResult {
     int status = 0;
     QString errcode;
     QString message;
+    /** For a NetworkError: the request provably never reached gomuks. */
+    bool neverReached = false;
 
     bool ok() const
     {

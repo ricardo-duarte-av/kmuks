@@ -9,7 +9,9 @@ add_library(kmukscore STATIC
     core/GomuksHttp.cpp
     core/Protocol.cpp
     core/ServerUrl.cpp
+    core/Outbox.cpp
     core/Session.cpp
+    core/TimelineContent.cpp
 )
 target_include_directories(kmukscore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(kmukscore PUBLIC Qt6::Core Qt6::Network)
@@ -26,12 +28,15 @@ qt_add_qml_module(kmuks
         app/AccountManager.cpp app/AccountManager.h
         app/MediaImageProvider.cpp app/MediaImageProvider.h
         app/RoomListModel.cpp app/RoomListModel.h
+        app/TimelineModel.cpp app/TimelineModel.h
     QML_FILES
         qml/Main.qml
         qml/AboutPage.qml
         qml/ConnectionBanner.qml
         qml/LoginPage.qml
         qml/RoomListPage.qml
+        qml/RoomPage.qml
+        qml/MessageDelegate.qml
 )
 
 qt_add_resources(kmuks "kmuks-icons"

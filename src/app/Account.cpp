@@ -5,8 +5,11 @@
 #include "core/AccountStore.h"
 #include "core/ExecClient.h"
 #include "core/GomuksHttp.h"
+#include "core/Outbox.h"
 #include "core/Session.h"
 
+#include <QJsonObject>
+#include <QStandardPaths>
 #include <QThread>
 
 using namespace Qt::StringLiterals;
@@ -23,6 +26,11 @@ Account::Account(const QString &id, const QUrl &server, const QString &username,
     , m_exec(new ExecClient(m_http, this))
     , m_store(new AccountStore(this))
     , m_rooms(new RoomListModel(this, this))
+    , m_outbox(new Outbox(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + u"/outbox/"_s + id + u".json"_s,
+                          [this](const OutboxEntry &entry, QObject *context, std::function<void(const ExecResult &)> done) {
+                              m_exec->execOnce(entry.command, entry.params, entry.txnId, entry.startTs, context, std::move(done));
+                          },
+                          this))
     , m_thread(new QThread(this))
     , m_connection(new GomuksConnection(m_session))
 {
@@ -45,6 +53,12 @@ Account::Account(const QString &id, const QUrl &server, const QString &username,
     connect(m_store, &AccountStore::initialSyncDone, this, &Account::initialSyncDoneChanged);
     connect(m_store, &AccountStore::cleared, this, &Account::initialSyncDoneChanged);
     connect(m_store, &AccountStore::syncStatusChanged, this, &Account::syncStatusChanged);
+    connect(m_outbox, &Outbox::accepted, m_store, [this](const QString &, const QString &, const QJsonObject &event) {
+        if (!event.isEmpty()) {
+            m_store->addLocalEcho(event);
+        }
+    });
+    m_outbox->start();
 }
 
 Account::~Account()
@@ -127,6 +141,40 @@ void Account::setNeedsPassword(bool needs)
 
 QUrl Account::mediaImageUrl(const QString &mxc, bool avatarThumbnail) const
 {
+    return mediaUrl(mxc, false, avatarThumbnail);
+}
+
+namespace
+{
+void runCallback(QJSValue callback, const ExecResult &result)
+{
+    if (callback.isCallable()) {
+        callback.call({QJSValue(result.ok() ? QString() : (result.message.isEmpty() ? result.errcode : result.message))});
+    }
+}
+}
+
+void Account::acceptInvite(const QString &roomId, const QJSValue &done)
+{
+    m_exec->exec(u"join_room"_s, QJsonObject{{u"room_id_or_alias"_s, roomId}}, ExecMode::Write, this, [done](const ExecResult &result) {
+        runCallback(done, result);
+    });
+}
+
+void Account::declineInvite(const QString &roomId, const QJSValue &done)
+{
+    m_exec->exec(u"leave_room"_s, QJsonObject{{u"room_id"_s, roomId}, {u"reason"_s, QString()}}, ExecMode::Write, this, [done](const ExecResult &result) {
+        runCallback(done, result);
+    });
+}
+
+void Account::wipeLocalData()
+{
+    m_outbox->clear();
+}
+
+QUrl Account::mediaUrl(const QString &mxc, bool encrypted, bool avatarThumbnail) const
+{
     if (!mxc.startsWith(u"mxc://"_s)) {
         return {};
     }
@@ -139,9 +187,11 @@ QUrl Account::mediaImageUrl(const QString &mxc, bool avatarThumbnail) const
     url.setScheme(u"image"_s);
     url.setHost(u"kmuks"_s);
     url.setPath(u'/' + m_id + u'/' + path);
+    QString query = encrypted ? u"encrypted=true"_s : u"encrypted=false"_s;
     if (avatarThumbnail) {
-        url.setQuery(u"thumbnail=avatar"_s);
+        query += u"&thumbnail=avatar"_s;
     }
+    url.setQuery(query);
     return url;
 }
 
@@ -150,6 +200,8 @@ void Account::onStatus(const ConnectionStatus &status)
     m_status = status;
     if (status.state == ConnectionStatus::AuthFailed) {
         setNeedsPassword(true);
+    } else if (status.state == ConnectionStatus::Live) {
+        m_outbox->poke();
     }
     Q_EMIT connectionStatusChanged();
 }

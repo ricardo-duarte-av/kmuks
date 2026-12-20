@@ -38,6 +38,7 @@ ExecResult toResult(const HttpResponse &response)
     if (response.status == 0) {
         result.kind = ExecResult::NetworkError;
         result.message = response.errorString;
+        result.neverReached = response.neverSent;
         return result;
     }
     const QJsonDocument doc = QJsonDocument::fromJson(response.body);

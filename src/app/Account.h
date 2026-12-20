@@ -4,6 +4,7 @@
 #include "RoomListModel.h"
 #include "core/GomuksConnection.h"
 
+#include <QJSValue>
 #include <QObject>
 #include <QQmlEngine>
 #include <QUrl>
@@ -17,6 +18,7 @@ namespace kmuks
 class AccountStore;
 class ExecClient;
 class GomuksHttp;
+class Outbox;
 class Session;
 
 /** One gomuks backend the user is logged in to: its connection, data and commands. */
@@ -121,6 +123,10 @@ public:
     {
         return m_rooms;
     }
+    Outbox *outbox() const
+    {
+        return m_outbox;
+    }
 
     /** Starts connecting with @p password (from the keychain, or typed in after AuthFailed). */
     void start(const QString &password);
@@ -129,6 +135,14 @@ public:
 
     /** `image://kmuks/<account>/<server>/<media>` for an mxc:// URI, or empty. */
     Q_INVOKABLE QUrl mediaImageUrl(const QString &mxc, bool avatarThumbnail = true) const;
+    /** Like mediaImageUrl, for media in an event (possibly end-to-end encrypted). */
+    QUrl mediaUrl(const QString &mxc, bool encrypted, bool avatarThumbnail = false) const;
+    /** Data to drop when the account is removed (the outbox). */
+    void wipeLocalData();
+
+    /** Joins an invited room; @p done(error) runs with an empty error on success. */
+    Q_INVOKABLE void acceptInvite(const QString &roomId, const QJSValue &done = {});
+    Q_INVOKABLE void declineInvite(const QString &roomId, const QJSValue &done = {});
 
     /** Mark that no password is available, so the UI asks for it. */
     void setNeedsPassword(bool needs);
@@ -151,6 +165,7 @@ private:
     ExecClient *m_exec;
     AccountStore *m_store;
     RoomListModel *m_rooms;
+    Outbox *m_outbox;
     QThread *m_thread;
     GomuksConnection *m_connection;
     ConnectionStatus m_status;

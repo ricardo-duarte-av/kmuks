@@ -1,0 +1,369 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import QtQuick
+import QtQuick.Controls as QQC2
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+import org.kde.kirigamiaddons.components as Components
+import pt.aguiarvieira.kmuks
+
+QQC2.Control {
+    id: root
+
+    required property Account account
+    required property TimelineModel timeline
+
+    required property int index
+    required property string eventId
+    required property string sender
+    required property string senderName
+    required property url senderAvatar
+    required property int senderColor
+    required property bool isOwn
+    required property string kind
+    required property string text
+    required property string plainText
+    required property bool bigEmoji
+    required property bool edited
+    required property string timeText
+    required property var timestamp
+    required property bool showHeader
+    required property string dayLabel
+    required property url mediaUrl
+    required property int mediaWidth
+    required property int mediaHeight
+    required property string fileName
+    required property string fileSize
+    required property var reactions
+    required property string replyToEventId
+    required property string replySenderName
+    required property string replyText
+    required property string sendState
+    required property string sendError
+    required property string localId
+    required property string decryptionError
+
+    signal replyRequested(string eventId, string senderName, string text)
+
+    readonly property bool isState: kind === "state"
+    readonly property bool isMedia: kind === "image" || kind === "sticker"
+    readonly property real avatarSize: Kirigami.Units.iconSizes.medium
+    readonly property var senderColors: ["#e0457b", "#2e86de", "#20bf6b", "#a55eea", "#fa8231",
+                                         "#0fb9b1", "#eb3b5a", "#3867d6", "#8854d0", "#f7b731"]
+
+    topPadding: showHeader && !isState ? Kirigami.Units.largeSpacing : 1
+    bottomPadding: 1
+    leftPadding: Kirigami.Units.largeSpacing
+    rightPadding: Kirigami.Units.largeSpacing
+
+    hoverEnabled: true
+    background: Rectangle {
+        color: Kirigami.Theme.hoverColor
+        opacity: root.hovered && !root.isState ? 0.15 : 0
+    }
+
+    function copyText() {
+        clipboardHelper.text = root.plainText
+        clipboardHelper.selectAll()
+        clipboardHelper.copy()
+    }
+
+    TextEdit {
+        id: clipboardHelper
+        visible: false
+    }
+
+    contentItem: ColumnLayout {
+        spacing: Kirigami.Units.smallSpacing
+
+        // Day separator, between this message and the older one above it.
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.topMargin: Kirigami.Units.largeSpacing
+            visible: root.dayLabel.length > 0
+            Kirigami.Separator { Layout.fillWidth: true }
+            QQC2.Label {
+                text: root.dayLabel
+                font: Kirigami.Theme.smallFont
+                opacity: 0.7
+            }
+            Kirigami.Separator { Layout.fillWidth: true }
+        }
+
+        // State changes: one centred line.
+        QQC2.Label {
+            Layout.fillWidth: true
+            Layout.leftMargin: root.avatarSize + Kirigami.Units.largeSpacing
+            visible: root.isState
+            text: root.plainText
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+            font: Kirigami.Theme.smallFont
+            opacity: 0.7
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            visible: !root.isState
+            spacing: Kirigami.Units.largeSpacing
+
+            Item {
+                Layout.alignment: Qt.AlignTop
+                Layout.preferredWidth: root.avatarSize
+                Layout.preferredHeight: root.showHeader ? root.avatarSize : 1
+
+                Components.Avatar {
+                    anchors.fill: parent
+                    visible: root.showHeader
+                    name: root.senderName
+                    source: root.senderAvatar
+                }
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: Kirigami.Units.smallSpacing
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    visible: root.showHeader
+                    QQC2.Label {
+                        text: root.senderName
+                        textFormat: Text.PlainText
+                        font.bold: true
+                        color: root.senderColors[root.senderColor]
+                        elide: Text.ElideRight
+                        Layout.maximumWidth: implicitWidth
+                        Layout.fillWidth: true
+                    }
+                    QQC2.Label {
+                        text: root.timeText
+                        font: Kirigami.Theme.smallFont
+                        opacity: 0.6
+                    }
+                    Item { Layout.fillWidth: true }
+                }
+
+                // Quoted message this one replies to.
+                QQC2.AbstractButton {
+                    Layout.fillWidth: true
+                    visible: root.replyToEventId.length > 0
+                    onClicked: {
+                        const row = root.timeline.indexOfEvent(root.replyToEventId)
+                        if (row >= 0) {
+                            root.ListView.view.positionViewAtIndex(row, ListView.Center)
+                        }
+                    }
+                    contentItem: RowLayout {
+                        spacing: Kirigami.Units.smallSpacing
+                        Rectangle {
+                            Layout.fillHeight: true
+                            Layout.preferredWidth: 3
+                            color: Kirigami.Theme.highlightColor
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 0
+                            QQC2.Label {
+                                Layout.fillWidth: true
+                                text: root.replySenderName
+                                textFormat: Text.PlainText
+                                font.bold: true
+                                elide: Text.ElideRight
+                            }
+                            QQC2.Label {
+                                Layout.fillWidth: true
+                                text: root.replyText
+                                textFormat: Text.PlainText
+                                font: Kirigami.Theme.smallFont
+                                elide: Text.ElideRight
+                                maximumLineCount: 2
+                                wrapMode: Text.Wrap
+                                opacity: 0.8
+                            }
+                        }
+                    }
+                }
+
+                // Text body.
+                RowLayout {
+                    Layout.fillWidth: true
+                    visible: !root.isMedia
+                    spacing: Kirigami.Units.smallSpacing
+
+                    TextEdit {
+                        id: body
+                        Layout.fillWidth: true
+                        text: (root.kind === "emote" ? "* " + root.senderName.replace(/&/g, "&amp;").replace(/</g, "&lt;") + " " + root.text
+                                                     : root.text)
+                              + (root.edited ? " <span style=\"color: " + Kirigami.Theme.disabledTextColor + "; font-size: small\">"
+                                               + i18nc("@info a message was edited", "(edited)") + "</span>" : "")
+                        textFormat: TextEdit.RichText
+                        readOnly: true
+                        selectByMouse: true
+                        wrapMode: Text.Wrap
+                        color: Kirigami.Theme.textColor
+                        selectedTextColor: Kirigami.Theme.highlightedTextColor
+                        selectionColor: Kirigami.Theme.highlightColor
+                        font.pointSize: root.bigEmoji ? Kirigami.Theme.defaultFont.pointSize * 3 : Kirigami.Theme.defaultFont.pointSize
+                        font.italic: root.kind === "redacted" || root.kind === "encrypted"
+                        opacity: root.kind === "notice" || root.kind === "redacted" || root.kind === "encrypted" || root.sendState === "sending" ? 0.7 : 1
+                        onLinkActivated: link => Qt.openUrlExternally(link)
+                        HoverHandler {
+                            cursorShape: body.hoveredLink.length > 0 ? Qt.PointingHandCursor : Qt.IBeamCursor
+                        }
+                    }
+                    QQC2.Label {
+                        Layout.alignment: Qt.AlignTop
+                        visible: !root.showHeader && root.hovered
+                        text: root.timeText
+                        font: Kirigami.Theme.smallFont
+                        opacity: 0.6
+                    }
+                }
+
+                // Pictures and stickers.
+                Image {
+                    id: picture
+                    readonly property real maxWidth: Math.min(Kirigami.Units.gridUnit * (root.kind === "sticker" ? 10 : 20),
+                                                              root.availableWidth - root.avatarSize - Kirigami.Units.largeSpacing)
+                    readonly property real aspect: root.mediaWidth > 0 && root.mediaHeight > 0 ? root.mediaHeight / root.mediaWidth : 0.75
+                    visible: root.isMedia
+                    Layout.preferredWidth: root.mediaWidth > 0 ? Math.min(root.mediaWidth, maxWidth) : maxWidth
+                    Layout.preferredHeight: Math.min(Layout.preferredWidth * aspect, Kirigami.Units.gridUnit * 20)
+                    source: root.isMedia ? root.mediaUrl : ""
+                    sourceSize.width: Layout.preferredWidth * Screen.devicePixelRatio
+                    fillMode: Image.PreserveAspectFit
+                    horizontalAlignment: Image.AlignLeft
+                    asynchronous: true
+                    Accessible.name: root.plainText
+
+                    Rectangle {
+                        anchors.fill: parent
+                        visible: picture.status !== Image.Ready
+                        color: Kirigami.Theme.alternateBackgroundColor
+                        radius: Kirigami.Units.cornerRadius
+                        QQC2.BusyIndicator {
+                            anchors.centerIn: parent
+                            running: picture.status === Image.Loading
+                            visible: running
+                        }
+                        Kirigami.Icon {
+                            anchors.centerIn: parent
+                            visible: picture.status === Image.Error
+                            source: "image-missing"
+                        }
+                    }
+                }
+
+                // Attachments that aren't shown inline yet.
+                QQC2.Label {
+                    visible: root.kind === "file" || root.kind === "video" || root.kind === "audio"
+                    text: root.fileSize.length > 0 ? root.fileName + " · " + root.fileSize : root.fileName
+                    textFormat: Text.PlainText
+                    elide: Text.ElideMiddle
+                    Layout.fillWidth: true
+                    opacity: 0.8
+                }
+
+                // Reactions.
+                Flow {
+                    Layout.fillWidth: true
+                    visible: root.reactions.length > 0
+                    spacing: Kirigami.Units.smallSpacing
+                    Repeater {
+                        model: root.reactions
+                        delegate: QQC2.Button {
+                            required property var modelData
+                            flat: false
+                            checkable: false
+                            highlighted: modelData.own
+                            padding: Kirigami.Units.smallSpacing
+                            text: modelData.imageUrl.toString().length > 0 ? modelData.count : modelData.key + " " + modelData.count
+                            icon.source: modelData.imageUrl
+                            onClicked: root.timeline.react(root.eventId, modelData.key)
+                            QQC2.ToolTip.text: modelData.key
+                            QQC2.ToolTip.visible: hovered && modelData.imageUrl.toString().length > 0
+                        }
+                    }
+                }
+
+                // Delivery state of own messages.
+                RowLayout {
+                    visible: root.sendState.length > 0
+                    spacing: Kirigami.Units.smallSpacing
+                    Kirigami.Icon {
+                        Layout.preferredWidth: Kirigami.Units.iconSizes.small
+                        Layout.preferredHeight: Kirigami.Units.iconSizes.small
+                        source: root.sendState === "sending" ? "content-loading-symbolic" : "data-warning"
+                    }
+                    QQC2.Label {
+                        font: Kirigami.Theme.smallFont
+                        color: root.sendState === "sending" ? Kirigami.Theme.disabledTextColor : Kirigami.Theme.negativeTextColor
+                        text: {
+                            switch (root.sendState) {
+                            case "sending": return i18nc("@info", "Sending…")
+                            case "unknown": return i18nc("@info", "May not have been sent")
+                            default: return root.sendError.length > 0 ? i18nc("@info", "Not sent: %1", root.sendError)
+                                                                      : i18nc("@info", "Not sent")
+                            }
+                        }
+                    }
+                    QQC2.Button {
+                        visible: root.localId.length > 0 && root.sendState !== "sending"
+                        text: i18nc("@action:button", "Retry")
+                        onClicked: root.timeline.resend(root.localId)
+                    }
+                    QQC2.Button {
+                        visible: root.localId.length > 0 && root.sendState !== "sending"
+                        text: i18nc("@action:button", "Discard")
+                        onClicked: root.timeline.discard(root.localId)
+                    }
+                }
+            }
+        }
+    }
+
+    TapHandler {
+        acceptedButtons: Qt.RightButton
+        enabled: !root.isState && root.eventId.startsWith("$")
+        onTapped: menu.popup()
+    }
+
+    QQC2.Menu {
+        id: menu
+
+        QQC2.MenuItem {
+            icon.name: "mail-reply-sender"
+            text: i18nc("@action:inmenu", "Reply")
+            onTriggered: root.replyRequested(root.eventId, root.senderName, root.plainText)
+        }
+        QQC2.Menu {
+            title: i18nc("@action:inmenu", "React")
+            icon.name: "smiley"
+            Repeater {
+                model: ["👍", "❤️", "😂", "😮", "😢", "🎉"]
+                delegate: QQC2.MenuItem {
+                    required property string modelData
+                    text: modelData
+                    onTriggered: root.timeline.react(root.eventId, modelData)
+                }
+            }
+        }
+        QQC2.MenuItem {
+            icon.name: "edit-copy"
+            text: i18nc("@action:inmenu", "Copy Text")
+            enabled: root.plainText.length > 0
+            onTriggered: root.copyText()
+        }
+        QQC2.MenuSeparator {
+            visible: root.isOwn
+        }
+        QQC2.MenuItem {
+            visible: root.isOwn && root.kind !== "redacted"
+            height: visible ? implicitHeight : 0
+            icon.name: "edit-delete"
+            text: i18nc("@action:inmenu", "Delete")
+            onTriggered: root.timeline.redact(root.eventId)
+        }
+    }
+}

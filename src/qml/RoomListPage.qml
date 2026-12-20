@@ -10,8 +10,26 @@ Kirigami.ScrollablePage {
     id: page
 
     required property Account account
+    /** The room open next to the list. */
+    property string currentRoomId: ""
 
     title: i18nc("@title", "Rooms")
+    Kirigami.ColumnView.fillWidth: false
+    implicitWidth: Kirigami.Units.gridUnit * 20
+
+    function openRoom(roomId) {
+        const stack = applicationWindow().pageStack
+        while (stack.depth > 1) {
+            stack.pop()
+        }
+        page.currentRoomId = roomId
+        stack.push(roomComponent, { account: page.account, roomId: roomId })
+    }
+
+    Component {
+        id: roomComponent
+        RoomPage {}
+    }
 
     actions: [
         Kirigami.Action {
@@ -85,8 +103,22 @@ Kirigami.ScrollablePage {
             required property int unreadHighlights
             required property bool markedUnread
             required property bool isInvite
+            required property string inviter
 
             width: ListView.view.width
+            highlighted: roomId === page.currentRoomId
+            Accessible.name: displayName
+            Accessible.onPressAction: clicked()
+            onClicked: {
+                if (isInvite) {
+                    inviteDialog.roomId = roomId
+                    inviteDialog.roomName = displayName
+                    inviteDialog.inviter = preview
+                    inviteDialog.open()
+                } else {
+                    page.openRoom(roomId)
+                }
+            }
 
             contentItem: RowLayout {
                 spacing: Kirigami.Units.largeSpacing
@@ -184,5 +216,45 @@ Kirigami.ScrollablePage {
         subtitle: i18n("Forget %1 on this computer? gomuks itself stays logged in to Matrix.", page.account.displayName || page.account.username)
         standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
         onAccepted: AccountManager.removeAccount(page.account)
+    }
+
+    Kirigami.PromptDialog {
+        id: inviteDialog
+        property string roomId
+        property string roomName
+        property string inviter
+        property string error
+        title: roomName
+        subtitle: error.length > 0 ? error : i18n("%1 invited you to this room.", inviter)
+        standardButtons: Kirigami.Dialog.NoButton
+        customFooterActions: [
+            Kirigami.Action {
+                text: i18nc("@action:button", "Join")
+                icon.name: "dialog-ok"
+                onTriggered: {
+                    const roomId = inviteDialog.roomId
+                    page.account.acceptInvite(roomId, error => {
+                        if (error.length > 0) {
+                            inviteDialog.error = i18n("Could not join: %1", error)
+                        } else {
+                            inviteDialog.close()
+                            page.openRoom(roomId)
+                        }
+                    })
+                }
+            },
+            Kirigami.Action {
+                text: i18nc("@action:button", "Decline")
+                icon.name: "dialog-cancel"
+                onTriggered: page.account.declineInvite(inviteDialog.roomId, error => {
+                    if (error.length > 0) {
+                        inviteDialog.error = i18n("Could not decline: %1", error)
+                    } else {
+                        inviteDialog.close()
+                    }
+                })
+            }
+        ]
+        onClosed: error = ""
     }
 }

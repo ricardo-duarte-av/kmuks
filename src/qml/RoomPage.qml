@@ -1,0 +1,276 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import QtQuick
+import QtQuick.Controls as QQC2
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+import org.kde.kirigamiaddons.components as Components
+import pt.aguiarvieira.kmuks
+
+Kirigami.ScrollablePage {
+    id: page
+
+    required property Account account
+    required property string roomId
+
+    /** The message being replied to, if any: { eventId, senderName, text }. */
+    property var replyTo: null
+
+    title: timeline.roomName
+    // The timeline scrolls inside; the page keeps the composer fixed below it.
+    verticalScrollBarPolicy: QQC2.ScrollBar.AsNeeded
+    padding: 0
+
+    function startReply(eventId, senderName, text) {
+        page.replyTo = { eventId: eventId, senderName: senderName, text: text }
+        composer.forceActiveFocus()
+    }
+
+    function send() {
+        const text = composer.text
+        if (text.trim().length === 0) {
+            return
+        }
+        timeline.sendText(text, page.replyTo ? page.replyTo.eventId : "")
+        composer.clear()
+        page.replyTo = null
+        list.stickToBottom = true
+        list.positionViewAtBeginning()
+    }
+
+    function markReadIfVisible() {
+        if (Qt.application.state === Qt.ApplicationActive && page.isCurrentPage && list.atYEnd) {
+            timeline.markRead()
+        }
+    }
+
+    actions: [
+        Kirigami.Action {
+            icon.name: "view-refresh"
+            text: i18nc("@action:intoolbar", "Load Older Messages")
+            displayHint: Kirigami.DisplayHint.AlwaysHide
+            enabled: timeline.hasMoreHistory && !timeline.loading
+            onTriggered: timeline.loadMore()
+        }
+    ]
+
+    header: QQC2.Control {
+        visible: timeline.topic.length > 0 || timeline.error.length > 0
+        padding: 0
+        contentItem: ColumnLayout {
+            spacing: 0
+            Kirigami.InlineMessage {
+                Layout.fillWidth: true
+                Layout.margins: Kirigami.Units.smallSpacing
+                type: Kirigami.MessageType.Error
+                visible: timeline.error.length > 0
+                text: timeline.error
+            }
+            QQC2.Label {
+                Layout.fillWidth: true
+                Layout.leftMargin: Kirigami.Units.largeSpacing
+                Layout.rightMargin: Kirigami.Units.largeSpacing
+                Layout.topMargin: Kirigami.Units.smallSpacing
+                Layout.bottomMargin: Kirigami.Units.smallSpacing
+                visible: timeline.topic.length > 0
+                text: timeline.topic
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                maximumLineCount: 1
+                opacity: 0.7
+                font: Kirigami.Theme.smallFont
+            }
+            Kirigami.Separator {
+                Layout.fillWidth: true
+            }
+        }
+    }
+
+    ListView {
+        id: list
+
+        model: TimelineModel {
+            id: timeline
+            account: page.account
+            roomId: page.roomId
+        }
+
+        // Newest at the bottom; new messages keep the view pinned there.
+        verticalLayoutDirection: ListView.BottomToTop
+        spacing: 0
+        reuseItems: true
+        cacheBuffer: Kirigami.Units.gridUnit * 40
+        currentIndex: -1
+
+        delegate: MessageDelegate {
+            width: ListView.view.width
+            account: page.account
+            timeline: timeline
+            onReplyRequested: (eventId, senderName, text) => page.startReply(eventId, senderName, text)
+        }
+
+        // Older messages are above: fetch more when getting close to the top.
+        onContentYChanged: {
+            if (contentHeight > 0 && contentY - originY < height && timeline.hasMoreHistory && !timeline.loading) {
+                timeline.loadMore()
+            }
+        }
+        // Follow new messages while the user is at the bottom, also when rows change height (a
+        // local echo replaced by the real event, an image that finished loading…).
+        property bool stickToBottom: true
+        onMovementEnded: stickToBottom = atYEnd
+        onContentHeightChanged: if (stickToBottom) Qt.callLater(list.positionViewAtBeginning)
+        onAtYEndChanged: {
+            if (atYEnd) {
+                stickToBottom = true
+            }
+            page.markReadIfVisible()
+        }
+        onCountChanged: {
+            if (stickToBottom) {
+                Qt.callLater(list.positionViewAtBeginning)
+            }
+            page.markReadIfVisible()
+        }
+
+        header: Item {
+            // With BottomToTop the header sits at the bottom, under the newest message.
+            width: ListView.view.width
+            height: Kirigami.Units.smallSpacing
+        }
+
+        footer: Item {
+            width: ListView.view.width
+            height: timeline.loading || !timeline.hasMoreHistory ? Kirigami.Units.gridUnit * 4 : 0
+            QQC2.BusyIndicator {
+                anchors.centerIn: parent
+                visible: timeline.loading
+                running: visible
+            }
+            QQC2.Label {
+                anchors.centerIn: parent
+                visible: !timeline.loading && !timeline.hasMoreHistory
+                text: i18nc("@info", "This is the beginning of the room")
+                opacity: 0.6
+            }
+        }
+
+        Kirigami.PlaceholderMessage {
+            anchors.centerIn: parent
+            width: parent.width - Kirigami.Units.gridUnit * 4
+            visible: list.count === 0 && !timeline.loading
+            icon.name: "dialog-messages"
+            text: i18nc("@info", "No messages yet")
+        }
+    }
+
+    Connections {
+        target: Qt.application
+        function onStateChanged() {
+            page.markReadIfVisible()
+        }
+    }
+    onIsCurrentPageChanged: markReadIfVisible()
+
+    footer: QQC2.Control {
+        padding: Kirigami.Units.smallSpacing
+        background: Rectangle {
+            color: Kirigami.Theme.backgroundColor
+            Kirigami.Separator {
+                anchors.top: parent.top
+                width: parent.width
+            }
+        }
+
+        contentItem: ColumnLayout {
+            spacing: Kirigami.Units.smallSpacing
+
+            QQC2.Label {
+                Layout.fillWidth: true
+                Layout.leftMargin: Kirigami.Units.smallSpacing
+                visible: timeline.typingText.length > 0
+                text: timeline.typingText
+                font: Kirigami.Theme.smallFont
+                opacity: 0.7
+                elide: Text.ElideRight
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                visible: page.replyTo !== null
+                spacing: Kirigami.Units.smallSpacing
+
+                Rectangle {
+                    Layout.fillHeight: true
+                    Layout.preferredWidth: 3
+                    color: Kirigami.Theme.highlightColor
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 0
+                    QQC2.Label {
+                        Layout.fillWidth: true
+                        text: page.replyTo ? i18nc("@info", "Replying to %1", page.replyTo.senderName) : ""
+                        font.bold: true
+                        elide: Text.ElideRight
+                    }
+                    QQC2.Label {
+                        Layout.fillWidth: true
+                        text: page.replyTo ? page.replyTo.text : ""
+                        textFormat: Text.PlainText
+                        elide: Text.ElideRight
+                        maximumLineCount: 1
+                        opacity: 0.7
+                    }
+                }
+                QQC2.ToolButton {
+                    icon.name: "dialog-cancel"
+                    text: i18nc("@action:button", "Cancel reply")
+                    display: QQC2.AbstractButton.IconOnly
+                    onClicked: page.replyTo = null
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: Kirigami.Units.smallSpacing
+
+                QQC2.ScrollView {
+                    Layout.fillWidth: true
+                    Layout.maximumHeight: Kirigami.Units.gridUnit * 8
+
+                    QQC2.TextArea {
+                        id: composer
+                        placeholderText: timeline.encrypted ? i18nc("@info:placeholder", "Send an encrypted message…")
+                                                            : i18nc("@info:placeholder", "Send a message…")
+                        wrapMode: TextEdit.Wrap
+                        textFormat: TextEdit.PlainText
+                        Accessible.name: i18nc("@label", "Message")
+
+                        Keys.onPressed: event => {
+                            if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
+                                    && !(event.modifiers & Qt.ShiftModifier)) {
+                                page.send()
+                                event.accepted = true
+                            } else if (event.key === Qt.Key_Escape && page.replyTo) {
+                                page.replyTo = null
+                                event.accepted = true
+                            }
+                        }
+                    }
+                }
+
+                QQC2.ToolButton {
+                    icon.name: "document-send"
+                    text: i18nc("@action:button", "Send")
+                    display: QQC2.AbstractButton.IconOnly
+                    enabled: composer.text.trim().length > 0
+                    onClicked: page.send()
+                    QQC2.ToolTip.text: text
+                    QQC2.ToolTip.visible: hovered
+                }
+            }
+        }
+    }
+
+    Component.onCompleted: composer.forceActiveFocus()
+}

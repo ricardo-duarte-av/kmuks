@@ -24,6 +24,12 @@ struct RoomData {
     /** Newest receipt per user and receipt type ("type\nuser"). */
     QHash<QString, Receipt> receipts;
     QStringList typing;
+    /** Whether older events exist before the first timeline row (unknown until paginated). */
+    bool hasMoreHistory = true;
+    /** Whether the room's full state (members included) has been fetched with get_room_state. */
+    bool stateLoaded = false;
+    /** Local echoes gomuks accepted that are not in the timeline yet, oldest first. */
+    QList<qint64> pendingRowIds;
 
     EventPtr event(qint64 rowId) const
     {
@@ -110,8 +116,17 @@ public:
     /** A member's display name in a room, if its member event is known. */
     QString memberDisplayName(const QString &roomId, const QString &userId) const;
 
-    /** Merge events fetched by a command (pagination, get_event…) into a room. */
+    /** Merge events fetched by a command (get_event, related events…) into a room. */
     void mergeEvents(const QString &roomId, const QList<Event> &events);
+    /**
+     * Applies a `paginate` response: older timeline rows go in front of the loaded ones. Returns
+     * the rows added, oldest first.
+     */
+    QList<TimelineRow> applyPagination(const QString &roomId, const QJsonObject &response);
+    /** gomuks accepted a message to send: shows its local echo until it shows up in the timeline. */
+    void addLocalEcho(const QJsonObject &event);
+    /** Applies a `get_room_state` response: every current state event of the room. */
+    void applyRoomState(const QString &roomId, const QJsonArray &events);
 
 Q_SIGNALS:
     void cleared();
@@ -128,6 +143,11 @@ Q_SIGNALS:
     /** New rows at the end of a room's timeline, or the timeline was replaced (reset). */
     void timelineAppended(const QString &roomId, const QList<TimelineRow> &rows);
     void timelineReset(const QString &roomId);
+    /** Older rows were loaded in front of the timeline (oldest first). */
+    void timelinePrepended(const QString &roomId, const QList<TimelineRow> &rows);
+    void roomStateLoaded(const QString &roomId);
+    /** The room's local echoes (RoomData::pendingRowIds) changed. */
+    void pendingChanged(const QString &roomId);
     /** Known events that changed in place: decrypted, edited, reacted to, sent… */
     void eventsUpdated(const QString &roomId, const QList<qint64> &rowIds);
     void receiptsChanged(const QString &roomId);
@@ -144,6 +164,8 @@ private:
     void applySync(const QJsonObject &data);
     void applyRoom(const QString &roomId, const QJsonObject &sync, QSet<QString> &changedRooms, QList<SyncNotification> &notifications);
     QList<qint64> storeEvents(RoomData &room, const QJsonArray &events);
+    void applyReceipts(RoomData &room, const QJsonObject &receipts);
+    void dropEchoesInTimeline(const QString &roomId, RoomData &room);
     void applyEventsDecrypted(const QJsonObject &data);
     void applySendComplete(const QJsonObject &data);
 

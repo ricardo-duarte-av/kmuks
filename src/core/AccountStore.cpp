@@ -4,6 +4,7 @@
 #include <QJsonArray>
 #include <QLoggingCategory>
 
+#include <algorithm>
 #include <limits>
 
 using namespace Qt::StringLiterals;
@@ -256,6 +257,7 @@ void AccountStore::applyRoom(const QString &roomId, const QJsonObject &sync, QSe
             room.timeline.append({row.value(u"timeline_rowid"_s).toInteger(), row.value(u"event_rowid"_s).toInteger()});
         }
         Q_EMIT timelineReset(roomId);
+        dropEchoesInTimeline(roomId, room);
     } else if (!timeline.isEmpty()) {
         QList<TimelineRow> added;
         const qint64 last = room.timeline.isEmpty() ? std::numeric_limits<qint64>::min() : room.timeline.last().timelineRowId;
@@ -269,6 +271,7 @@ void AccountStore::applyRoom(const QString &roomId, const QJsonObject &sync, QSe
         room.timeline.append(added);
         if (!added.isEmpty()) {
             Q_EMIT timelineAppended(roomId, added);
+            dropEchoesInTimeline(roomId, room);
         }
     }
 
@@ -288,18 +291,7 @@ void AccountStore::applyRoom(const QString &roomId, const QJsonObject &sync, QSe
 
     const QJsonObject receipts = sync.value(u"receipts"_s).toObject();
     if (!receipts.isEmpty()) {
-        for (auto it = receipts.begin(); it != receipts.end(); ++it) {
-            for (const QJsonValue &value : it.value().toArray()) {
-                const QJsonObject json = value.toObject();
-                Receipt receipt{json.value(u"user_id"_s).toString(), json.value(u"receipt_type"_s).toString(), json.value(u"thread_id"_s).toString(),
-                                json.value(u"event_id"_s).toString(), json.value(u"timestamp"_s).toInteger()};
-                const QString key = receipt.receiptType + u'\n' + receipt.userId;
-                const auto existing = room.receipts.constFind(key);
-                if (existing == room.receipts.constEnd() || existing->timestamp <= receipt.timestamp) {
-                    room.receipts.insert(key, receipt);
-                }
-            }
-        }
+        applyReceipts(room, receipts);
         Q_EMIT receiptsChanged(roomId);
     }
 
@@ -315,6 +307,110 @@ void AccountStore::applyRoom(const QString &roomId, const QJsonObject &sync, QSe
         Q_EMIT eventsUpdated(roomId, updated);
     }
     changedRooms.insert(roomId);
+}
+
+void AccountStore::applyReceipts(RoomData &room, const QJsonObject &receipts)
+{
+    for (auto it = receipts.begin(); it != receipts.end(); ++it) {
+        for (const QJsonValue &value : it.value().toArray()) {
+            const QJsonObject json = value.toObject();
+            Receipt receipt{json.value(u"user_id"_s).toString(), json.value(u"receipt_type"_s).toString(), json.value(u"thread_id"_s).toString(),
+                            json.value(u"event_id"_s).toString(), json.value(u"timestamp"_s).toInteger()};
+            const QString key = receipt.receiptType + u'\n' + receipt.userId;
+            const auto existing = room.receipts.constFind(key);
+            if (existing == room.receipts.constEnd() || existing->timestamp <= receipt.timestamp) {
+                room.receipts.insert(key, receipt);
+            }
+        }
+    }
+}
+
+QList<TimelineRow> AccountStore::applyPagination(const QString &roomId, const QJsonObject &response)
+{
+    RoomData *room = mutableRoom(roomId);
+    if (!room) {
+        return {};
+    }
+    const QJsonArray events = response.value(u"events"_s).toArray();
+    storeEvents(*room, events);
+    storeEvents(*room, response.value(u"related_events"_s).toArray());
+    applyReceipts(*room, response.value(u"receipts"_s).toObject());
+    room->hasMoreHistory = response.value(u"has_more"_s).toBool();
+
+    // Events come newest first, each with its timeline row ID.
+    const qint64 first = room->timeline.isEmpty() ? std::numeric_limits<qint64>::max() : room->timeline.first().timelineRowId;
+    QList<TimelineRow> added;
+    for (qsizetype i = events.size() - 1; i >= 0; --i) {
+        const QJsonObject event = events[i].toObject();
+        const TimelineRow row{event.value(u"timeline_rowid"_s).toInteger(), event.value(u"rowid"_s).toInteger()};
+        if (row.timelineRowId < first && (added.isEmpty() || row.timelineRowId > added.last().timelineRowId)) {
+            added.append(row);
+        }
+    }
+    room->timeline = added + room->timeline;
+    if (!added.isEmpty()) {
+        Q_EMIT timelinePrepended(roomId, added);
+    }
+    return added;
+}
+
+void AccountStore::addLocalEcho(const QJsonObject &event)
+{
+    const QString roomId = event.value(u"room_id"_s).toString();
+    RoomData *room = mutableRoom(roomId);
+    if (!room) {
+        return;
+    }
+    const qint64 rowId = event.value(u"rowid"_s).toInteger();
+    const QList<qint64> updated = storeEvents(*room, QJsonArray{event});
+    if (!updated.isEmpty()) {
+        Q_EMIT eventsUpdated(roomId, updated);
+    }
+    const bool inTimeline = std::any_of(room->timeline.crbegin(), room->timeline.crend(), [rowId](const TimelineRow &row) {
+        return row.eventRowId == rowId;
+    });
+    if (!inTimeline && !room->pendingRowIds.contains(rowId)) {
+        room->pendingRowIds.append(rowId);
+        Q_EMIT pendingChanged(roomId);
+    }
+}
+
+void AccountStore::dropEchoesInTimeline(const QString &roomId, RoomData &room)
+{
+    if (room.pendingRowIds.isEmpty()) {
+        return;
+    }
+    QSet<qint64> inTimeline;
+    for (const TimelineRow &row : std::as_const(room.timeline)) {
+        inTimeline.insert(row.eventRowId);
+    }
+    if (room.pendingRowIds.removeIf([&](qint64 rowId) {
+            return inTimeline.contains(rowId);
+        })
+        > 0) {
+        Q_EMIT pendingChanged(roomId);
+    }
+}
+
+void AccountStore::applyRoomState(const QString &roomId, const QJsonArray &events)
+{
+    RoomData *room = mutableRoom(roomId);
+    if (!room) {
+        return;
+    }
+    const QList<qint64> updated = storeEvents(*room, events);
+    for (const QJsonValue &value : events) {
+        const QJsonObject event = value.toObject();
+        if (event.contains(u"state_key"_s)) {
+            room->state[event.value(u"type"_s).toString()].insert(event.value(u"state_key"_s).toString(), event.value(u"rowid"_s).toInteger());
+        }
+    }
+    room->stateLoaded = true;
+    if (!updated.isEmpty()) {
+        Q_EMIT eventsUpdated(roomId, updated);
+    }
+    Q_EMIT roomStateLoaded(roomId);
+    Q_EMIT roomsChanged({roomId});
 }
 
 void AccountStore::applyEventsDecrypted(const QJsonObject &data)
@@ -365,9 +461,7 @@ void AccountStore::mergeEvents(const QString &roomId, const QList<Event> &events
     }
     QList<qint64> updated;
     for (const Event &event : events) {
-        if (room->events.contains(event.rowId)) {
-            updated.append(event.rowId);
-        }
+        updated.append(event.rowId);
         if (!event.eventId.isEmpty()) {
             room->rowIdByEventId.insert(event.eventId, event.rowId);
         }

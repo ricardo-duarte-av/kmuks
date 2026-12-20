@@ -15,6 +15,9 @@ Kirigami.ApplicationWindow {
     width: Kirigami.Units.gridUnit * 60
     height: Kirigami.Units.gridUnit * 40
 
+    pageStack.defaultColumnWidth: Kirigami.Units.gridUnit * 20
+    pageStack.globalToolBar.style: Kirigami.ApplicationHeaderStyle.ToolBar
+
     function showAbout() {
         pageStack.layers.push(aboutComponent)
     }

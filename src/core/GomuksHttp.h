@@ -34,6 +34,8 @@ struct HttpResponse {
     int status = 0;
     QByteArray body;
     QString errorString;
+    /** The request provably never reached the server (refused, no such host, TLS failure, no token). */
+    bool neverSent = false;
 
     bool isSuccess() const
     {

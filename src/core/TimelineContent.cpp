@@ -1,0 +1,173 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "TimelineContent.h"
+
+#include <QJsonArray>
+#include <QSet>
+
+using namespace Qt::StringLiterals;
+
+namespace kmuks
+{
+namespace
+{
+const QSet<QString> &shownStateTypes()
+{
+    static const QSet<QString> types{
+        u"m.room.member"_s,
+        u"m.room.name"_s,
+        u"m.room.topic"_s,
+        u"m.room.avatar"_s,
+        u"m.room.create"_s,
+        u"m.room.encryption"_s,
+        u"m.room.tombstone"_s,
+        u"m.room.pinned_events"_s,
+    };
+    return types;
+}
+
+void readMedia(const QJsonObject &content, MediaInfo &media)
+{
+    if (content.contains(u"file"_s)) {
+        media.mxc = content.value(u"file"_s).toObject().value(u"url"_s).toString();
+        media.encrypted = true;
+    } else {
+        media.mxc = content.value(u"url"_s).toString();
+    }
+    const QJsonObject info = content.value(u"info"_s).toObject();
+    media.width = info.value(u"w"_s).toInt();
+    media.height = info.value(u"h"_s).toInt();
+    media.mimeType = info.value(u"mimetype"_s).toString();
+    media.size = info.value(u"size"_s).toInteger();
+    media.durationMs = info.value(u"duration"_s).toInteger();
+    if (info.contains(u"thumbnail_file"_s)) {
+        media.thumbnailMxc = info.value(u"thumbnail_file"_s).toObject().value(u"url"_s).toString();
+        media.thumbnailEncrypted = true;
+    } else {
+        media.thumbnailMxc = info.value(u"thumbnail_url"_s).toString();
+    }
+    media.fileName = content.value(u"filename"_s).toString();
+    if (media.fileName.isEmpty()) {
+        media.fileName = content.value(u"body"_s).toString();
+    }
+}
+}
+
+ItemKind kindOf(const QString &eventType, const QString &msgtype)
+{
+    if (eventType == u"m.sticker"_s) {
+        return ItemKind::Sticker;
+    }
+    if (eventType == u"m.room.encrypted"_s) {
+        return ItemKind::Encrypted;
+    }
+    if (eventType == u"m.poll.start"_s || eventType == u"org.matrix.msc3381.poll.start"_s) {
+        return ItemKind::Poll;
+    }
+    if (eventType != u"m.room.message"_s) {
+        return shownStateTypes().contains(eventType) ? ItemKind::State : ItemKind::Unknown;
+    }
+    if (msgtype == u"m.emote"_s) {
+        return ItemKind::Emote;
+    }
+    if (msgtype == u"m.notice"_s) {
+        return ItemKind::Notice;
+    }
+    if (msgtype == u"m.image"_s) {
+        return ItemKind::Image;
+    }
+    if (msgtype == u"m.video"_s) {
+        return ItemKind::Video;
+    }
+    if (msgtype == u"m.audio"_s) {
+        return ItemKind::Audio;
+    }
+    if (msgtype == u"m.file"_s) {
+        return ItemKind::File;
+    }
+    if (msgtype == u"m.location"_s) {
+        return ItemKind::Location;
+    }
+    return ItemKind::Text;
+}
+
+bool isShownInTimeline(const Event &event)
+{
+    if (event.relationType == u"m.replace"_s && event.redactedBy.isEmpty()) {
+        return false;
+    }
+    const QString type = event.effectiveType();
+    if (type == u"m.reaction"_s || type == u"m.room.redaction"_s) {
+        return false;
+    }
+    if (event.hasStateKey) {
+        return shownStateTypes().contains(type);
+    }
+    if (!event.redactedBy.isEmpty()) {
+        return true;
+    }
+    const ItemKind kind = kindOf(type, event.effectiveContent().value(u"msgtype"_s).toString());
+    return kind != ItemKind::Unknown;
+}
+
+DisplayContent resolveContent(const RoomData &room, const Event &event)
+{
+    DisplayContent out;
+    if (!event.redactedBy.isEmpty()) {
+        out.kind = ItemKind::Redacted;
+        return out;
+    }
+    const QString type = event.effectiveType();
+    QJsonObject content = event.effectiveContent();
+    QJsonObject localContent = event.localContent;
+
+    // Edits: gomuks points the original at its newest edit; show the edit's new content.
+    if (event.lastEditRowId != 0) {
+        if (const EventPtr edit = room.event(event.lastEditRowId); edit && edit->redactedBy.isEmpty()) {
+            const QJsonObject newContent = edit->effectiveContent().value(u"m.new_content"_s).toObject();
+            if (!newContent.isEmpty()) {
+                // The relation (reply, thread) stays the original's.
+                const QJsonValue relatesTo = content.value(u"m.relates_to"_s);
+                content = newContent;
+                if (!relatesTo.isUndefined()) {
+                    content.insert(u"m.relates_to"_s, relatesTo);
+                }
+                localContent = edit->localContent;
+                out.edited = true;
+            }
+        }
+    }
+
+    out.content = content;
+    out.msgtype = content.value(u"msgtype"_s).toString();
+    out.kind = event.hasStateKey ? ItemKind::State : kindOf(type, out.msgtype);
+    if (out.kind == ItemKind::Encrypted && !event.decryptedType.isEmpty()) {
+        out.kind = kindOf(event.decryptedType, out.msgtype);
+    }
+    out.body = content.value(u"body"_s).toString();
+    out.html = localContent.value(u"sanitized_html"_s).toString();
+    out.bigEmoji = localContent.value(u"big_emoji"_s).toBool();
+
+    switch (out.kind) {
+    case ItemKind::Image:
+    case ItemKind::Sticker:
+    case ItemKind::Video:
+    case ItemKind::Audio:
+    case ItemKind::File:
+        readMedia(content, out.media);
+        break;
+    default:
+        break;
+    }
+
+    const QJsonObject relatesTo = content.value(u"m.relates_to"_s).toObject();
+    out.replyToEventId = relatesTo.value(u"m.in_reply_to"_s).toObject().value(u"event_id"_s).toString();
+    if (relatesTo.value(u"rel_type"_s).toString() == u"m.thread"_s) {
+        out.threadRootEventId = relatesTo.value(u"event_id"_s).toString();
+        // Thread fallbacks reply to the previous thread message; that is not a real reply.
+        if (relatesTo.value(u"is_falling_back"_s).toBool()) {
+            out.replyToEventId.clear();
+        }
+    }
+    return out;
+}
+}

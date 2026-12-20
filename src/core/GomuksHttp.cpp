@@ -37,6 +37,15 @@ HttpResponse GomuksHttp::readResponse(QNetworkReply *reply)
     response.body = reply->readAll();
     if (response.status == 0) {
         response.errorString = reply->errorString();
+        switch (reply->error()) {
+        case QNetworkReply::ConnectionRefusedError:
+        case QNetworkReply::HostNotFoundError:
+        case QNetworkReply::SslHandshakeFailedError:
+            response.neverSent = true;
+            break;
+        default:
+            break;
+        }
     } else if (!response.isSuccess()) {
         response.errorString = QString::fromUtf8(response.body.left(ErrorBodyChars));
     }
@@ -127,6 +136,7 @@ void GomuksHttp::post(const QUrl &url, const QByteArray &body, int timeoutMs, st
             HttpResponse failed;
             failed.status = auth.outcome == AuthResult::BadCredentials ? 401 : auth.status;
             failed.errorString = auth.message.isEmpty() ? u"Authentication failed"_s : auth.message;
+            failed.neverSent = true;
             done(failed);
             return;
         }
