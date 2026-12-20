@@ -12,6 +12,7 @@ add_library(kmukscore STATIC
     core/Outbox.cpp
     core/Session.cpp
     core/TimelineContent.cpp
+    core/Buttons.cpp
 )
 target_include_directories(kmukscore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(kmukscore PUBLIC Qt6::Core Qt6::Network)
@@ -45,6 +46,7 @@ qt_add_qml_module(kmuks
         qml/RoomInfoPage.qml
         qml/UserDialog.qml
         qml/ThreadPage.qml
+        qml/ButtonParametersDialog.qml
 )
 
 qt_add_resources(kmuks "kmuks-icons"

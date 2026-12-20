@@ -86,6 +86,11 @@ public:
         ThreadRootTextRole,
         /** For a thread's root (main timeline only): how many messages the thread has. */
         ThreadRepliesRole,
+        /**
+         * MSC4604 buttons: [{ id, label, emoji, imageUrl, style, row, action (link, copy, command,
+         * unsupported), target, parameters, forMe }].
+         */
+        ButtonsRole,
     };
     Q_ENUM(Roles)
 
@@ -146,10 +151,14 @@ public:
     Q_INVOKABLE void discard(const QString &localId);
     /** Index of the row showing @p eventId, or -1 if it isn't loaded. */
     Q_INVOKABLE int indexOfEvent(const QString &eventId) const;
+    /** Presses a command button of @p eventId; @p arguments are its parameters' values. */
+    Q_INVOKABLE void pressButton(const QString &eventId, const QString &buttonId, const QVariantMap &arguments = {});
 
 Q_SIGNALS:
     void accountChanged();
     void roomIdChanged();
+    /** A button press could not be sent. */
+    void buttonPressFailed(const QString &error);
     void threadRootIdChanged();
     void loadingChanged();
     void errorChanged();

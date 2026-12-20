@@ -172,6 +172,7 @@ Kirigami.ScrollablePage {
 
         model: TimelineModel {
             id: timeline
+            onButtonPressFailed: error => applicationWindow().showPassiveNotification(i18nc("@info", "The button press was not sent: %1", error))
             account: page.account
             roomId: page.roomId
         }

@@ -52,10 +52,38 @@ QQC2.Control {
     required property string threadRoot
     required property string threadRootText
     required property int threadReplies
+    required property var buttons
     required property bool unreadMarker
 
     signal replyRequested(string eventId, string senderName, string text)
     signal editRequested(string eventId)
+
+    /** What pressing an MSC4604 button does: open, copy, or run its command (asking for parameters). */
+    function pressButton(button) {
+        if (button.action === "link") {
+            Qt.openUrlExternally(button.target)
+        } else if (button.action === "copy") {
+            copyHelper.text = button.target
+            copyHelper.selectAll()
+            copyHelper.copy()
+            applicationWindow().showPassiveNotification(i18nc("@info", "Copied"))
+        } else if (button.action === "command") {
+            if (button.parameters.length > 0) {
+                const dialog = Qt.createComponent("ButtonParametersDialog.qml").createObject(applicationWindow().overlay, {
+                    button: button
+                })
+                dialog.accepted.connect(() => root.timeline.pressButton(root.eventId, button.id, dialog.values()))
+                dialog.open()
+            } else {
+                root.timeline.pressButton(root.eventId, button.id, {})
+            }
+        }
+    }
+
+    TextEdit {
+        id: copyHelper
+        visible: false
+    }
     /** Open the thread rooted at @p rootEventId. */
     signal threadRequested(string rootEventId)
 
@@ -437,6 +465,87 @@ QQC2.Control {
                         text: root.timeText
                         font: Kirigami.Theme.smallFont
                         opacity: 0.6
+                    }
+                }
+
+                // MSC4604 buttons: in rows when the message says so, else one wrapping row.
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    visible: root.buttons.length > 0
+                    spacing: Kirigami.Units.smallSpacing
+                    Repeater {
+                        model: {
+                            const buttons = root.buttons
+                            if (buttons.length === 0 || buttons.some(b => b.row === 0)) {
+                                return buttons.length > 0 ? [buttons] : []
+                            }
+                            const rows = []
+                            for (const button of buttons) {
+                                if (rows.length < button.row) {
+                                    rows.push([])
+                                }
+                                rows[rows.length - 1].push(button)
+                            }
+                            return rows
+                        }
+                        delegate: Flow {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            spacing: Kirigami.Units.smallSpacing
+                            Repeater {
+                                model: parent.modelData
+                                delegate: QQC2.Button {
+                                    id: messageButton
+                                    required property var modelData
+                                    readonly property var colors: ({
+                                        primary: Kirigami.Theme.highlightColor,
+                                        success: Kirigami.Theme.positiveTextColor,
+                                        warning: Kirigami.Theme.neutralTextColor,
+                                        danger: Kirigami.Theme.negativeTextColor
+                                    })
+                                    readonly property bool hasImage: modelData.imageUrl.toString().length > 0
+                                    text: (modelData.emoji.length > 0 && !hasImage ? modelData.emoji + (modelData.label.length > 0 ? " " : "") : "")
+                                          + modelData.label
+                                    icon.source: hasImage ? modelData.imageUrl : ""
+                                    icon.color: "transparent"
+                                    highlighted: modelData.style === "primary"
+                                    flat: modelData.style === "secondary"
+                                    enabled: modelData.action !== "unsupported" && root.eventId.startsWith("$")
+                                    opacity: modelData.forMe ? 1 : 0.5
+                                    width: Math.min(implicitWidth, Kirigami.Units.gridUnit * 18)
+                                    Accessible.name: modelData.name
+                                    QQC2.ToolTip.text: modelData.action === "link" ? modelData.target
+                                                     : (modelData.label.length > 30 || modelData.label.length === 0 ? modelData.name : "")
+                                    QQC2.ToolTip.visible: hovered && QQC2.ToolTip.text.length > 0
+                                    QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
+                                    contentItem: RowLayout {
+                                        spacing: Kirigami.Units.smallSpacing
+                                        Image {
+                                            visible: messageButton.hasImage
+                                            Layout.preferredHeight: Kirigami.Units.iconSizes.small
+                                            Layout.preferredWidth: status === Image.Ready && implicitHeight > 0
+                                                                   ? Kirigami.Units.iconSizes.small * implicitWidth / implicitHeight
+                                                                   : Kirigami.Units.iconSizes.small
+                                            sourceSize.height: Kirigami.Units.iconSizes.small * 2
+                                            fillMode: Image.PreserveAspectFit
+                                            source: messageButton.hasImage ? messageButton.modelData.imageUrl : ""
+                                        }
+                                        QQC2.Label {
+                                            Layout.fillWidth: true
+                                            visible: text.length > 0
+                                            text: messageButton.text
+                                            elide: Text.ElideRight
+                                            textFormat: Text.PlainText
+                                            horizontalAlignment: Text.AlignHCenter
+                                            color: messageButton.colors[messageButton.modelData.style] !== undefined && !messageButton.highlighted
+                                                   ? messageButton.colors[messageButton.modelData.style]
+                                                   : (messageButton.highlighted ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor)
+                                        }
+                                    }
+                                    onClicked: root.pressButton(modelData)
+                                }
+                            }
+                        }
                     }
                 }
 

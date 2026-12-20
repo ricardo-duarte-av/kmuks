@@ -8,5 +8,6 @@ ecm_add_tests(
     ConnectionTest.cpp
     OutboxTest.cpp
     TimelineTest.cpp
+    ButtonsTest.cpp
     LINK_LIBRARIES kmukscore Qt6::Test
 )

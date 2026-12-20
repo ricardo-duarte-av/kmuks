@@ -2,6 +2,7 @@
 #include "TimelineModel.h"
 
 #include "Account.h"
+#include "core/Buttons.h"
 #include "core/ExecClient.h"
 
 #include <KFormat>
@@ -1052,6 +1053,34 @@ void TimelineModel::discard(const QString &localId)
     }
 }
 
+void TimelineModel::pressButton(const QString &eventId, const QString &buttonId, const QVariantMap &arguments)
+{
+    const RoomData *data = room();
+    const EventPtr event = data ? data->eventById(eventId) : nullptr;
+    if (!event || !m_account) {
+        return;
+    }
+    const DisplayContent display = resolveContent(*data, *event);
+    for (const MessageButton &button : buttonsOf(display.content, m_account->userId())) {
+        if (button.id != buttonId || button.action != MessageButton::Action::Command) {
+            continue;
+        }
+        const QString thread = isThreadMode() ? m_threadRootId : display.threadRootEventId;
+        const ButtonPress press = buttonPress(m_roomId, eventId, event->sender, button, QJsonObject::fromVariantMap(arguments), thread);
+        if (press.command == u"send_message"_s) {
+            // Like any message: through the outbox, shown while it's on its way.
+            m_account->outbox()->enqueue(m_roomId, press.command, press.params);
+        } else {
+            m_account->exec()->exec(press.command, press.params, ExecMode::Write, this, [this](const ExecResult &result) {
+                if (!result.ok()) {
+                    Q_EMIT buttonPressFailed(result.message.isEmpty() ? result.errcode : result.message);
+                }
+            });
+        }
+        return;
+    }
+}
+
 int TimelineModel::indexOfEvent(const QString &eventId) const
 {
     const RoomData *data = room();
@@ -1458,6 +1487,29 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
         }
         return users;
     }
+    case ButtonsRole: {
+        QVariantList list;
+        if (item.source != Item::Timeline || !m_account) {
+            return list;
+        }
+        static const char *const actions[] = {"link", "copy", "command", "unsupported"};
+        for (const MessageButton &button : buttonsOf(content(item).content, m_account->userId())) {
+            list.append(QVariantMap{
+                {u"id"_s, button.id},
+                {u"label"_s, button.label},
+                {u"name"_s, button.name()},
+                {u"emoji"_s, button.emoji},
+                {u"imageUrl"_s, button.imageMxc.isEmpty() ? QUrl() : m_account->mediaUrl(button.imageMxc, button.imageEncrypted)},
+                {u"style"_s, button.style},
+                {u"row"_s, button.row},
+                {u"action"_s, QString::fromLatin1(actions[int(button.action)])},
+                {u"target"_s, button.target},
+                {u"parameters"_s, button.parameters.toVariantList()},
+                {u"forMe"_s, button.forMe},
+            });
+        }
+        return list;
+    }
     case ThreadRootRole:
         return isThreadMode() ? QString() : content(item).threadRootEventId;
     case ThreadRootTextRole: {
@@ -1544,6 +1596,7 @@ QHash<int, QByteArray> TimelineModel::roleNames() const
         {ThreadRootRole, "threadRoot"},
         {ThreadRootTextRole, "threadRootText"},
         {ThreadRepliesRole, "threadReplies"},
+        {ButtonsRole, "buttons"},
     };
 }
 }
