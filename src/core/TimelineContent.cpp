@@ -45,6 +45,10 @@ void readMedia(const QJsonObject &content, MediaInfo &media)
     } else {
         media.thumbnailMxc = info.value(u"thumbnail_url"_s).toString();
     }
+    media.blurhash = info.value(u"xyz.amorgan.blurhash"_s).toString();
+    if (media.blurhash.isEmpty()) {
+        media.blurhash = info.value(u"thumbnail_info"_s).toObject().value(u"xyz.amorgan.blurhash"_s).toString();
+    }
     media.fileName = content.value(u"filename"_s).toString();
     if (media.fileName.isEmpty()) {
         media.fileName = content.value(u"body"_s).toString();

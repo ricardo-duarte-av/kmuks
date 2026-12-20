@@ -30,6 +30,8 @@ struct MediaInfo {
     bool encrypted = false;
     QString thumbnailMxc;
     bool thumbnailEncrypted = false;
+    /** MSC2448 blurhash of the media (or of its thumbnail). */
+    QString blurhash;
     int width = 0;
     int height = 0;
     QString mimeType;

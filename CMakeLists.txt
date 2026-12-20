@@ -27,7 +27,7 @@ ecm_setup_version(${PROJECT_VERSION}
 )
 
 find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS
-    Core Gui Qml Quick QuickControls2 Widgets Network Svg DBus
+    Core Gui Qml Quick QuickControls2 Widgets Network Svg DBus Concurrent Multimedia
 )
 find_package(Qt6Keychain REQUIRED)
 find_package(KF6 ${KF_MIN_VERSION} REQUIRED COMPONENTS

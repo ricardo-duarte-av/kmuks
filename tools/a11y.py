@@ -8,6 +8,7 @@ Start kmuks with QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1, then:
     a11y.py press "<name>"            activate the first button/element with that name
     a11y.py find "<text>"             list elements whose name contains text
 """
+import os
 import sys
 import time
 
@@ -18,7 +19,8 @@ import gi
 gi.require_version("Atspi", "2.0")
 from gi.repository import Atspi  # noqa: E402
 
-APP = "kmuks"
+# A11Y_APP drives another application, such as the portal's file dialog (xdg-desktop-portal-kde).
+APP = os.environ.get("A11Y_APP", "kmuks")
 
 
 def app():

@@ -45,6 +45,7 @@ QQC2.Control {
     required property string mediaMxc
     required property bool mediaEncrypted
     required property url thumbnailUrl
+    required property url blurhashUrl
     required property string duration
 
     required property bool canEdit
@@ -336,6 +337,16 @@ QQC2.Control {
                         visible: picture.status !== Image.Ready
                         color: Kirigami.Theme.alternateBackgroundColor
                         radius: Kirigami.Units.cornerRadius
+                        // The sender's blurhash, at the picture's size, until the picture is in.
+                        Image {
+                            anchors.fill: parent
+                            visible: root.blurhashUrl.toString().length > 0 && picture.status !== Image.Error
+                            source: visible ? root.blurhashUrl : ""
+                            sourceSize.width: 32
+                            sourceSize.height: Math.max(1, Math.round(32 * picture.aspect))
+                            fillMode: Image.Stretch
+                            smooth: true
+                        }
                         QQC2.BusyIndicator {
                             anchors.centerIn: parent
                             running: picture.status === Image.Loading
@@ -365,6 +376,15 @@ QQC2.Control {
                         Item {
                             Layout.preferredWidth: root.kind === "video" && root.thumbnailUrl.toString().length > 0 ? Kirigami.Units.gridUnit * 6 : Kirigami.Units.iconSizes.medium
                             Layout.preferredHeight: root.kind === "video" && root.thumbnailUrl.toString().length > 0 ? Kirigami.Units.gridUnit * 4 : Kirigami.Units.iconSizes.medium
+                            Image {
+                                anchors.fill: parent
+                                visible: thumbnail.visible && thumbnail.status !== Image.Ready && root.blurhashUrl.toString().length > 0
+                                source: visible ? root.blurhashUrl : ""
+                                sourceSize.width: 32
+                                sourceSize.height: 24
+                                fillMode: Image.Stretch
+                                smooth: true
+                            }
                             Image {
                                 id: thumbnail
                                 anchors.fill: parent

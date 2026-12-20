@@ -13,9 +13,12 @@ add_library(kmukscore STATIC
     core/Session.cpp
     core/TimelineContent.cpp
     core/Buttons.cpp
+    core/Blurhash.cpp
+    core/Thumbnail.cpp
+    core/VideoFrameGrabber.cpp
 )
 target_include_directories(kmukscore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(kmukscore PUBLIC Qt6::Core Qt6::Network)
+target_link_libraries(kmukscore PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::Multimedia)
 
 add_executable(kmuks
     main.cpp
@@ -32,6 +35,7 @@ qt_add_qml_module(kmuks
         app/TimelineModel.cpp app/TimelineModel.h
         app/MediaTransfers.cpp app/MediaTransfers.h
         app/MemberListModel.cpp app/MemberListModel.h
+        app/BlurhashImageProvider.cpp app/BlurhashImageProvider.h
         app/Notifier.cpp app/Notifier.h
         app/TrayIcon.cpp app/TrayIcon.h
     QML_FILES
@@ -68,6 +72,8 @@ target_link_libraries(kmuks PRIVATE
     Qt6::Widgets
     Qt6::Network
     Qt6::Svg
+    Qt6::Concurrent
+    Qt6::Multimedia
     Qt6::DBus
     KF6::I18n
     KF6::I18nQml

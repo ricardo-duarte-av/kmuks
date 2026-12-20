@@ -6,10 +6,15 @@
 #include "core/GomuksHttp.h"
 #include "core/Outbox.h"
 #include "core/ServerUrl.h"
+#include "core/Thumbnail.h"
+#include "core/VideoFrameGrabber.h"
 
 #include <KLocalizedString>
 
+#include <QBuffer>
 #include <QDesktopServices>
+#include <QFutureWatcher>
+#include <QtConcurrent/QtConcurrentRun>
 #include <algorithm>
 #include <QDir>
 #include <QFile>
@@ -171,43 +176,97 @@ QString MediaTransfers::sendFile(const QString &roomId, const QUrl &fileUrl, con
         return id;
     }
     const RoomData *room = m_account->store()->room(roomId);
-    const bool encrypt = room && room->meta.encrypted;
-    QUrl url = gomuksUrl(m_account->server(), {u"upload"_s});
-    QUrlQuery query;
-    query.addQueryItem(u"encrypt"_s, encrypt ? u"true"_s : u"false"_s);
-    query.addQueryItem(u"filename"_s, QFileInfo(*file).fileName());
-    url.setQuery(query);
+    auto send = std::make_shared<PendingSend>();
+    send->roomId = roomId;
+    send->caption = caption;
+    send->encrypt = room && room->meta.encrypted;
+    const QString path = file->fileName();
     const QString mime = QMimeDatabase().mimeTypeForFile(QFileInfo(*file)).name();
+    send->video = mime.startsWith(u"video/"_s);
 
     m_transfers.insert(id, {nullptr, true, 0, file->size()});
     Q_EMIT uploadsChanged();
+
+    // The thumbnail and blurhash are made while the file goes up: gomuks makes no thumbnail for
+    // pictures, and one for videos only if its machine has ffmpeg.
+    if (mime.startsWith(u"image/"_s) && mime != u"image/svg+xml"_s) {
+        auto *watcher = new QFutureWatcher<Thumbnail>(this);
+        connect(watcher, &QFutureWatcher<Thumbnail>::finished, this, [this, watcher, id, send] {
+            send->thumbnail = watcher->result();
+            send->prepared = true;
+            watcher->deleteLater();
+            sendWhenReady(id, send);
+        });
+        watcher->setFuture(QtConcurrent::run([path] {
+            return thumbnailOfImageFile(path);
+        }));
+    } else if (send->video) {
+        VideoFrameGrabber::grab(fileUrl, this, [this, id, send](const QImage &frame, qint64 durationMs) {
+            if (!frame.isNull()) {
+                send->thumbnail = makeThumbnail(frame);
+            }
+            send->durationMs = durationMs;
+            send->prepared = true;
+            sendWhenReady(id, send);
+        });
+    } else {
+        send->prepared = true;
+    }
+
+    upload(id, file, mime, QFileInfo(*file).fileName(), send->encrypt, true, [this, id, send](const QJsonObject &content, const QString &error) {
+        if (content.isEmpty()) {
+            finish(id, error);
+            return;
+        }
+        send->content = content;
+        sendWhenReady(id, send);
+    });
+    return id;
+}
+
+void MediaTransfers::upload(const QString &id,
+                            std::shared_ptr<QIODevice> device,
+                            const QString &mime,
+                            const QString &fileName,
+                            bool encrypt,
+                            bool trackProgress,
+                            std::function<void(const QJsonObject &, const QString &)> done)
+{
+    QUrl url = gomuksUrl(m_account->server(), {u"upload"_s});
+    QUrlQuery query;
+    query.addQueryItem(u"encrypt"_s, encrypt ? u"true"_s : u"false"_s);
+    query.addQueryItem(u"filename"_s, fileName);
+    url.setQuery(query);
+
     GomuksHttp *http = m_account->http();
-    http->ensureToken([this, http, id, url, file, mime, roomId, caption](const AuthResult &auth) {
+    http->ensureToken([this, http, id, url, device, mime, trackProgress, done](const AuthResult &auth) {
         if (!m_transfers.contains(id)) {
             return;
         }
         if (auth.outcome != AuthResult::Success) {
-            finish(id, i18nc("@info", "Not logged in to gomuks"));
+            done({}, i18nc("@info", "Not logged in to gomuks"));
             return;
         }
         QNetworkRequest request = http->authorizedRequest(url);
         request.setHeader(QNetworkRequest::ContentTypeHeader, mime);
         // Large files take a while, and gomuks answers only once the homeserver has them.
         request.setTransferTimeout(0);
-        QNetworkReply *reply = http->nam()->post(request, file.get());
+        QNetworkReply *reply = http->nam()->post(request, device.get());
         m_transfers[id].reply = reply;
-        connect(reply, &QNetworkReply::uploadProgress, this, [this, id](qint64 done, qint64 total) {
-            auto it = m_transfers.find(id);
-            if (it != m_transfers.end() && total > 0) {
-                it->done = done;
-                it->total = total;
-                Q_EMIT progress(id, done, total);
-                Q_EMIT uploadsChanged();
-            }
-        });
-        connect(reply, &QNetworkReply::finished, this, [this, reply, file, id, roomId, caption] {
+        if (trackProgress) {
+            connect(reply, &QNetworkReply::uploadProgress, this, [this, id](qint64 sent, qint64 total) {
+                auto it = m_transfers.find(id);
+                if (it != m_transfers.end() && total > 0) {
+                    it->done = sent;
+                    it->total = total;
+                    Q_EMIT progress(id, sent, total);
+                    Q_EMIT uploadsChanged();
+                }
+            });
+        }
+        connect(reply, &QNetworkReply::finished, this, [reply, device, done] {
             reply->deleteLater();
-            file->close();
+            device->close();
             const QByteArray body = reply->readAll();
             const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
             const QJsonObject content = QJsonDocument::fromJson(body).object();
@@ -217,21 +276,83 @@ QString MediaTransfers::sendFile(const QString &roomId, const QUrl &fileUrl, con
                     error = reply->error() == QNetworkReply::OperationCanceledError ? QString() : reply->errorString();
                 }
                 qCWarning(lcTransfers) << "Upload failed:" << status << error;
-                finish(id, error);
+                done({}, error);
                 return;
             }
-            // Uploaded: from here on it's an ordinary message, sent through the outbox.
-            QJsonObject params{
-                {u"room_id"_s, roomId},
-                {u"base_content"_s, content},
-                {u"text"_s, caption.trimmed()},
-                {u"mentions"_s, QJsonObject{{u"user_ids"_s, QJsonArray()}, {u"room"_s, false}}},
-            };
-            m_account->outbox()->enqueue(roomId, u"send_message"_s, params);
-            finish(id, {});
+            done(content, {});
         });
     });
-    return id;
+}
+
+void MediaTransfers::sendWhenReady(const QString &id, const std::shared_ptr<PendingSend> &send)
+{
+    if (!send->prepared || send->content.isEmpty() || !m_transfers.contains(id)) {
+        return;
+    }
+    QJsonObject info = send->content.value(u"info"_s).toObject();
+    const Thumbnail &thumbnail = send->thumbnail;
+    if (!thumbnail.blurhash.isEmpty() && info.value(u"xyz.amorgan.blurhash"_s).toString().isEmpty()) {
+        info.insert(u"xyz.amorgan.blurhash"_s, thumbnail.blurhash);
+    }
+    if (send->video) {
+        if (info.value(u"w"_s).toInt() <= 0 && thumbnail.sourceSize.isValid()) {
+            info.insert(u"w"_s, thumbnail.sourceSize.width());
+            info.insert(u"h"_s, thumbnail.sourceSize.height());
+        }
+        if (info.value(u"duration"_s).toInteger() <= 0 && send->durationMs > 0) {
+            info.insert(u"duration"_s, send->durationMs);
+        }
+    }
+    const bool hasThumbnail = info.contains(u"thumbnail_url"_s) || info.contains(u"thumbnail_file"_s);
+    if (thumbnail.jpeg.isEmpty() || hasThumbnail) {
+        send->content.insert(u"info"_s, info);
+        enqueueSend(id, send);
+        return;
+    }
+    auto buffer = std::make_shared<QBuffer>();
+    buffer->setData(thumbnail.jpeg);
+    buffer->open(QIODevice::ReadOnly);
+    upload(id, buffer, u"image/jpeg"_s, u"thumbnail.jpg"_s, send->encrypt, false, [this, id, send, info](const QJsonObject &content, const QString &error) mutable {
+        if (!m_transfers.contains(id)) {
+            return;
+        }
+        if (content.isEmpty()) {
+            if (error.isEmpty()) { // Cancelled.
+                finish(id, {});
+                return;
+            }
+            // The file itself is up: send it without a thumbnail rather than not at all.
+            qCWarning(lcTransfers) << "Thumbnail upload failed, sending without:" << error;
+        } else {
+            if (content.contains(u"file"_s)) {
+                info.insert(u"thumbnail_file"_s, content.value(u"file"_s));
+            } else {
+                info.insert(u"thumbnail_url"_s, content.value(u"url"_s));
+            }
+            info.insert(u"thumbnail_info"_s,
+                        QJsonObject{
+                            {u"w"_s, send->thumbnail.size.width()},
+                            {u"h"_s, send->thumbnail.size.height()},
+                            {u"mimetype"_s, u"image/jpeg"_s},
+                            {u"size"_s, send->thumbnail.jpeg.size()},
+                        });
+        }
+        send->content.insert(u"info"_s, info);
+        enqueueSend(id, send);
+    });
+}
+
+void MediaTransfers::enqueueSend(const QString &id, const std::shared_ptr<PendingSend> &send)
+{
+    // Uploaded: from here on it's an ordinary message, sent through the outbox.
+    QJsonObject params{
+        {u"room_id"_s, send->roomId},
+        {u"base_content"_s, send->content},
+        {u"text"_s, send->caption.trimmed()},
+        {u"mentions"_s, QJsonObject{{u"user_ids"_s, QJsonArray()}, {u"room"_s, false}}},
+    };
+    m_account->outbox()->enqueue(send->roomId, u"send_message"_s, params);
+    finish(id, {});
 }
 
 void MediaTransfers::cancel(const QString &transferId)

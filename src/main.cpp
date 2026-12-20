@@ -19,7 +19,10 @@
 #include <KStyleManager>
 #include <KWindowSystem>
 
+#include "app/Account.h"
 #include "app/AccountManager.h"
+#include "app/MediaTransfers.h"
+#include "app/BlurhashImageProvider.h"
 #include "app/MediaImageProvider.h"
 #include "app/Notifier.h"
 #include "app/TrayIcon.h"
@@ -87,6 +90,7 @@ int main(int argc, char *argv[])
     QQmlApplicationEngine engine;
     KLocalization::setupLocalizedContext(&engine);
     engine.addImageProvider(u"kmuks"_s, new kmuks::MediaImageProvider(&accounts));
+    engine.addImageProvider(u"blurhash"_s, new kmuks::BlurhashImageProvider);
     accounts.load();
 
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app, [] {
@@ -95,10 +99,11 @@ int main(int argc, char *argv[])
     engine.loadFromModule("pt.aguiarvieira.kmuks", "Main");
 
     // Development aid: with KMUKS_DEV_GRAB=<dir>, creating <dir>/request makes kmuks render its
-    // window to <dir>/window.png, even when the window is covered by others; <dir>/wheel scrolls.
+    // window to <dir>/window.png, even when the window is covered by others; <dir>/wheel scrolls;
+    // <dir>/sendfile holding "<room ID> <path>" sends that file as if picked in the file dialog.
     if (const QString grabDir = qEnvironmentVariable("KMUKS_DEV_GRAB"); !grabDir.isEmpty()) {
         auto *poll = new QTimer(&app);
-        QObject::connect(poll, &QTimer::timeout, &app, [&engine, grabDir] {
+        QObject::connect(poll, &QTimer::timeout, &app, [&engine, &accounts, grabDir] {
             if (engine.rootObjects().isEmpty()) {
                 return;
             }
@@ -119,6 +124,15 @@ int main(int argc, char *argv[])
                                           Qt::NoScrollPhase, false);
                         QCoreApplication::sendEvent(window, &event);
                     }
+                }
+            }
+            QFile sendFile(grabDir + u"/sendfile"_s);
+            if (sendFile.open(QIODevice::ReadOnly)) {
+                const QString line = QString::fromUtf8(sendFile.readAll()).trimmed();
+                sendFile.remove();
+                const qsizetype space = line.indexOf(u' ');
+                if (space > 0 && !accounts.accounts().isEmpty()) {
+                    accounts.accounts().first()->transfers()->sendFile(line.left(space), QUrl::fromLocalFile(line.mid(space + 1)));
                 }
             }
             if (QFile::remove(grabDir + u"/request"_s)) {

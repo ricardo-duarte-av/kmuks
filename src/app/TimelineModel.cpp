@@ -2,6 +2,7 @@
 #include "TimelineModel.h"
 
 #include "Account.h"
+#include "core/Blurhash.h"
 #include "core/Buttons.h"
 #include "core/ExecClient.h"
 
@@ -1542,6 +1543,10 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
         return content(item).media.mxc;
     case MediaEncryptedRole:
         return content(item).media.encrypted;
+    case BlurhashUrlRole: {
+        const QString &hash = content(item).media.blurhash;
+        return Blurhash::isValid(hash) ? QUrl(u"image://blurhash/"_s + QString::fromLatin1(hash.toLatin1().toHex())) : QUrl();
+    }
     case ThumbnailUrlRole: {
         const MediaInfo &media = content(item).media;
         return media.thumbnailMxc.isEmpty() ? QUrl() : m_account->mediaUrl(media.thumbnailMxc, media.thumbnailEncrypted);
@@ -1589,6 +1594,7 @@ QHash<int, QByteArray> TimelineModel::roleNames() const
         {MediaMxcRole, "mediaMxc"},
         {MediaEncryptedRole, "mediaEncrypted"},
         {ThumbnailUrlRole, "thumbnailUrl"},
+        {BlurhashUrlRole, "blurhashUrl"},
         {DurationRole, "duration"},
         {CanEditRole, "canEdit"},
         {ReadByRole, "readBy"},

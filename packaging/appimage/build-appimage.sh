@@ -96,6 +96,8 @@ else
 fi
 copy_plugin imageformats
 copy_plugin tls
+# Qt Multimedia picks its backend by name: FFmpeg, for video thumbnails.
+copy_plugin multimedia/libffmpegmediaplugin.so
 
 # HTTPS: Qt's OpenSSL backend dlopens libssl by name, so linuxdeploy can't see it. libcrypto is
 # bundled anyway (Kerberos pulls it in), and a host libssl next to it would be a version mismatch:

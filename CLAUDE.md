@@ -18,8 +18,8 @@ Licence GPL-3.0-or-later (kept compatible with gomuks' AGPL-3.0 for a future emb
 
 - AppImage: `packaging/appimage/` builds in Ubuntu 24.04 + KDE neon archive with linuxdeploy.
   Plugins loaded by name at runtime (Wayland, styles, Kirigami platform, icon engine, input
-  methods) are copied by hand in `build-appimage.sh`; new runtime-loaded plugins must be added
-  there. The AppRun hook pins `QT_PLUGIN_PATH`/`QML_IMPORT_PATH` to the bundle.
+  methods, TLS, the Qt Multimedia FFmpeg backend) are copied by hand in `build-appimage.sh`; new
+  runtime-loaded plugins must be added there. The AppRun hook pins `QT_PLUGIN_PATH`/`QML_IMPORT_PATH` to the bundle.
 - Flatpak: `packaging/flatpak/`, runtime `org.kde.Platform` 6.11 (already ships Kirigami,
   Kirigami Addons, qqc2-desktop-style, Breeze).
 - CI (`.github/workflows/build.yml`) builds both on every push and replaces the `continuous`
@@ -49,5 +49,7 @@ host: build and test in the container.
   `QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1`). Run it with a scratch `XDG_CONFIG_HOME`.
 - Screenshots: KWin stops repainting covered windows, so screen captures go stale. Start kmuks
   with `KMUKS_DEV_GRAB=<dir>` and `touch <dir>/request`: it renders itself to `<dir>/window.png`.
+  The same hook takes `<dir>/wheel` ("x y steps", scrolls) and `<dir>/sendfile` ("<room ID> <path>",
+  sends a file without the file dialog).
 - The AppImage's process is named `AppRun.wrapped`; kmuks is single-instance (a second launch
   just activates the first and exits).

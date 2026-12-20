@@ -9,5 +9,6 @@ ecm_add_tests(
     OutboxTest.cpp
     TimelineTest.cpp
     ButtonsTest.cpp
-    LINK_LIBRARIES kmukscore Qt6::Test
+    MediaPrepTest.cpp
+    LINK_LIBRARIES kmukscore Qt6::Gui Qt6::Test
 )

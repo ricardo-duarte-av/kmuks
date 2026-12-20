@@ -5,8 +5,15 @@
 #include <QObject>
 #include <QPointer>
 #include <QQmlEngine>
+#include <QJsonObject>
 #include <QUrl>
 
+#include <functional>
+#include <memory>
+
+#include "core/Thumbnail.h"
+
+class QIODevice;
 class QNetworkReply;
 
 namespace kmuks
@@ -53,6 +60,28 @@ private:
         qint64 done = 0;
         qint64 total = 0;
     };
+    /** A file on its way: sent once it's uploaded and its thumbnail is made (and uploaded). */
+    struct PendingSend {
+        QString roomId;
+        QString caption;
+        bool encrypt = false;
+        bool video = false;
+        /** What gomuks made of the upload; empty until then. */
+        QJsonObject content;
+        bool prepared = false;
+        Thumbnail thumbnail;
+        qint64 durationMs = 0;
+    };
+    /** Uploads @p device through gomuks; @p done gets gomuks' content, or an error (empty if cancelled). */
+    void upload(const QString &id,
+                std::shared_ptr<QIODevice> device,
+                const QString &mime,
+                const QString &fileName,
+                bool encrypt,
+                bool trackProgress,
+                std::function<void(const QJsonObject &, const QString &)> done);
+    void sendWhenReady(const QString &id, const std::shared_ptr<PendingSend> &send);
+    void enqueueSend(const QString &id, const std::shared_ptr<PendingSend> &send);
     QString download(const QString &mxc, bool encrypted, const QString &path, bool openWhenDone);
     QUrl mediaUrl(const QString &mxc, bool encrypted) const;
     void finish(const QString &id, const QString &error);

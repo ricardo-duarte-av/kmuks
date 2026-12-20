@@ -75,6 +75,7 @@ public:
         MediaMxcRole,
         MediaEncryptedRole,
         ThumbnailUrlRole,
+        BlurhashUrlRole,
         DurationRole,
         CanEditRole,
         /** Others whose read receipt is at this message: [{ userId, name, avatar }]. */
