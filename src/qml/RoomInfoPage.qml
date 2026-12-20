@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import QtCore
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
@@ -20,36 +19,24 @@ Kirigami.ScrollablePage {
 
     title: i18nc("@title", "Room Details")
 
-    // The side panel column (room details now; threads, members, widgets and calls later):
-    // resizable, with its width remembered.
-    Kirigami.ColumnView.fillWidth: false
-    Kirigami.ColumnView.interactiveResizeEnabled: true
-    Kirigami.ColumnView.minimumWidth: Kirigami.Units.gridUnit * 14
-    Kirigami.ColumnView.maximumWidth: Kirigami.Units.gridUnit * 45
-    Kirigami.ColumnView.preferredWidth: panelSettings.sidePanelWidth
-    Kirigami.ColumnView.onInteractiveResizingChanged: {
-        if (!Kirigami.ColumnView.interactiveResizing) {
-            panelSettings.sidePanelWidth = Kirigami.ColumnView.preferredWidth
-        }
-    }
-
     actions: [
         Kirigami.Action {
             icon.name: "window-close"
             text: i18nc("@action:button", "Close Room Details")
             displayHint: Kirigami.DisplayHint.IconOnly
-            onTriggered: applicationWindow().pageStack.pop()
+            onTriggered: applicationWindow().mainView.closeSidePanel()
         }
     ]
 
-    Settings {
-        id: panelSettings
-        category: "Layout"
-        property real sidePanelWidth: Kirigami.Units.gridUnit * 20
-    }
+    globalToolBarStyle: Kirigami.ApplicationHeaderStyle.None
 
     header: ColumnLayout {
         spacing: Kirigami.Units.smallSpacing
+
+        PaneHeader {
+            Layout.fillWidth: true
+            page: page
+        }
 
         RowLayout {
             Layout.fillWidth: true
@@ -92,6 +79,17 @@ Kirigami.ScrollablePage {
                     }
                 }
             }
+        }
+
+        QQC2.Button {
+            Layout.leftMargin: Kirigami.Units.largeSpacing
+            icon.name: "configure"
+            text: i18nc("@action:button", "Preferences for This Room…")
+            onClicked: applicationWindow().mainView.pushSidePanel(roomPrefsComponent, {
+                account: page.account,
+                roomId: page.roomId,
+                roomName: page.timeline.roomName
+            })
         }
 
         QQC2.Switch {
@@ -167,13 +165,7 @@ Kirigami.ScrollablePage {
             width: ListView.view.width
             Accessible.name: displayName
             Accessible.onPressAction: clicked()
-            onClicked: userDialog.createObject(page, {
-                account: page.account,
-                userId: member.userId,
-                displayName: member.displayName,
-                avatar: member.avatar,
-                roomId: page.roomId
-            }).open()
+            onClicked: page.openUser(member.userId, member.displayName, member.avatar)
 
             contentItem: RowLayout {
                 spacing: Kirigami.Units.largeSpacing
@@ -212,10 +204,26 @@ Kirigami.ScrollablePage {
         }
     }
 
+    /** Shows a member in this column, on top of the room's details. */
+    function openUser(userId, displayName, avatar) {
+        const user = applicationWindow().mainView.pushSidePanel(userPage, {
+            account: page.account,
+            userId: userId,
+            displayName: displayName,
+            avatar: avatar,
+            roomId: page.roomId,
+            members: members
+        })
+        user.mentionRequested.connect(page.mentionRequested)
+    }
+
     Component {
-        id: userDialog
-        UserDialog {
-            onMentionRequested: (userId, displayName) => page.mentionRequested(userId, displayName)
-        }
+        id: userPage
+        UserPage {}
+    }
+
+    Component {
+        id: roomPrefsComponent
+        RoomPreferencesPage {}
     }
 }

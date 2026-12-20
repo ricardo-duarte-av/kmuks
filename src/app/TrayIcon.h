@@ -2,6 +2,7 @@
 #pragma once
 
 #include <QObject>
+#include <QColor>
 #include <QTimer>
 
 class KStatusNotifierItem;
@@ -29,5 +30,7 @@ private:
     AccountManager *m_accounts;
     KStatusNotifierItem *m_item;
     QTimer m_updateTimer;
+    /** The dot's colour on the attention icon now. */
+    QColor m_attentionColor;
 };
 }

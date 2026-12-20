@@ -1,0 +1,391 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import QtQuick
+import QtQuick.Controls as QQC2
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+import org.kde.kirigamiaddons.components as Components
+import org.kde.kirigamiaddons.formcard as FormCard
+import pt.aguiarvieira.kmuks
+
+/**
+ * A person, in the side panel: their profile, a direct chat, mentions, ignoring, moderation in the
+ * room it was opened from, the rooms you share and their devices.
+ */
+Kirigami.ScrollablePage {
+    id: page
+
+    required property Account account
+    required property string userId
+    property string displayName: ""
+    property url avatar: ""
+    /** The room this was opened from, if any: mentions and moderation apply to it. */
+    property string roomId: ""
+    /** The room's members, for power levels; null outside a room. */
+    property MemberListModel members: null
+
+    signal mentionRequested(string userId, string displayName)
+
+    readonly property bool isSelf: userId === account.userId
+    property var profile: ({})
+    property var info: members ? members.memberInfo(userId) : ({})
+    property bool ignored: account.isIgnored(userId)
+    property var mutualRooms: []
+    property string mutualRoomsError: ""
+    property var encryption: null
+    property string busyWith: ""
+
+    title: displayName || userId
+    globalToolBarStyle: Kirigami.ApplicationHeaderStyle.None
+    header: PaneHeader {
+        page: page
+    }
+    leftPadding: 0
+    rightPadding: 0
+
+    actions: [
+        Kirigami.Action {
+            icon.name: "window-close"
+            text: i18nc("@action:button", "Close")
+            displayHint: Kirigami.DisplayHint.IconOnly
+            onTriggered: applicationWindow().mainView.closeSidePanel()
+        }
+    ]
+
+    function refreshInfo() {
+        page.info = page.members ? page.members.memberInfo(page.userId) : {}
+    }
+
+    function load() {
+        page.account.exec("get_profile", { user_id: page.userId }, false, (error, data) => {
+            if (error.length === 0 && data) {
+                page.profile = data
+                if (!page.displayName && data.displayname) {
+                    page.displayName = data.displayname
+                }
+                if (page.avatar.toString().length === 0 && data.avatar_url) {
+                    page.avatar = page.account.mediaImageUrl(data.avatar_url)
+                }
+            }
+        })
+        if (!page.isSelf) {
+            page.account.exec("get_mutual_rooms", { user_id: page.userId }, false, (error, data) => {
+                if (error.length > 0) {
+                    page.mutualRoomsError = error
+                } else {
+                    page.mutualRooms = (data && data.joined) ? data.joined : []
+                }
+            })
+        }
+        loadDevices()
+    }
+
+    function loadDevices() {
+        page.account.exec("get_profile_encryption_info", { user_id: page.userId }, false, (error, data) => {
+            page.encryption = error.length > 0 ? { error: error } : data
+        })
+    }
+
+    Component.onCompleted: load()
+
+    Connections {
+        target: page.account
+        function onAccountDataChanged(types) {
+            if (types.indexOf("m.ignored_user_list") >= 0) {
+                page.ignored = page.account.isIgnored(page.userId)
+            }
+        }
+    }
+    Connections {
+        target: page.members
+        function onCountsChanged() {
+            page.refreshInfo()
+        }
+    }
+
+    /** Pronouns (MSC4247) and time zone (MSC4175), if their profile has them. */
+    readonly property string pronouns: {
+        const list = profile["io.fsky.nyx.pronouns"] || profile["m.pronouns"]
+        return Array.isArray(list) ? list.map(p => p.summary).filter(s => !!s).join(", ") : ""
+    }
+    readonly property string timeZone: profile["m.tz"] || profile["us.cloke.msc4175.tz"] || ""
+
+    TextEdit {
+        id: clipboard
+        visible: false
+        function copy(text, message) {
+            clipboard.text = text
+            clipboard.selectAll()
+            clipboard.copy()
+            applicationWindow().showPassiveNotification(message)
+        }
+    }
+
+    function setMembership(action, reason) {
+        page.busyWith = action
+        page.account.exec("set_membership", { action: action, room_id: page.roomId, user_id: page.userId, reason: reason }, true, error => {
+            page.busyWith = ""
+            if (error.length > 0) {
+                applicationWindow().showPassiveNotification(i18nc("@info", "Could not do that: %1", error))
+            }
+            page.refreshInfo()
+        })
+    }
+
+    ColumnLayout {
+        spacing: 0
+
+        // Who they are.
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.margins: Kirigami.Units.largeSpacing
+            spacing: Kirigami.Units.smallSpacing
+            Components.Avatar {
+                Layout.alignment: Qt.AlignHCenter
+                Layout.preferredWidth: Kirigami.Units.gridUnit * 6
+                Layout.preferredHeight: Kirigami.Units.gridUnit * 6
+                name: page.displayName || page.userId
+                source: page.avatar
+            }
+            Kirigami.Heading {
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignHCenter
+                text: page.displayName || page.userId
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+            }
+            QQC2.Label {
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignHCenter
+                text: page.userId
+                textFormat: Text.PlainText
+                wrapMode: Text.WrapAnywhere
+                opacity: 0.7
+            }
+            QQC2.Label {
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignHCenter
+                visible: text.length > 0
+                text: [page.pronouns, page.timeZone.length > 0 ? i18nc("@info their local time", "Local time %1", localTime.text) : ""]
+                      .filter(s => s.length > 0).join(" · ")
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+                opacity: 0.8
+                QQC2.Label {
+                    id: localTime
+                    visible: false
+                    function update() {
+                        if (page.timeZone.length === 0) {
+                            return
+                        }
+                        try {
+                            text = new Date().toLocaleTimeString(Qt.locale().name.replace("_", "-"), { timeZone: page.timeZone, hour: "2-digit", minute: "2-digit" })
+                        } catch (e) {
+                            text = page.timeZone
+                        }
+                    }
+                    Component.onCompleted: update()
+                    Timer {
+                        interval: 30000
+                        running: page.timeZone.length > 0
+                        repeat: true
+                        triggeredOnStart: true
+                        onTriggered: localTime.update()
+                    }
+                }
+            }
+            QQC2.Label {
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignHCenter
+                visible: page.members !== null && (page.info.powerLevel || 0) > 0
+                text: (page.info.powerLevel || 0) > 100 ? i18nc("@info", "Owner of this room")
+                    : (page.info.powerLevel || 0) >= 100 ? i18nc("@info", "Admin of this room")
+                    : (page.info.powerLevel || 0) >= 50 ? i18nc("@info", "Moderator of this room")
+                    : i18nc("@info", "Power level %1 in this room", page.info.powerLevel)
+                font: Kirigami.Theme.smallFont
+                opacity: 0.7
+            }
+        }
+
+        FormCard.FormCard {
+            FormCard.FormButtonDelegate {
+                readonly property string dm: page.account.directChatWith(page.userId)
+                visible: !page.isSelf
+                icon.name: "im-user"
+                text: dm.length > 0 ? i18nc("@action:button", "Open Direct Chat") : i18nc("@action:button", "Start Direct Chat")
+                enabled: page.busyWith.length === 0
+                onClicked: {
+                    page.busyWith = "dm"
+                    page.account.startDirectChat(page.userId, (roomId, error) => {
+                        page.busyWith = ""
+                        if (error.length > 0) {
+                            applicationWindow().showPassiveNotification(i18nc("@info", "Could not start the chat: %1", error))
+                            return
+                        }
+                        AccountManager.requestRoom(page.account, roomId)
+                    })
+                }
+            }
+            FormCard.FormButtonDelegate {
+                visible: page.roomId.length > 0
+                icon.name: "mail-reply-all"
+                text: i18nc("@action:button", "Mention")
+                onClicked: page.mentionRequested(page.userId, page.displayName || page.userId)
+            }
+            FormCard.FormButtonDelegate {
+                icon.name: "edit-copy"
+                text: i18nc("@action:button", "Copy User ID")
+                onClicked: clipboard.copy(page.userId, i18nc("@info", "User ID copied"))
+            }
+            FormCard.FormButtonDelegate {
+                icon.name: "link"
+                text: i18nc("@action:button", "Copy Link")
+                onClicked: clipboard.copy(MemberListModel.permalink(page.userId), i18nc("@info", "Link copied"))
+            }
+            FormCard.FormSwitchDelegate {
+                visible: !page.isSelf
+                icon.name: "im-ban-user"
+                text: i18nc("@option:check", "Ignore")
+                description: i18nc("@info", "Hide their messages and invitations everywhere.")
+                checked: page.ignored
+                onToggled: page.account.setIgnored(page.userId, checked, error => {
+                    if (error.length > 0) {
+                        applicationWindow().showPassiveNotification(i18nc("@info", "Could not change that: %1", error))
+                    }
+                    page.ignored = page.account.isIgnored(page.userId)
+                })
+            }
+        }
+
+        FormCard.FormHeader {
+            visible: moderation.visible
+            title: i18nc("@title:group", "In this room")
+        }
+        FormCard.FormCard {
+            id: moderation
+            visible: page.info.canInvite || page.info.canKick || page.info.canBan || page.info.canUnban || false
+            FormCard.FormButtonDelegate {
+                visible: page.info.canInvite || false
+                icon.name: "list-add-user"
+                text: i18nc("@action:button", "Invite")
+                enabled: page.busyWith.length === 0
+                onClicked: page.setMembership("invite", "")
+            }
+            FormCard.FormButtonDelegate {
+                visible: page.info.canKick || false
+                icon.name: "im-kick-user"
+                text: page.info.membership === "invite" ? i18nc("@action:button", "Withdraw Invitation…") : i18nc("@action:button", "Remove from Room…")
+                enabled: page.busyWith.length === 0
+                onClicked: reasonDialog.ask("kick")
+            }
+            FormCard.FormButtonDelegate {
+                visible: page.info.canBan || false
+                icon.name: "im-ban-user"
+                text: i18nc("@action:button", "Ban…")
+                enabled: page.busyWith.length === 0
+                onClicked: reasonDialog.ask("ban")
+            }
+            FormCard.FormButtonDelegate {
+                visible: page.info.canUnban || false
+                icon.name: "edit-undo"
+                text: i18nc("@action:button", "Lift Ban")
+                enabled: page.busyWith.length === 0
+                onClicked: page.setMembership("unban", "")
+            }
+        }
+
+        FormCard.FormHeader {
+            visible: !page.isSelf
+            title: i18nc("@title:group", "Rooms in common")
+        }
+        FormCard.FormCard {
+            visible: !page.isSelf
+            FormCard.FormTextDelegate {
+                visible: page.mutualRooms.length === 0
+                text: page.mutualRoomsError.length > 0 ? i18nc("@info", "Your server can't tell which rooms you share.")
+                                                       : i18nc("@info", "None")
+            }
+            Repeater {
+                model: page.mutualRooms
+                delegate: FormCard.FormButtonDelegate {
+                    required property string modelData
+                    text: page.account.roomDisplayName(modelData)
+                    leading: Components.Avatar {
+                        implicitWidth: Kirigami.Units.iconSizes.medium
+                        implicitHeight: Kirigami.Units.iconSizes.medium
+                        name: page.account.roomDisplayName(modelData)
+                        source: page.account.roomAvatar(modelData)
+                    }
+                    onClicked: AccountManager.requestRoom(page.account, modelData)
+                }
+            }
+        }
+
+        FormCard.FormHeader {
+            title: i18nc("@title:group", "Sessions")
+        }
+        FormCard.FormCard {
+            FormCard.FormTextDelegate {
+                visible: page.encryption === null
+                text: i18nc("@info", "Loading…")
+            }
+            FormCard.FormTextDelegate {
+                visible: page.encryption !== null && page.encryption.error !== undefined
+                text: page.encryption && page.encryption.error ? page.encryption.error : ""
+            }
+            FormCard.FormButtonDelegate {
+                visible: page.encryption !== null && page.encryption.devices_tracked === false
+                icon.name: "view-refresh"
+                text: i18nc("@action:button", "Fetch Their Sessions")
+                description: i18nc("@info", "gomuks doesn't keep track of this person's sessions yet.")
+                onClicked: page.account.exec("track_user_devices", { user_id: page.userId }, true, () => page.loadDevices())
+            }
+            FormCard.FormTextDelegate {
+                visible: page.encryption !== null && page.encryption.devices_tracked === true
+                text: page.encryption && page.encryption.user_trusted ? i18nc("@info", "Identity verified") : i18nc("@info", "Identity not verified")
+                icon.name: page.encryption && page.encryption.user_trusted ? "security-high" : "security-medium"
+            }
+            Repeater {
+                model: page.encryption && page.encryption.devices ? page.encryption.devices : []
+                delegate: FormCard.FormTextDelegate {
+                    required property var modelData
+                    text: modelData.name || modelData.device_id
+                    description: modelData.device_id + " · " + ({
+                        "verified": i18nc("@info device trust", "Verified"),
+                        "cross-signed-verified": i18nc("@info device trust", "Verified"),
+                        "cross-signed-tofu": i18nc("@info device trust", "Signed by their identity"),
+                        "cross-signed-untrusted": i18nc("@info device trust", "Signed, identity not verified"),
+                        "blacklisted": i18nc("@info device trust", "Blocked"),
+                    }[modelData.trust_state] || i18nc("@info device trust", "Not verified"))
+                    icon.name: (modelData.trust_state || "").indexOf("verified") >= 0 && modelData.trust_state !== "unverified"
+                               ? "security-high" : "security-low"
+                }
+            }
+        }
+
+        Item {
+            Layout.preferredHeight: Kirigami.Units.largeSpacing
+        }
+    }
+
+    Kirigami.PromptDialog {
+        id: reasonDialog
+        property string action
+        function ask(action) {
+            reasonDialog.action = action
+            reasonField.text = ""
+            open()
+        }
+        title: action === "ban" ? i18nc("@title:dialog", "Ban %1", page.displayName || page.userId)
+                                : i18nc("@title:dialog", "Remove %1", page.displayName || page.userId)
+        subtitle: action === "ban" ? i18n("They will be removed and can't come back until the ban is lifted.")
+                                   : i18n("They can come back if the room lets them.")
+        standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
+        onAccepted: page.setMembership(reasonDialog.action, reasonField.text.trim())
+        QQC2.TextField {
+            id: reasonField
+            placeholderText: i18nc("@info:placeholder", "Reason (optional)")
+            Accessible.name: i18nc("@label", "Reason")
+            onAccepted: reasonDialog.accept()
+        }
+    }
+}

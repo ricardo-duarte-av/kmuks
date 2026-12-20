@@ -4,12 +4,15 @@
 #include "Account.h"
 #include "core/Blurhash.h"
 #include "core/Buttons.h"
+#include "core/Preferences.h"
 #include "core/ExecClient.h"
 
 #include <KFormat>
 #include <KLocalizedString>
 
 #include <QDateTime>
+#include <QFontMetrics>
+#include <QGuiApplication>
 #include <QJsonArray>
 #include <QLocale>
 #include <QLoggingCategory>
@@ -163,7 +166,7 @@ QList<TimelineModel::Item> TimelineModel::threadItems() const
     QList<EventPtr> events;
     auto add = [&](qint64 rowId) {
         const EventPtr event = data->event(rowId);
-        if (!event || !inThread(*event) || !isShownInTimeline(*event)) {
+        if (!event || !inThread(*event) || !isShownInTimeline(*event, m_filter)) {
             return;
         }
         const auto existing = byEventId.constFind(event->eventId);
@@ -393,6 +396,11 @@ void TimelineModel::connectStore()
     if (!s) {
         return;
     }
+    m_connections << connect(m_account->preferences(), &Preferences::changed, this, [this](const QString &roomId) {
+        if (roomId.isEmpty() || roomId == m_roomId) {
+            updatePreferences(true);
+        }
+    });
     m_connections << connect(s, &AccountStore::timelineAppended, this, [this](const QString &roomId, const QList<TimelineRow> &rows) {
         if (roomId == m_roomId) {
             appendNewer(rows);
@@ -455,8 +463,91 @@ void TimelineModel::connectStore()
     });
 }
 
+QString TimelineModel::inlineImages(const QString &html) const
+{
+    if (!html.contains(u"<img"_s)) {
+        return html;
+    }
+    // gomuks puts a hidden link before each inline image, for browsers that can't show it; Qt's
+    // rich text can't hide it, and shows images by itself.
+    static const QRegularExpression fallback(uR"re(<a class="hicli-inline-img-fallback[^"]*"[^>]*>.*?</a>)re"_s);
+    static const QRegularExpression img(uR"re(<img\b([^>]*)>)re"_s);
+    static const QRegularExpression src(uR"re(\bsrc="_gomuks/media/([^/"]+)/([^?"]+)[^"]*")re"_s);
+    static const QRegularExpression alt(uR"re(\balt="([^"]*)")re"_s);
+    static const QRegularExpression style(uR"re(\bstyle="width: ([0-9.]+)px; height: ([0-9.]+)px;")re"_s);
+    QString out = html;
+    out.remove(fallback);
+    const bool show = m_prefs.value(u"show_inline_images"_s, true).toBool();
+    const int line = QFontMetrics(QGuiApplication::font()).height();
+    QString result;
+    qsizetype last = 0;
+    auto it = img.globalMatch(out);
+    while (it.hasNext()) {
+        const QRegularExpressionMatch m = it.next();
+        result += QStringView(out).mid(last, m.capturedStart() - last);
+        last = m.capturedEnd();
+        const QString attributes = m.captured(1);
+        const QRegularExpressionMatch srcMatch = src.match(attributes);
+        const QString altText = alt.match(attributes).captured(1);
+        if (!show || !srcMatch.hasMatch()) {
+            result += altText; // already escaped by gomuks
+            continue;
+        }
+        const QUrl url = m_account->mediaUrl(u"mxc://"_s + srcMatch.captured(1) + u'/' + srcMatch.captured(2), false);
+        // Custom emoji are as tall as the text; other inline images keep gomuks' size.
+        int width = 0;
+        int height = line;
+        if (!attributes.contains(u"hicli-custom-emoji"_s)) {
+            const QRegularExpressionMatch size = style.match(attributes);
+            if (size.hasMatch()) {
+                width = qRound(size.captured(1).toDouble());
+                height = qRound(size.captured(2).toDouble());
+            }
+        }
+        result += u"<img src=\""_s + url.toString().toHtmlEscaped() + u"\" alt=\""_s + altText + u"\" height=\""_s + QString::number(height) + u'"'
+            + (width > 0 ? u" width=\""_s + QString::number(width) + u'"' : QString()) + u" style=\"vertical-align: middle\">"_s;
+    }
+    result += QStringView(out).mid(last);
+    return result;
+}
+
+void TimelineModel::updatePreferences(bool reloadIfNeeded)
+{
+    Preferences *prefs = m_account ? m_account->preferences() : nullptr;
+    if (!prefs) {
+        return;
+    }
+    const TimelineFilter filter{
+        prefs->boolValue(u"show_redacted_events"_s, m_roomId),
+        prefs->boolValue(u"show_membership_events"_s, m_roomId),
+        prefs->boolValue(u"show_profile_changes"_s, m_roomId),
+    };
+    const bool filterChanged = filter.redacted != m_filter.redacted || filter.membership != m_filter.membership
+        || filter.profileChanges != m_filter.profileChanges;
+    m_filter = filter;
+    QVariantMap values;
+    for (const char *key : {"display_read_receipts", "show_media_previews", "autoplay_gifs", "show_inline_images", "render_url_previews",
+                            "show_date_separators", "max_image_width", "ctrl_enter_send", "show_room_emoji_packs"}) {
+        values.insert(QLatin1String(key), prefs->get(QLatin1String(key), m_roomId));
+    }
+    if (values != m_prefs) {
+        const bool rowsChange = values.value(u"display_read_receipts"_s) != m_prefs.value(u"display_read_receipts"_s)
+            || values.value(u"show_date_separators"_s) != m_prefs.value(u"show_date_separators"_s)
+            || values.value(u"show_inline_images"_s) != m_prefs.value(u"show_inline_images"_s);
+        m_prefs = values;
+        Q_EMIT prefsChanged();
+        if (rowsChange && !m_items.isEmpty()) {
+            Q_EMIT dataChanged(index(0), index(int(m_items.size()) - 1), {ReadByRole, DayLabelRole, TextRole});
+        }
+    }
+    if (filterChanged && reloadIfNeeded) {
+        reload();
+    }
+}
+
 void TimelineModel::reload()
 {
+    updatePreferences(false);
     beginResetModel();
     m_items.clear();
     m_frontCount = 0;
@@ -517,7 +608,7 @@ QList<TimelineModel::Item> TimelineModel::timelineItems(const QList<TimelineRow>
     }
     for (const TimelineRow &row : rows) {
         const EventPtr event = data->event(row.eventRowId);
-        if (event && isShownInTimeline(*event)) {
+        if (event && isShownInTimeline(*event, m_filter)) {
             items.append({Item::Timeline, row.eventRowId, {}});
         }
     }
@@ -543,7 +634,7 @@ QList<TimelineModel::Item> TimelineModel::frontItems() const
     }
     for (auto it = data->pendingRowIds.crbegin(); it != data->pendingRowIds.crend(); ++it) {
         const EventPtr event = data->event(*it);
-        if (event && isShownInTimeline(*event) && (!isThreadMode() || inThread(*event))) {
+        if (event && isShownInTimeline(*event, m_filter) && (!isThreadMode() || inThread(*event))) {
             items.append({Item::Echo, *it, {}});
         }
     }
@@ -666,7 +757,7 @@ void TimelineModel::eventsUpdated(const QList<qint64> &rowIds)
             continue;
         }
         const EventPtr event = data->event(item.rowId);
-        if (item.source == Item::Timeline && event && !isShownInTimeline(*event)) {
+        if (item.source == Item::Timeline && event && !isShownInTimeline(*event, m_filter)) {
             // e.g. decrypted into a reaction or an edit.
             beginRemoveRows({}, i, i);
             m_items.removeAt(i);
@@ -1368,12 +1459,12 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
             if (display.caption.isEmpty()) {
                 return QString();
             }
-            return display.html.isEmpty() ? plainToRich(display.caption) : display.html;
+            return display.html.isEmpty() ? plainToRich(display.caption) : inlineImages(display.html);
         default:
             break;
         }
         if (!display.html.isEmpty()) {
-            return display.html;
+            return inlineImages(display.html);
         }
         return plainToRich(display.body);
     }
@@ -1398,14 +1489,15 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
         const int older = index.row() + 1;
         const QDate date = QDateTime::fromMSecsSinceEpoch(timestamp).date();
         if (older >= m_items.size()) {
-            return role == ShowHeaderRole ? QVariant(true) : QVariant(hasMoreHistory() ? QString() : dayLabel(date));
+            return role == ShowHeaderRole ? QVariant(true)
+                                          : QVariant(hasMoreHistory() || !m_prefs.value(u"show_date_separators"_s, true).toBool() ? QString() : dayLabel(date));
         }
         const Item &olderItem = m_items[older];
         const EventPtr olderEvent = eventFor(olderItem);
         const qint64 olderTs = olderEvent ? olderEvent->timestamp : timestamp;
         const QDate olderDate = QDateTime::fromMSecsSinceEpoch(olderTs).date();
         if (role == DayLabelRole) {
-            return olderDate != date ? dayLabel(date) : QString();
+            return olderDate != date && m_prefs.value(u"show_date_separators"_s, true).toBool() ? dayLabel(date) : QString();
         }
         const QString olderSender = olderEvent ? olderEvent->sender : m_account->userId();
         const ItemKind olderKind = content(olderItem).kind;
@@ -1480,7 +1572,7 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
         return event ? event->decryptionError : QString();
     case ReadByRole: {
         QVariantList users;
-        if (item.source != Item::Timeline) {
+        if (item.source != Item::Timeline || !m_prefs.value(u"display_read_receipts"_s, true).toBool()) {
             return users;
         }
         for (const QString &userId : m_readBy.value(item.rowId)) {

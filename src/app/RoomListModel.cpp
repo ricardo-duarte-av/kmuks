@@ -290,6 +290,8 @@ RoomListProxy::RoomListProxy(QObject *parent)
     : QSortFilterProxyModel(parent)
 {
     setDynamicSortFilter(true);
+    m_collator.setCaseSensitivity(Qt::CaseInsensitive);
+    m_collator.setNumericMode(true);
     sort(0);
 }
 
@@ -358,18 +360,45 @@ bool RoomListProxy::filterAcceptsRow(int sourceRow, const QModelIndex &sourcePar
     return m_spaceRooms.contains(idx.data(RoomListModel::RoomIdRole).toString());
 }
 
+void RoomListProxy::setPinFavorites(bool pin)
+{
+    if (m_pinFavorites != pin) {
+        m_pinFavorites = pin;
+        invalidate();
+        Q_EMIT orderChanged();
+    }
+}
+
+void RoomListProxy::setPinLowPriority(bool pin)
+{
+    if (m_pinLowPriority != pin) {
+        m_pinLowPriority = pin;
+        invalidate();
+        Q_EMIT orderChanged();
+    }
+}
+
+void RoomListProxy::setAlphabetical(bool alphabetical)
+{
+    if (m_alphabetical != alphabetical) {
+        m_alphabetical = alphabetical;
+        invalidate();
+        Q_EMIT orderChanged();
+    }
+}
+
 bool RoomListProxy::lessThan(const QModelIndex &left, const QModelIndex &right) const
 {
-    // Invites first, then favourites (by their order), then the rest, low priority last; most
-    // recent activity first within each.
-    auto rank = [](const QModelIndex &idx) {
+    // Invitations first; then, as the preferences say, favourites (in their order) and low
+    // priority at the bottom; by recent activity (or by name) within each.
+    auto rank = [this](const QModelIndex &idx) {
         if (idx.data(RoomListModel::IsInviteRole).toBool()) {
             return 0;
         }
-        if (idx.data(RoomListModel::IsFavouriteRole).toBool()) {
+        if (m_pinFavorites && idx.data(RoomListModel::IsFavouriteRole).toBool()) {
             return 1;
         }
-        return idx.data(RoomListModel::IsLowPriorityRole).toBool() ? 3 : 2;
+        return m_pinLowPriority && idx.data(RoomListModel::IsLowPriorityRole).toBool() ? 3 : 2;
     };
     const int leftRank = rank(left);
     const int rightRank = rank(right);
@@ -381,6 +410,12 @@ bool RoomListProxy::lessThan(const QModelIndex &left, const QModelIndex &right) 
         const double rightOrder = right.data(RoomListModel::FavouriteOrderRole).toDouble();
         if (leftOrder != rightOrder) {
             return leftOrder < rightOrder;
+        }
+    }
+    if (m_alphabetical) {
+        const int byName = m_collator.compare(left.data(RoomListModel::DisplayNameRole).toString(), right.data(RoomListModel::DisplayNameRole).toString());
+        if (byName != 0) {
+            return byName < 0;
         }
     }
     return left.data(RoomListModel::TimestampRole).toLongLong() > right.data(RoomListModel::TimestampRole).toLongLong();

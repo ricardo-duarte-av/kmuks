@@ -63,7 +63,15 @@ struct DisplayContent {
  * Whether an event is drawn as its own timeline row. Edits, reactions and redactions only change
  * other rows; most state events (power levels, join rules…) are noise in a chat view.
  */
-bool isShownInTimeline(const Event &event);
+/** What the user's preferences hide from the timeline (gomuks' show_* preferences). */
+struct TimelineFilter {
+    bool redacted = true;
+    bool membership = true;
+    bool profileChanges = true;
+};
+bool isShownInTimeline(const Event &event, const TimelineFilter &filter = {});
+/** A member event that only changes a joined member's name or avatar. */
+bool isProfileChange(const Event &event);
 
 DisplayContent resolveContent(const RoomData &room, const Event &event);
 

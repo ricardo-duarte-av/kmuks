@@ -15,3 +15,4 @@ packaging/appimage/tools/
 CMakeLists.txt.user*
 compile_commands.json
 build-container/
+__pycache__/

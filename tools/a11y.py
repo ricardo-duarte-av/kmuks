@@ -23,11 +23,24 @@ from gi.repository import Atspi  # noqa: E402
 APP = os.environ.get("A11Y_APP", "kmuks")
 
 
+# A11Y_PGID picks one instance when several run (a development build beside the user's own).
+PGID = os.environ.get("A11Y_PGID")
+
+
+def in_group(node):
+    if not PGID:
+        return True
+    try:
+        return os.getpgid(node.get_process_id()) == int(PGID)
+    except (OSError, ValueError):
+        return False
+
+
 def app():
     desktop = Atspi.get_desktop(0)
     for i in range(desktop.get_child_count()):
         child = desktop.get_child_at_index(i)
-        if child and child.get_name() == APP:
+        if child and child.get_name() == APP and in_group(child):
             # Qt doesn't announce every delegate a ListView creates: never trust a cached tree.
             child.set_cache_mask(Atspi.Cache.NONE)
             return child

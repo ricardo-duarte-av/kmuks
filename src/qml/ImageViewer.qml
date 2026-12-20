@@ -14,6 +14,11 @@ Kirigami.Page {
     required property string mxc
     required property bool encrypted
     required property string fileName
+    /** Shown while the picture loads: the timeline's thumbnail, or the blurhash. */
+    property url previewSource: ""
+    /** The picture's size from the event, so the preview takes its place from the start. */
+    property int mediaWidth: 0
+    property int mediaHeight: 0
 
     title: fileName
     padding: 0
@@ -77,9 +82,17 @@ Kirigami.Page {
         property real zoom: 1
         property int angle: 0
         readonly property bool sideways: angle % 180 !== 0
-        // The picture's size as shown, before zooming.
-        readonly property real shownWidth: sideways ? picture.implicitHeight : picture.implicitWidth
-        readonly property real shownHeight: sideways ? picture.implicitWidth : picture.implicitHeight
+        // The picture's size: the event's until the picture itself is in (then the preview's,
+        // if the event didn't say).
+        readonly property bool loaded: picture.status === Image.Ready
+        readonly property real fullWidth: loaded ? picture.implicitWidth : (viewer.mediaWidth > 0 ? viewer.mediaWidth : preview.implicitWidth)
+        readonly property real fullHeight: loaded ? picture.implicitHeight : (viewer.mediaHeight > 0 ? viewer.mediaHeight : preview.implicitHeight)
+        // As shown, before zooming.
+        readonly property real shownWidth: sideways ? fullHeight : fullWidth
+        readonly property real shownHeight: sideways ? fullWidth : fullHeight
+        onShownWidthChanged: if (!loaded) fit()
+        onWidthChanged: if (!loaded) fit()
+        onHeightChanged: if (!loaded) fit()
 
         function fit() {
             if (shownWidth > 0 && shownHeight > 0) {
@@ -96,6 +109,21 @@ Kirigami.Page {
             height: flick.shownHeight * flick.zoom
             x: Math.max(0, (flick.width - width) / 2)
             y: Math.max(0, (flick.height - height) / 2)
+
+            // The thumbnail (or blurhash) stretched to the picture's size until the picture is in.
+            Image {
+                id: preview
+                anchors.centerIn: parent
+                width: flick.fullWidth
+                height: flick.fullHeight
+                visible: !flick.loaded && picture.status !== Image.Error
+                source: viewer.previewSource
+                fillMode: Image.Stretch
+                scale: flick.zoom
+                rotation: flick.angle
+                transformOrigin: Item.Center
+                smooth: true
+            }
 
             Image {
                 id: picture
@@ -114,8 +142,11 @@ Kirigami.Page {
             }
         }
 
+        // Over the preview, so it's clear the real picture is still coming.
         QQC2.BusyIndicator {
+            parent: flick
             anchors.centerIn: parent
+            z: 1
             running: picture.status === Image.Loading
         }
 

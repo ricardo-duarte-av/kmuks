@@ -111,6 +111,32 @@ int MemberListModel::powerLevel(const QString &userId) const
     return content.value(u"users_default"_s).toInt();
 }
 
+QVariantMap MemberListModel::memberInfo(const QString &userId) const
+{
+    const RoomData *room = m_account ? m_account->store()->room(m_roomId) : nullptr;
+    if (!room) {
+        return {};
+    }
+    const EventPtr member = room->stateEvent(u"m.room.member"_s, userId);
+    const QString membership = member ? member->content.value(u"membership"_s).toString() : QString();
+    const EventPtr levels = room->stateEvent(u"m.room.power_levels"_s);
+    const QJsonObject content = levels ? levels->content : QJsonObject();
+    auto needed = [&content](const char *key, int fallback) {
+        return content.contains(QLatin1String(key)) ? content.value(QLatin1String(key)).toInt() : fallback;
+    };
+    const int own = ownPowerLevel();
+    const int theirs = powerLevel(userId);
+    const bool self = m_account && userId == m_account->userId();
+    return {
+        {u"membership"_s, membership},
+        {u"powerLevel"_s, theirs},
+        {u"canKick"_s, !self && (membership == u"join"_s || membership == u"invite"_s) && own >= needed("kick", 50) && own > theirs},
+        {u"canBan"_s, !self && membership != u"ban"_s && own >= needed("ban", 50) && own > theirs},
+        {u"canUnban"_s, membership == u"ban"_s && own >= needed("ban", 50)},
+        {u"canInvite"_s, membership != u"join"_s && membership != u"invite"_s && membership != u"ban"_s && own >= needed("invite", 0)},
+    };
+}
+
 int MemberListModel::ownPowerLevel() const
 {
     return m_account ? powerLevel(m_account->userId()) : 0;

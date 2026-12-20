@@ -40,6 +40,8 @@ class TimelineModel : public QAbstractListModel, public QQmlParserStatus
     Q_PROPERTY(QUrl roomAvatar READ roomAvatar NOTIFY roomChanged)
     Q_PROPERTY(bool encrypted READ encrypted NOTIFY roomChanged)
     Q_PROPERTY(QString typingText READ typingText NOTIFY typingChanged)
+    /** gomuks' preferences as they apply in this room, for the delegates (by key). */
+    Q_PROPERTY(QVariantMap prefs READ prefs NOTIFY prefsChanged)
 
 public:
     enum Roles {
@@ -102,6 +104,10 @@ public:
         return m_account;
     }
     void setAccount(Account *account);
+    QVariantMap prefs() const
+    {
+        return m_prefs;
+    }
     QString roomId() const
     {
         return m_roomId;
@@ -165,6 +171,7 @@ Q_SIGNALS:
     void errorChanged();
     void roomChanged();
     void typingChanged();
+    void prefsChanged();
 
 private:
     struct Item {
@@ -182,6 +189,10 @@ private:
     AccountStore *store() const;
     void reload();
     void connectStore();
+    /** Re-reads the preferences; reloads if what the timeline shows changed and @p reloadIfNeeded. */
+    void updatePreferences(bool reloadIfNeeded);
+    /** gomuks' HTML with its inline images (custom emoji) as Qt's rich text can show them. */
+    QString inlineImages(const QString &html) const;
     QList<Item> timelineItems(const QList<TimelineRow> &rows) const;
     QList<Item> frontItems() const;
     void refreshFront();
@@ -223,6 +234,8 @@ private:
     int m_frontCount = 0;
     bool m_paginating = false;
     bool m_completed = false;
+    TimelineFilter m_filter;
+    QVariantMap m_prefs;
     bool m_roomLoaded = false;
     QString m_error;
     qint64 m_lastMarkedRead = 0;

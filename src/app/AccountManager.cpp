@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "AccountManager.h"
 
+#include "AppSettings.h"
+
 #include "Account.h"
 #include "core/GomuksHttp.h"
 #include "core/ServerUrl.h"
@@ -130,7 +132,10 @@ Account *AccountManager::addAccount(const QString &id, const QUrl &server, const
     // Media (avatars, pictures) is cached on disk per account, keyed by URL without credentials.
     auto *cache = new QNetworkDiskCache(account->http()->nam());
     cache->setCacheDirectory(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + u"/media/"_s + id);
-    cache->setMaximumCacheSize(500LL * 1024 * 1024);
+    cache->setMaximumCacheSize(qint64(AppSettings::instance()->mediaCacheMiB()) * 1024 * 1024);
+    connect(AppSettings::instance(), &AppSettings::mediaCacheMiBChanged, cache, [cache] {
+        cache->setMaximumCacheSize(qint64(AppSettings::instance()->mediaCacheMiB()) * 1024 * 1024);
+    });
     account->http()->nam()->setCache(cache);
 
     connect(account, &Account::clientStateChanged, this, [this, account] {

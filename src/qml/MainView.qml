@@ -1,0 +1,150 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import QtCore
+import QtQuick
+import QtQuick.Controls as QQC2
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+import pt.aguiarvieira.kmuks
+
+/**
+ * The main window's content for one account, in columns anchored to the left: spaces, rooms, the
+ * open room, and a side panel (room details, a person, a thread; later widgets and calls). The room
+ * takes whatever the others leave; every other column can be dragged wider or narrower, and keeps
+ * its width.
+ */
+Kirigami.Page {
+    id: view
+
+    required property Account account
+    /** The room open in the middle column. */
+    property string currentRoomId: ""
+    readonly property RoomPage roomPage: roomLoader.item as RoomPage
+    readonly property bool sidePanelOpen: sideStack.depth > 0
+
+    globalToolBarStyle: Kirigami.ApplicationHeaderStyle.None
+    padding: 0
+
+    Settings {
+        id: layout
+        category: "Layout"
+        property bool spacesExpanded: false
+        property real spacesWidth: Kirigami.Units.gridUnit * 11
+        property real roomListWidth: Kirigami.Units.gridUnit * 20
+        property real sidePanelWidth: Kirigami.Units.gridUnit * 22
+    }
+
+    function openRoom(roomId) {
+        if (roomId === view.currentRoomId && roomLoader.item) {
+            return
+        }
+        view.closeSidePanel()
+        view.currentRoomId = roomId
+        roomLoader.setSource(Qt.resolvedUrl("RoomPage.qml"), { account: view.account, roomId: roomId })
+    }
+
+    function closeRoom() {
+        view.closeSidePanel()
+        view.currentRoomId = ""
+        roomLoader.source = ""
+    }
+
+    /** Opens a room, or the invitation dialog for an invited room. */
+    function showRoom(roomId) {
+        roomList.showRoom(roomId)
+    }
+
+    /** Shows @p component alone in the side panel, replacing what was there. */
+    function openSidePanel(component, properties) {
+        sideStack.clear(QQC2.StackView.Immediate)
+        return sideStack.push(component, properties, QQC2.StackView.Immediate)
+    }
+
+    /** Shows @p component in the side panel on top of what's there, with a way back. */
+    function pushSidePanel(component, properties) {
+        return sideStack.push(component, properties)
+    }
+
+    function closeSidePanel() {
+        sideStack.clear(QQC2.StackView.Immediate)
+    }
+
+    QQC2.SplitView {
+        id: split
+        anchors.fill: parent
+        orientation: Qt.Horizontal
+
+        // Widths are remembered once a drag ends.
+        onResizingChanged: {
+            if (resizing) {
+                return
+            }
+            if (layout.spacesExpanded) {
+                layout.spacesWidth = spaces.width
+            }
+            layout.roomListWidth = roomList.width
+            if (sidePanel.visible) {
+                layout.sidePanelWidth = sidePanel.width
+            }
+        }
+
+        SpacesBar {
+            id: spaces
+            account: view.account
+            proxy: roomList.proxy
+            expanded: layout.spacesExpanded
+            onToggleExpanded: {
+                layout.spacesExpanded = !layout.spacesExpanded
+                // A drag replaces the binding with a plain value: set it again.
+                QQC2.SplitView.preferredWidth = layout.spacesExpanded ? layout.spacesWidth : collapsedWidth
+            }
+            onAccountMenuRequested: source => roomList.openAccountMenu(source)
+            // Collapsed it's a fixed strip of icons; expanded it can be dragged.
+            readonly property real collapsedWidth: Kirigami.Units.gridUnit * 3
+            QQC2.SplitView.minimumWidth: layout.spacesExpanded ? Kirigami.Units.gridUnit * 7 : collapsedWidth
+            QQC2.SplitView.maximumWidth: layout.spacesExpanded ? Kirigami.Units.gridUnit * 20 : collapsedWidth
+            QQC2.SplitView.preferredWidth: layout.spacesExpanded ? layout.spacesWidth : collapsedWidth
+        }
+
+        RoomListPage {
+            id: roomList
+            account: view.account
+            mainView: view
+            QQC2.SplitView.minimumWidth: Kirigami.Units.gridUnit * 12
+            QQC2.SplitView.maximumWidth: Kirigami.Units.gridUnit * 40
+            QQC2.SplitView.preferredWidth: layout.roomListWidth
+        }
+
+        Item {
+            id: roomArea
+            QQC2.SplitView.fillWidth: true
+            QQC2.SplitView.minimumWidth: Kirigami.Units.gridUnit * 16
+
+            Loader {
+                id: roomLoader
+                anchors.fill: parent
+            }
+            Kirigami.PlaceholderMessage {
+                anchors.centerIn: parent
+                width: parent.width - Kirigami.Units.gridUnit * 4
+                visible: !roomLoader.item
+                icon.name: "dialog-messages"
+                text: i18nc("@info:placeholder", "No room open")
+                explanation: i18nc("@info:placeholder", "Pick a room from the list.")
+            }
+        }
+
+        // Room details, a person, a thread: one at a time, pages pushed on top of each other.
+        QQC2.Control {
+            id: sidePanel
+            visible: sideStack.depth > 0
+            padding: 0
+            QQC2.SplitView.minimumWidth: Kirigami.Units.gridUnit * 14
+            QQC2.SplitView.maximumWidth: Kirigami.Units.gridUnit * 45
+            QQC2.SplitView.preferredWidth: layout.sidePanelWidth
+            contentItem: QQC2.StackView {
+                id: sideStack
+                clip: true
+            }
+        }
+    }
+}

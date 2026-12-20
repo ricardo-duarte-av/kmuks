@@ -74,6 +74,12 @@ public:
     void classBegin() override;
     void componentComplete() override;
 
+    /**
+     * What the user may do to @p userId here: { membership, powerLevel, canKick, canBan, canUnban,
+     * canInvite }. Kicking and banning need a higher power level than theirs.
+     */
+    Q_INVOKABLE QVariantMap memberInfo(const QString &userId) const;
+
     /** A matrix.to link to @p userId, as mentions use. */
     Q_INVOKABLE static QString permalink(const QString &userId);
 

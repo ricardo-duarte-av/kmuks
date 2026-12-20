@@ -3,6 +3,7 @@
 #include <QApplication>
 #include <QFile>
 #include <QTimer>
+#include <QMouseEvent>
 #include <QWheelEvent>
 #include <QIcon>
 #include <QQmlApplicationEngine>
@@ -21,6 +22,7 @@
 
 #include "app/Account.h"
 #include "app/AccountManager.h"
+#include "app/AppSettings.h"
 #include "app/MediaTransfers.h"
 #include "app/BlurhashImageProvider.h"
 #include "app/MediaImageProvider.h"
@@ -82,8 +84,9 @@ int main(int argc, char *argv[])
         QQuickStyle::setStyle(u"org.kde.desktop"_s);
     }
 
-    // One instance per user session; a second launch focuses the first one.
-    KDBusService service(KDBusService::Unique);
+    // One instance per user session; a second launch focuses the first one. Development runs
+    // (KMUKS_DEV_GRAB, with their own profile) may run beside the user's own kmuks.
+    KDBusService service(qEnvironmentVariableIsEmpty("KMUKS_DEV_GRAB") ? KDBusService::Unique : KDBusService::Multiple);
 
     kmuks::AccountManager accounts(nullptr);
 
@@ -100,7 +103,7 @@ int main(int argc, char *argv[])
 
     // Development aid: with KMUKS_DEV_GRAB=<dir>, creating <dir>/request makes kmuks render its
     // window to <dir>/window.png, even when the window is covered by others; <dir>/wheel scrolls;
-    // <dir>/sendfile holding "<room ID> <path>" sends that file as if picked in the file dialog.
+    // <dir>/drag drags the mouse; <dir>/sendfile holding "<room ID> <path>" sends that file as if picked in the file dialog.
     if (const QString grabDir = qEnvironmentVariable("KMUKS_DEV_GRAB"); !grabDir.isEmpty()) {
         auto *poll = new QTimer(&app);
         QObject::connect(poll, &QTimer::timeout, &app, [&engine, &accounts, grabDir] {
@@ -126,6 +129,26 @@ int main(int argc, char *argv[])
                     }
                 }
             }
+            // <dir>/drag holding "x1 y1 x2 y2" drags the mouse from one point to the other.
+            QFile drag(grabDir + u"/drag"_s);
+            if (drag.open(QIODevice::ReadOnly)) {
+                const QList<QByteArray> p = drag.readAll().simplified().split(' ');
+                drag.remove();
+                if (p.size() == 4) {
+                    const QPointF from(p[0].toDouble(), p[1].toDouble());
+                    const QPointF to(p[2].toDouble(), p[3].toDouble());
+                    auto send = [window](QEvent::Type type, QPointF at, Qt::MouseButtons buttons) {
+                        QMouseEvent event(type, at, window->mapToGlobal(at), type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton, buttons, Qt::NoModifier);
+                        QCoreApplication::sendEvent(window, &event);
+                    };
+                    send(QEvent::MouseMove, from, Qt::NoButton);
+                    send(QEvent::MouseButtonPress, from, Qt::LeftButton);
+                    for (int i = 1; i <= 10; ++i) {
+                        send(QEvent::MouseMove, from + (to - from) * (i / 10.0), Qt::LeftButton);
+                    }
+                    send(QEvent::MouseButtonRelease, to, Qt::NoButton);
+                }
+            }
             QFile sendFile(grabDir + u"/sendfile"_s);
             if (sendFile.open(QIODevice::ReadOnly)) {
                 const QString line = QString::fromUtf8(sendFile.readAll()).trimmed();
@@ -144,15 +167,21 @@ int main(int argc, char *argv[])
 
     kmuks::Notifier notifier(&accounts);
 
-    // With a tray icon, closing the window keeps kmuks running, and notifying.
-    const bool closeToTray = KSharedConfig::openConfig()->group(u"General"_s).readEntry("CloseToTray", true);
+    // With a tray icon, closing the window keeps kmuks running, and notifying. Follows the
+    // setting as it changes.
     std::unique_ptr<kmuks::TrayIcon> tray;
-    if (closeToTray && !engine.rootObjects().isEmpty()) {
-        if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first())) {
+    auto applyTray = [&tray, &engine, &accounts, &app] {
+        auto *window = engine.rootObjects().isEmpty() ? nullptr : qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        const bool on = window && kmuks::AppSettings::instance()->closeToTray();
+        if (on && !tray) {
             tray = std::make_unique<kmuks::TrayIcon>(&accounts, window);
-            app.setQuitOnLastWindowClosed(false);
+        } else if (!on) {
+            tray.reset();
         }
-    }
+        app.setQuitOnLastWindowClosed(!on);
+    };
+    applyTray();
+    QObject::connect(kmuks::AppSettings::instance(), &kmuks::AppSettings::closeToTrayChanged, &app, applyTray);
 
     QObject::connect(&service, &KDBusService::activateRequested, &app, [&engine](const QStringList &, const QString &) {
         raiseWindow(engine);

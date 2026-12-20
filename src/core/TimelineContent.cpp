@@ -94,8 +94,28 @@ ItemKind kindOf(const QString &eventType, const QString &msgtype)
     return ItemKind::Text;
 }
 
-bool isShownInTimeline(const Event &event)
+bool isProfileChange(const Event &event)
 {
+    if (event.effectiveType() != u"m.room.member"_s) {
+        return false;
+    }
+    const QJsonObject prev = event.unsignedData.value(u"prev_content"_s).toObject();
+    return event.content.value(u"membership"_s).toString() == u"join"_s && prev.value(u"membership"_s).toString() == u"join"_s;
+}
+
+bool isShownInTimeline(const Event &event, const TimelineFilter &filter)
+{
+    if (!filter.redacted && !event.redactedBy.isEmpty()) {
+        return false;
+    }
+    if (event.effectiveType() == u"m.room.member"_s && event.hasStateKey) {
+        if (!filter.membership) {
+            return false;
+        }
+        if (!filter.profileChanges && isProfileChange(event)) {
+            return false;
+        }
+    }
     if (event.relationType == u"m.replace"_s && event.redactedBy.isEmpty()) {
         return false;
     }

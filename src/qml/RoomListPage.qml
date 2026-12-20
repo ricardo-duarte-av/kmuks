@@ -11,37 +11,44 @@ Kirigami.Page {
     id: page
 
     required property Account account
-    /** The room open next to the list. */
-    property string currentRoomId: ""
 
     title: i18nc("@title", "Rooms")
-    // A resizable column; its width is remembered.
-    Kirigami.ColumnView.fillWidth: false
-    Kirigami.ColumnView.interactiveResizeEnabled: true
-    Kirigami.ColumnView.minimumWidth: Kirigami.Units.gridUnit * 12
-    Kirigami.ColumnView.maximumWidth: Kirigami.Units.gridUnit * 40
-    Kirigami.ColumnView.preferredWidth: columnSettings.roomListWidth
-    Kirigami.ColumnView.onInteractiveResizingChanged: {
-        if (!Kirigami.ColumnView.interactiveResizing) {
-            columnSettings.roomListWidth = Kirigami.ColumnView.preferredWidth
+    /** The main view this list sits in: it opens the rooms. */
+    required property var mainView
+    readonly property string currentRoomId: mainView.currentRoomId
+    readonly property alias proxy: roomsProxy
+    globalToolBarStyle: Kirigami.ApplicationHeaderStyle.None
+
+    /** A gomuks preference outside any room (re-read when the preferences change). */
+    function pref(key) {
+        return page.account.preferences.revision >= 0 ? page.account.preferences.get(key) : undefined
+    }
+
+    /** The account menu, from the account button over the spaces. */
+    function openAccountMenu(source) {
+        accountMenu.popup(source, 0, source.height)
+    }
+
+    // The page's own actions (the same as its tool bar's overflow menu).
+    QQC2.Menu {
+        id: accountMenu
+        Instantiator {
+            model: page.actions.filter(action => !action.separator)
+            delegate: QQC2.MenuItem {
+                required property var modelData
+                action: modelData
+                visible: modelData.visible
+                height: visible ? implicitHeight : 0
+            }
+            onObjectAdded: (index, object) => accountMenu.insertItem(index, object)
+            onObjectRemoved: (index, object) => accountMenu.removeItem(object)
         }
     }
 
-    Settings {
-        id: columnSettings
-        category: "Layout"
-        property real roomListWidth: Kirigami.Units.gridUnit * 23
-        property bool spacesExpanded: false
-    }
     padding: 0
 
     function openRoom(roomId) {
-        const stack = applicationWindow().pageStack
-        while (stack.depth > 1) {
-            stack.pop()
-        }
-        page.currentRoomId = roomId
-        stack.push(roomComponent, { account: page.account, roomId: roomId })
+        page.mainView.openRoom(roomId)
     }
 
     /** Opens a room, or the invitation dialog for an invited room. */
@@ -62,11 +69,6 @@ Kirigami.Page {
         } else {
             page.openRoom(roomId)
         }
-    }
-
-    Component {
-        id: roomComponent
-        RoomPage {}
     }
 
     actions: [
@@ -112,6 +114,13 @@ Kirigami.Page {
             onTriggered: removeDialog.open()
         },
         Kirigami.Action {
+            text: i18nc("@action:button", "Settings…")
+            icon.name: "configure"
+            displayHint: Kirigami.DisplayHint.AlwaysHide
+            shortcut: "Ctrl+,"
+            onTriggered: applicationWindow().showSettings()
+        },
+        Kirigami.Action {
             text: i18nc("@action:button", "About kmuks")
             icon.name: "help-about"
             displayHint: Kirigami.DisplayHint.AlwaysHide
@@ -121,6 +130,10 @@ Kirigami.Page {
 
     header: ColumnLayout {
         spacing: 0
+        PaneHeader {
+            Layout.fillWidth: true
+            page: page
+        }
         ConnectionBanner {
             Layout.fillWidth: true
             account: page.account
@@ -136,107 +149,6 @@ Kirigami.Page {
     RowLayout {
         anchors.fill: parent
         spacing: 0
-
-        // Sections: everything, direct chats, each top-level space. Collapsed it shows icons only;
-        // expanded (remembered), their names too.
-        ColumnLayout {
-            Layout.fillHeight: true
-            Layout.fillWidth: false
-            Layout.preferredWidth: columnSettings.spacesExpanded ? Kirigami.Units.gridUnit * 11 : Kirigami.Units.gridUnit * 3
-            spacing: 0
-
-            QQC2.ScrollView {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                QQC2.ScrollBar.horizontal.policy: QQC2.ScrollBar.AlwaysOff
-                QQC2.ScrollBar.vertical.policy: QQC2.ScrollBar.AlwaysOff
-
-                ListView {
-                    id: sections
-                    model: page.account.spaces
-                    spacing: Kirigami.Units.smallSpacing
-                    topMargin: Kirigami.Units.smallSpacing
-                    delegate: QQC2.ItemDelegate {
-                        id: sectionDelegate
-                        required property string section
-                        required property string displayName
-                        required property url avatar
-                        required property string iconName
-                        required property int unreadRooms
-                        required property int notifyingRooms
-                        required property int highlightRooms
-
-                        width: ListView.view.width
-                        height: Kirigami.Units.gridUnit * 3
-                        padding: Kirigami.Units.smallSpacing
-                        highlighted: roomsProxy.section === section
-                        onClicked: roomsProxy.section = section
-                        Accessible.name: displayName
-                        Accessible.onPressAction: clicked()
-                        QQC2.ToolTip.text: displayName
-                        QQC2.ToolTip.visible: hovered && !columnSettings.spacesExpanded
-                        QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
-
-                        contentItem: RowLayout {
-                            spacing: Kirigami.Units.smallSpacing
-                            Item {
-                                Layout.preferredWidth: Kirigami.Units.gridUnit * 3 - 2 * Kirigami.Units.smallSpacing
-                                Layout.fillHeight: true
-                                Kirigami.Icon {
-                                    anchors.centerIn: parent
-                                    width: Kirigami.Units.iconSizes.medium
-                                    height: width
-                                    visible: sectionDelegate.iconName.length > 0
-                                    source: sectionDelegate.iconName
-                                }
-                                Components.Avatar {
-                                    anchors.centerIn: parent
-                                    width: Kirigami.Units.iconSizes.medium
-                                    height: width
-                                    visible: sectionDelegate.iconName.length === 0
-                                    name: sectionDelegate.displayName
-                                    source: sectionDelegate.avatar
-                                }
-                                Rectangle {
-                                    anchors.right: parent.right
-                                    anchors.top: parent.top
-                                    visible: sectionDelegate.notifyingRooms > 0 || sectionDelegate.unreadRooms > 0
-                                    width: sectionDelegate.notifyingRooms > 0 ? Kirigami.Units.gridUnit * 0.6 : Kirigami.Units.gridUnit * 0.4
-                                    height: width
-                                    radius: width / 2
-                                    color: sectionDelegate.highlightRooms > 0 ? Kirigami.Theme.negativeTextColor
-                                         : sectionDelegate.notifyingRooms > 0 ? Kirigami.Theme.highlightColor
-                                         : Kirigami.Theme.disabledTextColor
-                                }
-                            }
-                            QQC2.Label {
-                                Layout.fillWidth: true
-                                visible: columnSettings.spacesExpanded
-                                text: sectionDelegate.displayName
-                                textFormat: Text.PlainText
-                                elide: Text.ElideRight
-                                font.bold: sectionDelegate.unreadRooms > 0
-                            }
-                        }
-                    }
-                }
-            }
-
-            QQC2.ToolButton {
-                Layout.fillWidth: true
-                icon.name: columnSettings.spacesExpanded ? "sidebar-collapse-left" : "sidebar-expand-left"
-                text: columnSettings.spacesExpanded ? i18nc("@action:button", "Hide Space Names") : i18nc("@action:button", "Show Space Names")
-                display: QQC2.AbstractButton.IconOnly
-                onClicked: columnSettings.spacesExpanded = !columnSettings.spacesExpanded
-                QQC2.ToolTip.text: text
-                QQC2.ToolTip.visible: hovered
-                QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
-            }
-        }
-
-        Kirigami.Separator {
-            Layout.fillHeight: true
-        }
 
         QQC2.ScrollView {
             Layout.fillWidth: true
@@ -254,6 +166,9 @@ Kirigami.Page {
                 model: RoomListProxy {
                     id: roomsProxy
                     sourceModel: page.account.rooms
+                    pinFavorites: page.pref("pin_favorites")
+                    pinLowPriority: page.pref("pin_low_priority")
+                    alphabetical: page.pref("alphabetical_order")
                 }
 
                 reuseItems: true
@@ -272,6 +187,11 @@ Kirigami.Page {
                     required property bool markedUnread
                     required property bool isInvite
                     required property string inviter
+                    required property bool isLowPriority
+                    required property bool isFavourite
+                    required property bool isMuted
+                    // gomuks' "No unreads in low priority": mentions and notifications still count.
+                    readonly property bool quiet: isLowPriority && page.pref("mute_low_priority")
 
                     width: ListView.view.width
                     highlighted: roomId === page.currentRoomId
@@ -288,6 +208,13 @@ Kirigami.Page {
                         }
                     }
 
+                    TapHandler {
+                        acceptedButtons: Qt.RightButton
+                        enabled: !delegate.isInvite
+                        onTapped: roomMenu.openFor(delegate)
+                    }
+                    Keys.onMenuPressed: if (!isInvite) roomMenu.openFor(delegate)
+
                     contentItem: RowLayout {
                         spacing: Kirigami.Units.largeSpacing
 
@@ -295,7 +222,7 @@ Kirigami.Page {
                             Layout.preferredWidth: Kirigami.Units.iconSizes.medium
                             Layout.preferredHeight: Kirigami.Units.iconSizes.medium
                             name: delegate.displayName
-                            source: delegate.avatar
+                            source: delegate.isInvite && !page.pref("show_invite_avatars") ? "" : delegate.avatar
                         }
 
                         ColumnLayout {
@@ -306,12 +233,14 @@ Kirigami.Page {
                                 Layout.fillWidth: true
                                 text: delegate.displayName
                                 elide: Text.ElideRight
-                                font.bold: delegate.unreadMessages > 0 || delegate.markedUnread || delegate.isInvite
+                                font.bold: (delegate.unreadMessages > 0 && !delegate.quiet) || delegate.unreadNotifications > 0
+                                           || delegate.markedUnread || delegate.isInvite
                                 textFormat: Text.PlainText
                             }
 
                             QQC2.Label {
                                 Layout.fillWidth: true
+                                visible: delegate.isInvite || page.pref("room_list_preview")
                                 text: delegate.isInvite ? i18n("Invited by %1", delegate.preview)
                                                         : (delegate.previewSender.length > 0 ? delegate.previewSender + ": " : "") + delegate.preview
                                 elide: Text.ElideRight
@@ -431,6 +360,62 @@ Kirigami.Page {
         onClosed: error = ""
     }
 
+    // A room's menu in the list: right click (or the Menu key) on it.
+    QQC2.Menu {
+        id: roomMenu
+        property string roomId
+        property string roomName
+        property bool unread
+        property bool favourite
+        property bool lowPriority
+        property bool muted
+        function openFor(row) {
+            roomId = row.roomId
+            roomName = row.displayName
+            unread = row.unreadMessages > 0 || row.markedUnread
+            favourite = row.isFavourite
+            lowPriority = row.isLowPriority
+            muted = row.isMuted
+            popup()
+        }
+        QQC2.MenuItem {
+            text: roomMenu.unread ? i18nc("@action:inmenu", "Mark as Read") : i18nc("@action:inmenu", "Mark as Unread")
+            icon.name: roomMenu.unread ? "mail-mark-read" : "mail-mark-unread"
+            onTriggered: roomMenu.unread ? page.account.markRoomRead(roomMenu.roomId) : page.account.setMarkedUnread(roomMenu.roomId, true)
+        }
+        QQC2.MenuItem {
+            text: i18nc("@action:inmenu", "Favourite")
+            icon.name: "favorite"
+            checkable: true
+            checked: roomMenu.favourite
+            onTriggered: page.account.setRoomTag(roomMenu.roomId, "m.favourite", !roomMenu.favourite)
+        }
+        QQC2.MenuItem {
+            text: i18nc("@action:inmenu", "Low Priority")
+            icon.name: "arrow-down"
+            checkable: true
+            checked: roomMenu.lowPriority
+            onTriggered: page.account.setRoomTag(roomMenu.roomId, "m.lowpriority", !roomMenu.lowPriority)
+        }
+        QQC2.MenuItem {
+            text: i18nc("@action:inmenu", "Mute Notifications")
+            icon.name: "notifications-disabled"
+            checkable: true
+            checked: roomMenu.muted
+            onTriggered: page.account.setMuted(roomMenu.roomId, !roomMenu.muted)
+        }
+        QQC2.MenuSeparator {}
+        QQC2.MenuItem {
+            text: i18nc("@action:inmenu", "Leave Room…")
+            icon.name: "system-log-out"
+            onTriggered: {
+                leaveDialog.roomId = roomMenu.roomId
+                leaveDialog.roomName = roomMenu.roomName
+                leaveDialog.open()
+            }
+        }
+    }
+
     Kirigami.PromptDialog {
         id: leaveDialog
         property string roomId
@@ -444,11 +429,7 @@ Kirigami.Page {
                 if (error.length > 0) {
                     applicationWindow().showPassiveNotification(i18n("Could not leave the room: %1", error))
                 } else if (page.currentRoomId === roomId) {
-                    const stack = applicationWindow().pageStack
-                    while (stack.depth > 1) {
-                        stack.pop()
-                    }
-                    page.currentRoomId = ""
+                    page.mainView.closeRoom()
                 }
             })
         }

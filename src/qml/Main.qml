@@ -10,39 +10,25 @@ Kirigami.ApplicationWindow {
     // Qt appends the application name itself.
     title: AccountManager.activeAccount ? (AccountManager.activeAccount.displayName || AccountManager.activeAccount.username) : ""
 
-    minimumWidth: Kirigami.Units.gridUnit * 20
+    minimumWidth: Kirigami.Units.gridUnit * 34
     minimumHeight: Kirigami.Units.gridUnit * 20
     width: Kirigami.Units.gridUnit * 60
     height: Kirigami.Units.gridUnit * 40
 
-    pageStack.defaultColumnWidth: Kirigami.Units.gridUnit * 20
     pageStack.globalToolBar.style: Kirigami.ApplicationHeaderStyle.ToolBar
+    pageStack.columnView.columnResizeMode: Kirigami.ColumnView.SingleColumn
 
-    // When a column closes (a side panel), the view would stay scrolled where it was, leaving a gap
-    // on the right: bring the columns that remain back into view.
-    Connections {
-        target: root.pageStack
-        property int lastDepth: 0
-        function onDepthChanged() {
-            const depth = root.pageStack.depth
-            if (depth > 0 && depth < lastDepth) {
-                // After the column has gone (it animates out).
-                closedColumnTimer.restart()
-            }
-            lastDepth = depth
-        }
-    }
-    Timer {
-        id: closedColumnTimer
-        interval: Kirigami.Units.longDuration + 50
-        onTriggered: {
-            const view = root.pageStack.columnView
-            view.contentX = Math.max(0, Math.min(view.contentX, view.contentWidth - view.width))
-        }
-    }
+    /** The account's columns (rooms, the open room, the side panel), when an account is open. */
+    readonly property MainView mainView: pageStack.items.length > 0 ? (pageStack.items[0] as MainView) : null
 
     function showAbout() {
         pageStack.layers.push(aboutComponent)
+    }
+
+    function showSettings() {
+        if (AccountManager.activeAccount) {
+            pageStack.layers.push(settingsComponent, { account: AccountManager.activeAccount })
+        }
     }
 
     function showLogin() {
@@ -55,7 +41,7 @@ Kirigami.ApplicationWindow {
         }
         pageStack.clear()
         if (AccountManager.activeAccount) {
-            pageStack.push(roomListComponent, { account: AccountManager.activeAccount })
+            pageStack.push(mainViewComponent, { account: AccountManager.activeAccount })
         } else {
             pageStack.push(loginComponent, { canCancel: false })
         }
@@ -67,8 +53,13 @@ Kirigami.ApplicationWindow {
     }
 
     Component {
-        id: roomListComponent
-        RoomListPage {}
+        id: mainViewComponent
+        MainView {}
+    }
+
+    Component {
+        id: settingsComponent
+        SettingsPage {}
     }
 
     Component {
@@ -82,9 +73,8 @@ Kirigami.ApplicationWindow {
             root.showMainView()
         }
         function onRoomRequested(account, roomId) {
-            const list = root.pageStack.items[0]
-            if (list && list.account === account && list.showRoom) {
-                list.showRoom(roomId)
+            if (root.mainView && root.mainView.account === account) {
+                root.mainView.showRoom(roomId)
             }
         }
     }

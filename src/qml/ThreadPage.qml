@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import QtCore
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
@@ -19,22 +18,9 @@ Kirigami.ScrollablePage {
 
     title: i18nc("@title", "Thread")
 
-    // The side panel column: resizable, its width shared with the other side panels.
-    Kirigami.ColumnView.fillWidth: false
-    Kirigami.ColumnView.interactiveResizeEnabled: true
-    Kirigami.ColumnView.minimumWidth: Kirigami.Units.gridUnit * 14
-    Kirigami.ColumnView.maximumWidth: Kirigami.Units.gridUnit * 45
-    Kirigami.ColumnView.preferredWidth: panelSettings.sidePanelWidth
-    Kirigami.ColumnView.onInteractiveResizingChanged: {
-        if (!Kirigami.ColumnView.interactiveResizing) {
-            panelSettings.sidePanelWidth = Kirigami.ColumnView.preferredWidth
-        }
-    }
-
-    Settings {
-        id: panelSettings
-        category: "Layout"
-        property real sidePanelWidth: Kirigami.Units.gridUnit * 20
+    globalToolBarStyle: Kirigami.ApplicationHeaderStyle.None
+    header: PaneHeader {
+        page: page
     }
 
     actions: [
@@ -42,7 +28,7 @@ Kirigami.ScrollablePage {
             icon.name: "window-close"
             text: i18nc("@action:button", "Close Thread")
             displayHint: Kirigami.DisplayHint.IconOnly
-            onTriggered: applicationWindow().pageStack.pop()
+            onTriggered: applicationWindow().mainView.closeSidePanel()
         }
     ]
 
@@ -161,7 +147,9 @@ Kirigami.ScrollablePage {
                         wrapMode: TextEdit.Wrap
                         Accessible.name: i18nc("@label", "Thread message")
                         Keys.onPressed: event => {
-                            if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && !(event.modifiers & Qt.ShiftModifier)) {
+                            const ctrlEnter = thread.prefs.ctrl_enter_send === true
+                            if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && !(event.modifiers & Qt.ShiftModifier)
+                                    && (!ctrlEnter || (event.modifiers & Qt.ControlModifier))) {
                                 page.send()
                                 event.accepted = true
                             } else if (event.key === Qt.Key_Escape && page.replyTo) {

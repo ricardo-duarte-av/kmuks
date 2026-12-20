@@ -4,6 +4,7 @@
 #include "MediaTransfers.h"
 #include "RoomListModel.h"
 #include "core/GomuksConnection.h"
+#include "core/Preferences.h"
 
 #include <QJSValue>
 #include <QObject>
@@ -24,6 +25,14 @@ class Outbox;
 class Session;
 
 /** One gomuks backend the user is logged in to: its connection, data and commands. */
+/** gomuks' preferences (core, no QML) as a QML type. */
+struct PreferencesForeign {
+    Q_GADGET
+    QML_FOREIGN(kmuks::Preferences)
+    QML_NAMED_ELEMENT(Preferences)
+    QML_UNCREATABLE("Each Account has one")
+};
+
 class Account : public QObject
 {
     Q_OBJECT
@@ -50,6 +59,8 @@ class Account : public QObject
     Q_PROPERTY(kmuks::RoomListModel *rooms READ rooms CONSTANT)
     Q_PROPERTY(kmuks::SpaceListModel *spaces READ spaces CONSTANT)
     Q_PROPERTY(kmuks::MediaTransfers *transfers READ transfers CONSTANT)
+    /** gomuks' preferences, shared with gomuks web and xmuks. */
+    Q_PROPERTY(kmuks::Preferences *preferences READ preferences CONSTANT)
 
 public:
     enum State {
@@ -131,6 +142,10 @@ public:
     {
         return m_spaces;
     }
+    Preferences *preferences() const
+    {
+        return m_preferences;
+    }
     MediaTransfers *transfers() const
     {
         return m_transfers;
@@ -177,6 +192,21 @@ public:
     Q_INVOKABLE void createRoom(const QString &name, const QString &topic, bool isPublic, bool encrypted, const QJSValue &done = {});
     Q_INVOKABLE void leaveRoom(const QString &roomId, const QJSValue &done = {});
     /** Tells the room we are typing (for @p timeoutMs), or that we stopped (0). */
+    /**
+     * Runs a gomuks command for QML: @p done(error, data) gets an empty error and gomuks' answer
+     * on success. @p write: the command has side effects (sent once, retried safely).
+     */
+    Q_INVOKABLE void exec(const QString &command, const QVariant &params, bool write, const QJSValue &done = {});
+    /** Global account data of @p type (its content), and setting it. */
+    Q_INVOKABLE QVariantMap accountData(const QString &type) const;
+    Q_INVOKABLE void setAccountData(const QString &type, const QVariantMap &content, const QJSValue &done = {});
+    /** A room's name as the room list shows it, and its avatar. */
+    Q_INVOKABLE QString roomDisplayName(const QString &roomId) const;
+    Q_INVOKABLE QUrl roomAvatar(const QString &roomId) const;
+    /** The direct chat with @p userId, if there is one. */
+    Q_INVOKABLE QString directChatWith(const QString &userId) const;
+    Q_INVOKABLE bool isIgnored(const QString &userId) const;
+    Q_INVOKABLE void setIgnored(const QString &userId, bool ignored, const QJSValue &done = {});
     Q_INVOKABLE void setTyping(const QString &roomId, int timeoutMs);
 
     /** Joins an invited room; @p done(error) runs with an empty error on success. */
@@ -192,6 +222,8 @@ Q_SIGNALS:
     void initialSyncDoneChanged();
     void syncStatusChanged();
     void needsPasswordChanged();
+    /** Global account data of these types changed. */
+    void accountDataChanged(const QStringList &types);
 
 private:
     void onStatus(const ConnectionStatus &status);
@@ -207,6 +239,7 @@ private:
     SpaceListModel *m_spaces;
     Outbox *m_outbox;
     MediaTransfers *m_transfers;
+    Preferences *m_preferences = nullptr;
     QThread *m_thread;
     GomuksConnection *m_connection;
     ConnectionStatus m_status;

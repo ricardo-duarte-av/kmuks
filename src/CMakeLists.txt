@@ -16,6 +16,7 @@ add_library(kmukscore STATIC
     core/Blurhash.cpp
     core/Thumbnail.cpp
     core/VideoFrameGrabber.cpp
+    core/Preferences.cpp
 )
 target_include_directories(kmukscore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(kmukscore PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::Multimedia)
@@ -35,6 +36,7 @@ qt_add_qml_module(kmuks
         app/TimelineModel.cpp app/TimelineModel.h
         app/MediaTransfers.cpp app/MediaTransfers.h
         app/MemberListModel.cpp app/MemberListModel.h
+        app/AppSettings.cpp app/AppSettings.h
         app/BlurhashImageProvider.cpp app/BlurhashImageProvider.h
         app/Notifier.cpp app/Notifier.h
         app/TrayIcon.cpp app/TrayIcon.h
@@ -48,7 +50,13 @@ qt_add_qml_module(kmuks
         qml/MessageDelegate.qml
         qml/ImageViewer.qml
         qml/RoomInfoPage.qml
-        qml/UserDialog.qml
+        qml/UserPage.qml
+        qml/MainView.qml
+        qml/PaneHeader.qml
+        qml/SpacesBar.qml
+        qml/SettingsPage.qml
+        qml/PreferenceList.qml
+        qml/RoomPreferencesPage.qml
         qml/ThreadPage.qml
         qml/ButtonParametersDialog.qml
 )

@@ -4,6 +4,7 @@
 #include <QAbstractListModel>
 #include <QQmlEngine>
 #include <QSet>
+#include <QCollator>
 #include <QSortFilterProxyModel>
 
 namespace kmuks
@@ -86,6 +87,13 @@ class RoomListProxy : public QSortFilterProxyModel
     Q_PROPERTY(QString filterText READ filterText WRITE setFilterText NOTIFY filterTextChanged)
     /** "home", "dms", or a space's room ID. */
     Q_PROPERTY(QString section READ section WRITE setSection NOTIFY sectionChanged)
+    /**
+     * gomuks' room list preferences: favourites kept on top (in their order), low priority kept at
+     * the bottom, and by name instead of by recent activity. Invitations always come first.
+     */
+    Q_PROPERTY(bool pinFavorites MEMBER m_pinFavorites WRITE setPinFavorites NOTIFY orderChanged)
+    Q_PROPERTY(bool pinLowPriority MEMBER m_pinLowPriority WRITE setPinLowPriority NOTIFY orderChanged)
+    Q_PROPERTY(bool alphabetical MEMBER m_alphabetical WRITE setAlphabetical NOTIFY orderChanged)
 
 public:
     explicit RoomListProxy(QObject *parent = nullptr);
@@ -99,12 +107,16 @@ public:
     {
         return m_section;
     }
+    void setPinFavorites(bool pin);
+    void setPinLowPriority(bool pin);
+    void setAlphabetical(bool alphabetical);
     void setSection(const QString &section);
     void setSourceModel(QAbstractItemModel *model) override;
 
 Q_SIGNALS:
     void filterTextChanged();
     void sectionChanged();
+    void orderChanged();
 
 protected:
     bool filterAcceptsRow(int sourceRow, const QModelIndex &sourceParent) const override;
@@ -116,6 +128,10 @@ private:
     void updateSpaceRooms();
 
     QString m_filterText;
+    bool m_pinFavorites = false;
+    bool m_pinLowPriority = false;
+    bool m_alphabetical = false;
+    QCollator m_collator;
     QString m_section = QStringLiteral("home");
     QSet<QString> m_spaceRooms;
     QMetaObject::Connection m_spacesConnection;

@@ -10,5 +10,6 @@ ecm_add_tests(
     TimelineTest.cpp
     ButtonsTest.cpp
     MediaPrepTest.cpp
+    PreferencesTest.cpp
     LINK_LIBRARIES kmukscore Qt6::Gui Qt6::Test
 )

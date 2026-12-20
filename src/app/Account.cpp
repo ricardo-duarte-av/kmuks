@@ -3,11 +3,13 @@
 
 #include "RoomListModel.h"
 #include "core/AccountStore.h"
+#include "core/Preferences.h"
 #include "core/ExecClient.h"
 #include "core/GomuksHttp.h"
 #include "core/Outbox.h"
 #include "core/Session.h"
 
+#include <QJSEngine>
 #include <QJsonArray>
 #include <QTimer>
 #include <QJsonObject>
@@ -38,6 +40,18 @@ Account::Account(const QString &id, const QUrl &server, const QString &username,
     , m_thread(new QThread(this))
     , m_connection(new GomuksConnection(m_session))
 {
+    m_preferences = new Preferences(m_store,
+                                    QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + u"/preferences/"_s + id + u".json"_s,
+                                    [this](const QString &roomId, const QJsonObject &content, std::function<void(const QString &)> done) {
+                                        QJsonObject params{{u"type"_s, QLatin1String(Preferences::AccountDataType)}, {u"content"_s, content}};
+                                        if (!roomId.isEmpty()) {
+                                            params.insert(u"room_id"_s, roomId);
+                                        }
+                                        m_exec->exec(u"set_account_data"_s, params, ExecMode::Write, this, [done](const ExecResult &result) {
+                                            done(result.ok() ? QString() : (result.message.isEmpty() ? result.errcode : result.message));
+                                        });
+                                    },
+                                    this);
     m_thread->setObjectName(u"gomuks-sse-"_s + id);
     m_connection->moveToThread(m_thread);
     connect(m_thread, &QThread::finished, m_connection, &QObject::deleteLater);
@@ -57,6 +71,7 @@ Account::Account(const QString &id, const QUrl &server, const QString &username,
     connect(m_store, &AccountStore::initialSyncDone, this, &Account::initialSyncDoneChanged);
     connect(m_store, &AccountStore::cleared, this, &Account::initialSyncDoneChanged);
     connect(m_store, &AccountStore::syncStatusChanged, this, &Account::syncStatusChanged);
+    connect(m_store, &AccountStore::accountDataChanged, this, &Account::accountDataChanged);
     connect(m_outbox, &Outbox::accepted, m_store, [this](const QString &, const QString &, const QJsonObject &event) {
         if (!event.isEmpty()) {
             m_store->addLocalEcho(event);
@@ -161,7 +176,10 @@ void runCallback(QJSValue callback, const ExecResult &result)
 void Account::markRead(const QString &roomId, const QString &eventId)
 {
     m_exec->exec(u"mark_read"_s,
-                 QJsonObject{{u"room_id"_s, roomId}, {u"event_id"_s, eventId}, {u"receipt_type"_s, u"m.read"_s}},
+                 // Without public receipts, a private one: it still syncs our other devices.
+                 QJsonObject{{u"room_id"_s, roomId},
+                             {u"event_id"_s, eventId},
+                             {u"receipt_type"_s, m_preferences->boolValue(u"send_read_receipts"_s, roomId) ? u"m.read"_s : u"m.read.private"_s}},
                  ExecMode::Write,
                  this,
                  [](const ExecResult &) { });
@@ -366,8 +384,75 @@ void Account::leaveRoom(const QString &roomId, const QJSValue &done)
     declineInvite(roomId, done);
 }
 
+QVariantMap Account::accountData(const QString &type) const
+{
+    return m_store->accountData(type).toVariantMap();
+}
+
+void Account::setAccountData(const QString &type, const QVariantMap &content, const QJSValue &done)
+{
+    m_exec->exec(u"set_account_data"_s,
+                 QJsonObject{{u"type"_s, type}, {u"content"_s, QJsonObject::fromVariantMap(content)}},
+                 ExecMode::Write,
+                 this,
+                 [done](const ExecResult &result) {
+                     runCallback(done, result);
+                 });
+}
+
+QString Account::roomDisplayName(const QString &roomId) const
+{
+    return m_store->room(roomId) ? m_store->roomDisplayName(roomId) : roomId;
+}
+
+QUrl Account::roomAvatar(const QString &roomId) const
+{
+    const RoomData *room = m_store->room(roomId);
+    return room && !room->meta.avatar.isEmpty() ? mediaImageUrl(room->meta.avatar) : QUrl();
+}
+
+QString Account::directChatWith(const QString &userId) const
+{
+    return m_store->directChatWith(userId);
+}
+
+bool Account::isIgnored(const QString &userId) const
+{
+    return m_store->accountData(u"m.ignored_user_list"_s).value(u"ignored_users"_s).toObject().contains(userId);
+}
+
+void Account::setIgnored(const QString &userId, bool ignored, const QJSValue &done)
+{
+    QJsonObject content = m_store->accountData(u"m.ignored_user_list"_s);
+    QJsonObject users = content.value(u"ignored_users"_s).toObject();
+    if (ignored) {
+        users.insert(userId, QJsonObject());
+    } else {
+        users.remove(userId);
+    }
+    content.insert(u"ignored_users"_s, users);
+    setAccountData(u"m.ignored_user_list"_s, content.toVariantMap(), done);
+}
+
+void Account::exec(const QString &command, const QVariant &params, bool write, const QJSValue &done)
+{
+    m_exec->exec(command, QJsonValue::fromVariant(params), write ? ExecMode::Write : ExecMode::Read, this, [this, done](const ExecResult &result) {
+        QJSValue callback = done;
+        if (!callback.isCallable()) {
+            return;
+        }
+        const QString error = result.ok() ? QString() : (result.message.isEmpty() ? result.errcode : result.message);
+        QJSEngine *engine = qjsEngine(this);
+        callback.call({QJSValue(error), engine ? engine->toScriptValue(result.data.toVariant()) : QJSValue()});
+    });
+}
+
 void Account::setTyping(const QString &roomId, int timeoutMs)
 {
+    // Stopping is always sent: the preference may have changed while typing.
+    if (timeoutMs > 0 && !m_preferences->boolValue(u"send_typing_notifications"_s, roomId)) {
+        return;
+    }
     m_exec->exec(u"set_typing"_s, QJsonObject{{u"room_id"_s, roomId}, {u"timeout"_s, timeoutMs}}, ExecMode::Write, this, [](const ExecResult &) { });
 }
 

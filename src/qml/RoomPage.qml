@@ -13,16 +13,11 @@ Kirigami.ScrollablePage {
     required property Account account
     required property string roomId
 
-    // The timeline takes whatever the room list and the side panel leave.
-    Kirigami.ColumnView.fillWidth: true
+    globalToolBarStyle: Kirigami.ApplicationHeaderStyle.None
 
     /** Shows @p component in the side panel column to the right, replacing what was there. */
     function openSidePanel(component, properties) {
-        const stack = applicationWindow().pageStack
-        while (stack.depth > Kirigami.ColumnView.index + 1) {
-            stack.pop()
-        }
-        return stack.push(component, properties)
+        return applicationWindow().mainView.openSidePanel(component, properties)
     }
 
     /** The message being replied to, if any: { eventId, senderName, text }. */
@@ -100,7 +95,7 @@ Kirigami.ScrollablePage {
 
     // Tell the notifier which room is on screen, so it stays quiet about it.
     function updateVisibleRoom() {
-        if (page.isCurrentPage || (applicationWindow().pageStack.wideMode && page.visible)) {
+        if (page.visible) {
             AccountManager.setVisibleRoom(page.account, page.roomId)
         }
     }
@@ -135,7 +130,20 @@ Kirigami.ScrollablePage {
         }
     ]
 
-    header: QQC2.Control {
+    header: ColumnLayout {
+        spacing: 0
+        PaneHeader {
+            Layout.fillWidth: true
+            page: page
+            leading: Components.Avatar {
+                width: Kirigami.Units.iconSizes.medium
+                height: width
+                name: timeline.roomName
+                source: timeline.roomAvatar
+            }
+        }
+    QQC2.Control {
+        Layout.fillWidth: true
         visible: timeline.topic.length > 0 || timeline.error.length > 0
         padding: 0
         contentItem: ColumnLayout {
@@ -166,6 +174,7 @@ Kirigami.ScrollablePage {
             }
         }
     }
+    }
 
     ListView {
         id: list
@@ -190,6 +199,7 @@ Kirigami.ScrollablePage {
             timeline: timeline
             onReplyRequested: (eventId, senderName, text) => page.startReply(eventId, senderName, text)
             onEditRequested: eventId => page.startEdit(eventId)
+            onUserRequested: (userId, displayName, avatar) => page.openUser(userId, displayName, avatar)
             onThreadRequested: rootEventId => page.openSidePanel(threadComponent, {
                 account: page.account,
                 roomId: page.roomId,
@@ -274,6 +284,30 @@ Kirigami.ScrollablePage {
     Component {
         id: threadComponent
         ThreadPage {}
+    }
+
+    Component {
+        id: userComponent
+        UserPage {}
+    }
+
+    // The room's members, for power levels on a person's page.
+    readonly property MemberListModel roomMembers: MemberListModel {
+        account: page.account
+        roomId: page.roomId
+    }
+
+    /** Shows a person in the side panel. */
+    function openUser(userId, displayName, avatar) {
+        const user = page.openSidePanel(userComponent, {
+            account: page.account,
+            userId: userId,
+            displayName: displayName,
+            avatar: avatar,
+            roomId: page.roomId,
+            members: page.roomMembers
+        })
+        user.mentionRequested.connect(page.insertMention)
     }
 
     // @-mention completion: the members matching the word being typed after an @.
@@ -577,8 +611,11 @@ Kirigami.ScrollablePage {
                                     return
                                 }
                             }
+                            // gomuks' "Use Ctrl+Enter to send": then Enter alone is a new line.
+                            const ctrlEnter = timeline.prefs.ctrl_enter_send === true
                             if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
-                                    && !(event.modifiers & Qt.ShiftModifier)) {
+                                    && !(event.modifiers & Qt.ShiftModifier)
+                                    && (!ctrlEnter || (event.modifiers & Qt.ControlModifier))) {
                                 page.send()
                                 event.accepted = true
                             } else if (event.key === Qt.Key_Escape && page.editing) {

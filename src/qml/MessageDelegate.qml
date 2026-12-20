@@ -87,6 +87,8 @@ QQC2.Control {
     }
     /** Open the thread rooted at @p rootEventId. */
     signal threadRequested(string rootEventId)
+    /** The sender's name or picture was clicked. */
+    signal userRequested(string userId, string displayName, url avatar)
 
     readonly property bool isState: kind === "state"
     readonly property bool isMedia: kind === "image" || kind === "sticker"
@@ -187,6 +189,12 @@ QQC2.Control {
                     visible: root.showHeader
                     name: root.senderName
                     source: root.senderAvatar
+                    TapHandler {
+                        onTapped: root.userRequested(root.sender, root.senderName, root.senderAvatar)
+                    }
+                    HoverHandler {
+                        cursorShape: Qt.PointingHandCursor
+                    }
                 }
             }
 
@@ -209,6 +217,12 @@ QQC2.Control {
                         font.bold: true
                         color: root.senderColors[root.senderColor]
                         elide: Text.ElideRight
+                        TapHandler {
+                            onTapped: root.userRequested(root.sender, root.senderName, root.senderAvatar)
+                        }
+                        HoverHandler {
+                            cursorShape: Qt.PointingHandCursor
+                        }
                     }
                     QQC2.Label {
                         id: timeLabel
@@ -291,17 +305,20 @@ QQC2.Control {
                 // Pictures and stickers.
                 Image {
                     id: picture
-                    readonly property real maxWidth: Math.min(Kirigami.Units.gridUnit * (root.kind === "sticker" ? 10 : 20),
+                    // gomuks' max_image_width (320 by default), in logical pixels.
+                    readonly property real maxWidth: Math.min(root.kind === "sticker" ? Kirigami.Units.gridUnit * 10 : (root.timeline.prefs.max_image_width || 320),
                                                               root.availableWidth - root.avatarSize - Kirigami.Units.largeSpacing)
+                    // gomuks' show_media_previews: if off, nothing loads until asked (stickers aside).
+                    property bool revealed: root.kind === "sticker" || root.timeline.prefs.show_media_previews !== false
                     readonly property real aspect: root.mediaWidth > 0 && root.mediaHeight > 0 ? root.mediaHeight / root.mediaWidth : 0.75
                     visible: root.isMedia
                     Layout.preferredWidth: root.mediaWidth > 0 ? Math.min(root.mediaWidth, maxWidth) : maxWidth
-                    Layout.preferredHeight: Math.min(Layout.preferredWidth * aspect, Kirigami.Units.gridUnit * 20)
+                    Layout.preferredHeight: Math.min(Layout.preferredWidth * aspect, maxWidth * 1.25)
                     // The sender's thumbnail, like xmuks: the full picture only opens in the viewer.
                     // Stickers are small anyway, and a thumbnail that fails falls back to the full one.
                     property bool thumbnailFailed: false
                     readonly property bool useThumbnail: root.kind === "image" && root.thumbnailUrl.toString().length > 0 && !thumbnailFailed
-                    source: !root.isMedia ? "" : (useThumbnail ? root.thumbnailUrl : root.mediaUrl)
+                    source: !root.isMedia || !revealed ? "" : (useThumbnail ? root.thumbnailUrl : root.mediaUrl)
                     onStatusChanged: if (status === Image.Error && useThumbnail) thumbnailFailed = true
                     sourceSize.width: Layout.preferredWidth * Screen.devicePixelRatio
                     fillMode: Image.PreserveAspectFit
@@ -320,13 +337,16 @@ QQC2.Control {
                             source: root.mediaUrl,
                             mxc: root.mediaMxc,
                             encrypted: root.mediaEncrypted,
-                            fileName: root.fileName
+                            fileName: root.fileName,
+                            previewSource: picture.useThumbnail ? root.thumbnailUrl : root.blurhashUrl,
+                            mediaWidth: root.mediaWidth,
+                            mediaHeight: root.mediaHeight
                         })
                     }
 
                     TapHandler {
-                        enabled: root.kind === "image" && picture.status === Image.Ready
-                        onTapped: picture.openViewer()
+                        enabled: root.kind === "image"
+                        onTapped: picture.revealed ? picture.openViewer() : (picture.revealed = true)
                     }
                     HoverHandler {
                         cursorShape: root.kind === "image" ? Qt.PointingHandCursor : Qt.ArrowCursor
@@ -351,6 +371,13 @@ QQC2.Control {
                             anchors.centerIn: parent
                             running: picture.status === Image.Loading
                             visible: running
+                        }
+                        QQC2.Button {
+                            anchors.centerIn: parent
+                            visible: !picture.revealed
+                            icon.name: "view-visible"
+                            text: i18nc("@action:button show a picture", "Show")
+                            onClicked: picture.revealed = true
                         }
                         Kirigami.Icon {
                             anchors.centerIn: parent
