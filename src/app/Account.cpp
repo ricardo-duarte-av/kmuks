@@ -26,6 +26,7 @@ Account::Account(const QString &id, const QUrl &server, const QString &username,
     , m_exec(new ExecClient(m_http, this))
     , m_store(new AccountStore(this))
     , m_rooms(new RoomListModel(this, this))
+    , m_spaces(new SpaceListModel(this, m_rooms, this))
     , m_outbox(new Outbox(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + u"/outbox/"_s + id + u".json"_s,
                           [this](const OutboxEntry &entry, QObject *context, std::function<void(const ExecResult &)> done) {
                               m_exec->execOnce(entry.command, entry.params, entry.txnId, entry.startTs, context, std::move(done));

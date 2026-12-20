@@ -46,6 +46,7 @@ class Account : public QObject
     Q_PROPERTY(QString syncError READ syncError NOTIFY syncStatusChanged)
     Q_PROPERTY(bool needsPassword READ needsPassword NOTIFY needsPasswordChanged)
     Q_PROPERTY(kmuks::RoomListModel *rooms READ rooms CONSTANT)
+    Q_PROPERTY(kmuks::SpaceListModel *spaces READ spaces CONSTANT)
 
 public:
     enum State {
@@ -123,6 +124,10 @@ public:
     {
         return m_rooms;
     }
+    SpaceListModel *spaces() const
+    {
+        return m_spaces;
+    }
     Outbox *outbox() const
     {
         return m_outbox;
@@ -165,6 +170,7 @@ private:
     ExecClient *m_exec;
     AccountStore *m_store;
     RoomListModel *m_rooms;
+    SpaceListModel *m_spaces;
     Outbox *m_outbox;
     QThread *m_thread;
     GomuksConnection *m_connection;

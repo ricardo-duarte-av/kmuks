@@ -4,7 +4,10 @@
 #include "Account.h"
 #include "core/AccountStore.h"
 
+#include <KLocalizedString>
+
 #include <QLoggingCategory>
+#include <QUrl>
 
 using namespace Qt::StringLiterals;
 
@@ -21,7 +24,28 @@ RoomListModel::RoomListModel(Account *account, QObject *parent)
     connect(store, &AccountStore::roomsChanged, this, &RoomListModel::onRoomsChanged);
     connect(store, &AccountStore::roomsRemoved, this, &RoomListModel::onRoomsRemoved);
     connect(store, &AccountStore::invitesChanged, this, &RoomListModel::onInvitesChanged);
+    connect(store, &AccountStore::spacesChanged, this, &RoomListModel::spacesChanged);
+    connect(store, &AccountStore::cleared, this, &RoomListModel::spacesChanged);
     rebuild();
+}
+
+QSet<QString> RoomListModel::roomsInSpace(const QString &spaceId) const
+{
+    const auto &edges = m_account->store()->spaceEdges();
+    QSet<QString> rooms;
+    QSet<QString> visited{spaceId};
+    QStringList queue{spaceId};
+    while (!queue.isEmpty()) {
+        const QString space = queue.takeFirst();
+        for (const SpaceEdge &edge : edges.value(space)) {
+            rooms.insert(edge.childId);
+            if (edges.contains(edge.childId) && !visited.contains(edge.childId)) {
+                visited.insert(edge.childId);
+                queue.append(edge.childId);
+            }
+        }
+    }
+    return rooms;
 }
 
 void RoomListModel::rebuild()
@@ -200,6 +224,12 @@ QVariant RoomListModel::data(const QModelIndex &index, int role) const
         return false;
     case IsEncryptedRole:
         return meta.encrypted;
+    case IsFavouriteRole:
+        return room->accountData.value(u"m.tag"_s).value(u"tags"_s).toObject().contains(u"m.favourite"_s);
+    case IsLowPriorityRole:
+        return room->accountData.value(u"m.tag"_s).value(u"tags"_s).toObject().contains(u"m.lowpriority"_s);
+    case FavouriteOrderRole:
+        return room->accountData.value(u"m.tag"_s).value(u"tags"_s).toObject().value(u"m.favourite"_s).toObject().value(u"order"_s).toDouble();
     default:
         return {};
     }
@@ -224,6 +254,9 @@ QHash<int, QByteArray> RoomListModel::roleNames() const
         {IsInviteRole, "isInvite"},
         {IsEncryptedRole, "isEncrypted"},
         {InviterRole, "inviter"},
+        {IsFavouriteRole, "isFavourite"},
+        {IsLowPriorityRole, "isLowPriority"},
+        {FavouriteOrderRole, "favouriteOrder"},
     };
 }
 
@@ -261,37 +294,219 @@ void RoomListProxy::setFilterText(const QString &text)
     Q_EMIT filterTextChanged();
 }
 
-void RoomListProxy::setShowSpaces(bool show)
+void RoomListProxy::setSection(const QString &section)
 {
-    if (m_showSpaces == show) {
+    if (m_section == section) {
         return;
     }
     beginFilterUpdate();
-    m_showSpaces = show;
+    m_section = section;
+    updateSpaceRooms();
     endFilterUpdate();
-    Q_EMIT showSpacesChanged();
+    Q_EMIT sectionChanged();
+}
+
+void RoomListProxy::setSourceModel(QAbstractItemModel *model)
+{
+    disconnect(m_spacesConnection);
+    QSortFilterProxyModel::setSourceModel(model);
+    if (auto *rooms = qobject_cast<RoomListModel *>(model)) {
+        m_spacesConnection = connect(rooms, &RoomListModel::spacesChanged, this, [this] {
+            beginFilterUpdate();
+            updateSpaceRooms();
+            endFilterUpdate();
+        });
+    }
+    updateSpaceRooms();
+}
+
+void RoomListProxy::updateSpaceRooms()
+{
+    m_spaceRooms.clear();
+    auto *rooms = qobject_cast<RoomListModel *>(sourceModel());
+    if (rooms && m_section != u"home"_s && m_section != u"dms"_s) {
+        m_spaceRooms = rooms->roomsInSpace(m_section);
+    }
 }
 
 bool RoomListProxy::filterAcceptsRow(int sourceRow, const QModelIndex &sourceParent) const
 {
     const QModelIndex idx = sourceModel()->index(sourceRow, 0, sourceParent);
-    if (idx.data(RoomListModel::IsSpaceRole).toBool() != m_showSpaces) {
+    if (idx.data(RoomListModel::IsSpaceRole).toBool()) {
         return false;
     }
-    if (!m_filterText.isEmpty()) {
-        return idx.data(RoomListModel::DisplayNameRole).toString().contains(m_filterText, Qt::CaseInsensitive);
+    if (!m_filterText.isEmpty() && !idx.data(RoomListModel::DisplayNameRole).toString().contains(m_filterText, Qt::CaseInsensitive)) {
+        return false;
     }
-    return true;
+    // A search looks everywhere.
+    if (!m_filterText.isEmpty() || m_section == u"home"_s) {
+        return true;
+    }
+    if (m_section == u"dms"_s) {
+        return idx.data(RoomListModel::IsDirectRole).toBool();
+    }
+    return m_spaceRooms.contains(idx.data(RoomListModel::RoomIdRole).toString());
 }
 
 bool RoomListProxy::lessThan(const QModelIndex &left, const QModelIndex &right) const
 {
-    // Invites first, then most recent activity first.
-    const bool leftInvite = left.data(RoomListModel::IsInviteRole).toBool();
-    const bool rightInvite = right.data(RoomListModel::IsInviteRole).toBool();
-    if (leftInvite != rightInvite) {
-        return leftInvite;
+    // Invites first, then favourites (by their order), then the rest, low priority last; most
+    // recent activity first within each.
+    auto rank = [](const QModelIndex &idx) {
+        if (idx.data(RoomListModel::IsInviteRole).toBool()) {
+            return 0;
+        }
+        if (idx.data(RoomListModel::IsFavouriteRole).toBool()) {
+            return 1;
+        }
+        return idx.data(RoomListModel::IsLowPriorityRole).toBool() ? 3 : 2;
+    };
+    const int leftRank = rank(left);
+    const int rightRank = rank(right);
+    if (leftRank != rightRank) {
+        return leftRank < rightRank;
+    }
+    if (leftRank == 1) {
+        const double leftOrder = left.data(RoomListModel::FavouriteOrderRole).toDouble();
+        const double rightOrder = right.data(RoomListModel::FavouriteOrderRole).toDouble();
+        if (leftOrder != rightOrder) {
+            return leftOrder < rightOrder;
+        }
     }
     return left.data(RoomListModel::TimestampRole).toLongLong() > right.data(RoomListModel::TimestampRole).toLongLong();
+}
+
+SpaceListModel::SpaceListModel(Account *account, RoomListModel *rooms, QObject *parent)
+    : QAbstractListModel(parent)
+    , m_account(account)
+    , m_rooms(rooms)
+{
+    connect(rooms, &RoomListModel::spacesChanged, this, &SpaceListModel::rebuild);
+    // Unread counts change with every sync: recount once per batch.
+    auto queueRecount = [this] {
+        if (!m_recountQueued) {
+            m_recountQueued = true;
+            QMetaObject::invokeMethod(this, &SpaceListModel::recount, Qt::QueuedConnection);
+        }
+    };
+    connect(rooms, &QAbstractItemModel::dataChanged, this, queueRecount);
+    connect(rooms, &QAbstractItemModel::rowsInserted, this, queueRecount);
+    connect(rooms, &QAbstractItemModel::rowsRemoved, this, queueRecount);
+    connect(rooms, &QAbstractItemModel::modelReset, this, queueRecount);
+    rebuild();
+}
+
+void SpaceListModel::rebuild()
+{
+    beginResetModel();
+    m_sections = QStringList{u"home"_s, u"dms"_s} + m_account->store()->topLevelSpaces();
+    m_counts.clear();
+    for (const QString &section : std::as_const(m_sections)) {
+        m_counts.append(count(section));
+    }
+    endResetModel();
+}
+
+void SpaceListModel::recount()
+{
+    m_recountQueued = false;
+    for (int i = 0; i < m_sections.size(); ++i) {
+        const Counts counts = count(m_sections[i]);
+        if (counts.unread != m_counts[i].unread || counts.notifying != m_counts[i].notifying || counts.highlight != m_counts[i].highlight) {
+            m_counts[i] = counts;
+            Q_EMIT dataChanged(index(i), index(i), {UnreadRoomsRole, NotifyingRoomsRole, HighlightRoomsRole});
+        }
+    }
+}
+
+SpaceListModel::Counts SpaceListModel::count(const QString &section) const
+{
+    const AccountStore *store = m_account->store();
+    QStringList ids;
+    if (section == u"home"_s || section == u"dms"_s) {
+        ids = store->roomIds();
+    } else {
+        const QSet<QString> inSpace = m_rooms->roomsInSpace(section);
+        ids = QStringList(inSpace.cbegin(), inSpace.cend());
+    }
+    Counts counts;
+    for (const QString &id : std::as_const(ids)) {
+        const RoomData *room = store->room(id);
+        if (!room || room->meta.isSpace()) {
+            continue;
+        }
+        if (section == u"dms"_s && store->directChatPartner(id).isEmpty()) {
+            continue;
+        }
+        const RoomMeta &meta = room->meta;
+        if (meta.unreadMessages > 0 || meta.markedUnread) {
+            ++counts.unread;
+        }
+        if (meta.unreadNotifications > 0 || meta.markedUnread) {
+            ++counts.notifying;
+        }
+        if (meta.unreadHighlights > 0) {
+            ++counts.highlight;
+        }
+    }
+    return counts;
+}
+
+int SpaceListModel::rowCount(const QModelIndex &parent) const
+{
+    return parent.isValid() ? 0 : int(m_sections.size());
+}
+
+QVariant SpaceListModel::data(const QModelIndex &index, int role) const
+{
+    if (!checkIndex(index, CheckIndexOption::IndexIsValid)) {
+        return {};
+    }
+    const QString &section = m_sections[index.row()];
+    const bool home = section == u"home"_s;
+    const bool dms = section == u"dms"_s;
+    switch (role) {
+    case SectionRole:
+        return section;
+    case Qt::DisplayRole:
+    case DisplayNameRole:
+        if (home) {
+            return i18nc("@item:inlistbox all rooms", "Home");
+        }
+        if (dms) {
+            return i18nc("@item:inlistbox", "Direct Messages");
+        }
+        return m_account->store()->roomDisplayName(section);
+    case AvatarRole:
+        if (home || dms) {
+            return QUrl();
+        }
+        if (const RoomData *room = m_account->store()->room(section)) {
+            return m_account->mediaImageUrl(room->meta.avatar);
+        }
+        return QUrl();
+    case IconNameRole:
+        return home ? u"go-home"_s : dms ? u"im-user"_s : QString();
+    case UnreadRoomsRole:
+        return m_counts[index.row()].unread;
+    case NotifyingRoomsRole:
+        return m_counts[index.row()].notifying;
+    case HighlightRoomsRole:
+        return m_counts[index.row()].highlight;
+    }
+    return {};
+}
+
+QHash<int, QByteArray> SpaceListModel::roleNames() const
+{
+    return {
+        {SectionRole, "section"},
+        {DisplayNameRole, "displayName"},
+        {AvatarRole, "avatar"},
+        {IconNameRole, "iconName"},
+        {UnreadRoomsRole, "unreadRooms"},
+        {NotifyingRoomsRole, "notifyingRooms"},
+        {HighlightRoomsRole, "highlightRooms"},
+    };
 }
 }
