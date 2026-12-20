@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=kmuks
+GenericName=Matrix Client
+Comment=A native client for gomuks, the always-on Matrix client
+Exec=kmuks %u
+Icon=pt.aguiarvieira.kmuks
+Terminal=false
+Categories=Network;InstantMessaging;Chat;Qt;KDE;
+Keywords=matrix;gomuks;chat;im;messaging;
+StartupNotify=true
+StartupWMClass=kmuks
+SingleMainWindow=true

@@ -1,0 +1,16 @@
+# Build trees
+build/
+build-*/
+AppDir/
+*.AppImage
+*.flatpak
+.flatpak-builder/
+flatpak-repo/
+packaging/appimage/tools/
+
+# IDE
+.idea/
+.vscode/
+.cache/
+CMakeLists.txt.user*
+compile_commands.json

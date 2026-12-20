@@ -1,0 +1,99 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  appimage:
+    name: AppImage
+    runs-on: ubuntu-24.04
+    # KDE neon's archive on an Ubuntu 24.04 base: current Qt 6 and KF6, glibc 2.39 baseline.
+    container: ubuntu:24.04
+    steps:
+      - name: Install git
+        run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Mark the checkout as safe
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Install build dependencies
+        run: packaging/appimage/install-deps.sh
+
+      - name: Build the AppImage
+        env:
+          UPDATE_INFO: gh-releases-zsync|${{ github.repository_owner }}|${{ github.event.repository.name }}|continuous|kmuks-*x86_64.AppImage.zsync
+        run: packaging/appimage/build-appimage.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kmuks-appimage
+          path: |
+            kmuks-*.AppImage
+            kmuks-*.AppImage.zsync
+          if-no-files-found: error
+
+  flatpak:
+    name: Flatpak
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install flatpak-builder
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends flatpak flatpak-builder
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+
+      - uses: actions/cache@v4
+        with:
+          path: .flatpak-builder
+          key: flatpak-builder-${{ hashFiles('packaging/flatpak/*.json') }}-${{ github.sha }}
+          restore-keys: flatpak-builder-${{ hashFiles('packaging/flatpak/*.json') }}-
+
+      - name: Build the Flatpak
+        run: |
+          flatpak-builder --user --install-deps-from=flathub --disable-rofiles-fuse --force-clean \
+            --repo=flatpak-repo build-flatpak packaging/flatpak/pt.aguiarvieira.kmuks.json
+          flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
+            flatpak-repo kmuks-x86_64.flatpak pt.aguiarvieira.kmuks
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kmuks-flatpak
+          path: kmuks-x86_64.flatpak
+          if-no-files-found: error
+
+  continuous:
+    name: Publish continuous release
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [appimage, flatpak]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Replace the continuous pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release delete continuous --cleanup-tag --yes || true
+          gh release create continuous dist/* \
+            --prerelease \
+            --target "$GITHUB_SHA" \
+            --title "Continuous build" \
+            --notes "Built from ${GITHUB_SHA::7} on main. Replaced on every push."
