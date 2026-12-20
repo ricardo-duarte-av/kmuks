@@ -83,6 +83,10 @@ Kirigami.ApplicationWindow {
         }
     }
 
+    function showAppSettings() {
+        pageStack.layers.push(appSettingsComponent)
+    }
+
     function showLogin() {
         pageStack.layers.push(loginComponent, { canCancel: true })
     }
@@ -112,6 +116,11 @@ Kirigami.ApplicationWindow {
     Component {
         id: settingsComponent
         SettingsPage {}
+    }
+
+    Component {
+        id: appSettingsComponent
+        AppSettingsPage {}
     }
 
     Component {

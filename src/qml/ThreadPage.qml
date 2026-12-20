@@ -114,6 +114,11 @@ Kirigami.ScrollablePage {
                 page.replyTo = { eventId: eventId, senderName: senderName, text: text }
                 composer.forceActiveFocus()
             }
+            onMentionRequested: (userId, displayName) => {
+                composer.insert(composer.cursorPosition, "[" + displayName.replace(/[\[\]]/g, "") + "](" + MemberListModel.permalink(userId) + ") ")
+                page.mentioned = page.mentioned.concat([userId])
+                composer.forceActiveFocus()
+            }
         }
 
         property bool stickToBottom: true

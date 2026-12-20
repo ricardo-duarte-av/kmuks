@@ -30,8 +30,24 @@ Kirigami.ScrollablePage {
     property var profile: ({})
     /** Their biography, as HTML gomuks made safe. */
     property string bioHtml: ""
+    property bool profileLoaded: false
+    /** Their name and picture in this room, if the room gave them other ones. */
+    readonly property string roomName: info && info.roomDisplayName ? info.roomDisplayName : ""
+    readonly property string roomAvatarMxc: info && info.roomAvatarMxc ? info.roomAvatarMxc : ""
+    readonly property string globalName: typeof profile.displayname === "string" ? profile.displayname : ""
+    readonly property string globalAvatarMxc: typeof profile.avatar_url === "string" ? profile.avatar_url : ""
+    /** The picture shown: theirs in this room, else their global one. */
+    readonly property string mainAvatarMxc: roomAvatarMxc || globalAvatarMxc
+    readonly property string shownName: roomName || globalName || displayName || userId
+    readonly property bool showGlobalName: profileLoaded && roomName.length > 0 && globalName.length > 0 && roomName !== globalName
+    readonly property bool showGlobalAvatar: roomAvatarMxc.length > 0 && globalAvatarMxc.length > 0 && roomAvatarMxc !== globalAvatarMxc
     property string avatarFetch: ""
     property url avatarFile: ""
+    // The whole file of the shown picture, to play an animated one.
+    onMainAvatarMxcChanged: {
+        avatarFile = ""
+        avatarFetch = mainAvatarMxc.startsWith("mxc://") ? account.transfers.fetch(mainAvatarMxc, false, "avatar") : ""
+    }
     readonly property var status: profile["m.status"] && typeof profile["m.status"] === "object" ? profile["m.status"] : null
     readonly property string bannerMxc: typeof profile["chat.commet.profile_banner"] === "string" ? profile["chat.commet.profile_banner"] : ""
     /** Fields shown in their own way; the rest are listed as they are. */
@@ -62,7 +78,7 @@ Kirigami.ScrollablePage {
     property var encryption: null
     property string busyWith: ""
 
-    title: displayName || userId
+    title: shownName
     globalToolBarStyle: Kirigami.ApplicationHeaderStyle.None
     header: PaneHeader {
         page: page
@@ -90,16 +106,7 @@ Kirigami.ScrollablePage {
                 const profile = data.profile || {}
                 page.profile = profile
                 page.bioHtml = data.bio && data.bio.html ? data.bio.html : ""
-                if (!page.displayName && profile.displayname) {
-                    page.displayName = profile.displayname
-                }
-                if (page.avatar.toString().length === 0 && profile.avatar_url) {
-                    page.avatar = page.account.mediaImageUrl(profile.avatar_url)
-                }
-                if (profile.avatar_url && profile.avatar_url.startsWith("mxc://")) {
-                    // The whole picture, to play an animated one.
-                    page.avatarFetch = page.account.transfers.fetch(profile.avatar_url, false, "avatar")
-                }
+                page.profileLoaded = true
             }
         })
         if (!page.isSelf) {
@@ -209,14 +216,17 @@ Kirigami.ScrollablePage {
                 asynchronous: true
                 clip: true
             }
+            // Their picture, as large as the panel allows; with a room-specific one, their global
+            // one in the corner.
             Item {
+                id: avatarBox
                 Layout.alignment: Qt.AlignHCenter
-                Layout.preferredWidth: Kirigami.Units.gridUnit * 6
-                Layout.preferredHeight: Kirigami.Units.gridUnit * 6
+                Layout.preferredWidth: Math.max(Kirigami.Units.gridUnit * 4, Math.min(page.width - Kirigami.Units.largeSpacing * 4, Kirigami.Units.gridUnit * 16))
+                Layout.preferredHeight: Layout.preferredWidth
                 Components.Avatar {
                     anchors.fill: parent
-                    name: page.displayName || page.userId
-                    source: page.avatar
+                    name: page.shownName
+                    source: page.mainAvatarMxc.length > 0 ? page.account.mediaImageUrl(page.mainAvatarMxc) : page.avatar
                     visible: animatedAvatar.status !== AnimatedImage.Ready
                 }
                 // The whole picture, moving if it's animated, in the same circle.
@@ -232,15 +242,46 @@ Kirigami.ScrollablePage {
                     anchors.fill: parent
                     visible: animatedAvatar.status === AnimatedImage.Ready
                     radius: width / 2
+                    // Keeps the picture's transparency (it fills with white otherwise).
+                    color: "transparent"
                     source: animatedAvatar
+                }
+                Rectangle {
+                    visible: page.showGlobalAvatar
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    width: parent.width * 0.32
+                    height: width
+                    radius: width / 2
+                    color: Kirigami.Theme.backgroundColor
+                    Components.Avatar {
+                        anchors.fill: parent
+                        anchors.margins: 3
+                        name: page.globalName || page.userId
+                        source: page.globalAvatarMxc.length > 0 ? page.account.mediaImageUrl(page.globalAvatarMxc) : ""
+                    }
+                    QQC2.ToolTip.text: i18nc("@info:tooltip", "Their global picture")
+                    QQC2.ToolTip.visible: badgeHover.hovered
+                    HoverHandler {
+                        id: badgeHover
+                    }
                 }
             }
             Kirigami.Heading {
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
-                text: page.displayName || page.userId
+                text: page.shownName
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap
+            }
+            QQC2.Label {
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignHCenter
+                visible: page.showGlobalName
+                text: i18nc("@info their name outside this room", "Global display name: %1", page.globalName)
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+                opacity: 0.8
             }
             QQC2.Label {
                 Layout.fillWidth: true
@@ -309,9 +350,9 @@ Kirigami.ScrollablePage {
                 Layout.fillWidth: true
                 Layout.topMargin: Kirigami.Units.smallSpacing
                 visible: page.bioHtml.length > 0
-                // Pictures in it point at mxc:// media: load them through gomuks.
-                text: page.bioHtml.replace(/src=(["'])(mxc:\/\/[^"']+)\1/g,
-                                           (match, quote, mxc) => "src=\"" + page.account.mediaImageUrl(mxc, false) + "\"")
+                // gomuks points its pictures at its own media URLs: load them from here. Custom
+                // emoji at the size such bios are drawn for.
+                text: page.account.inlineImages(page.bioHtml, true, Kirigami.Units.gridUnit * 2)
                 textFormat: TextEdit.RichText
                 wrapMode: TextEdit.Wrap
                 readOnly: true
@@ -385,7 +426,7 @@ Kirigami.ScrollablePage {
                 visible: page.roomId.length > 0
                 icon.name: "mail-reply-all"
                 text: i18nc("@action:button", "Mention")
-                onClicked: page.mentionRequested(page.userId, page.displayName || page.userId)
+                onClicked: page.mentionRequested(page.userId, page.shownName)
             }
             FormCard.FormButtonDelegate {
                 icon.name: "edit-copy"
@@ -581,8 +622,8 @@ Kirigami.ScrollablePage {
             reasonField.text = ""
             open()
         }
-        title: action === "ban" ? i18nc("@title:dialog", "Ban %1", page.displayName || page.userId)
-                                : i18nc("@title:dialog", "Remove %1", page.displayName || page.userId)
+        title: action === "ban" ? i18nc("@title:dialog", "Ban %1", page.shownName)
+                                : i18nc("@title:dialog", "Remove %1", page.shownName)
         subtitle: action === "ban" ? i18n("They will be removed and can't come back until the ban is lifted.")
                                    : i18n("They can come back if the room lets them.")
         standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel

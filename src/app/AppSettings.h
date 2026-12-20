@@ -20,6 +20,8 @@ class AppSettings : public QObject
     Q_PROPERTY(bool closeToTray READ closeToTray WRITE setCloseToTray NOTIFY closeToTrayChanged)
     /** The most disk space cached media may take, in MiB (per account). */
     Q_PROPERTY(int mediaCacheMiB READ mediaCacheMiB WRITE setMediaCacheMiB NOTIFY mediaCacheMiBChanged)
+    /** How large avatars are drawn, in percent of the usual size (timeline, room list, spaces). */
+    Q_PROPERTY(int avatarScale READ avatarScale WRITE setAvatarScale NOTIFY avatarScaleChanged)
 
 public:
     static AppSettings *instance();
@@ -33,10 +35,13 @@ public:
     void setCloseToTray(bool on);
     int mediaCacheMiB() const;
     void setMediaCacheMiB(int mib);
+    int avatarScale() const;
+    void setAvatarScale(int percent);
 
 Q_SIGNALS:
     void closeToTrayChanged();
     void mediaCacheMiBChanged();
+    void avatarScaleChanged();
 
 private:
     AppSettings() = default;

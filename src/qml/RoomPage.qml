@@ -322,11 +322,17 @@ Kirigami.ScrollablePage {
                 Layout.topMargin: Kirigami.Units.smallSpacing
                 Layout.bottomMargin: Kirigami.Units.smallSpacing
                 visible: timeline.topic.length > 0
+                // Up to three lines; clicking shows it all (and back).
+                property bool expanded: false
                 text: timeline.topic
                 textFormat: Text.PlainText
+                wrapMode: Text.Wrap
                 elide: Text.ElideRight
-                maximumLineCount: 1
+                maximumLineCount: expanded ? 1000 : 3
                 opacity: 0.7
+                TapHandler {
+                    onTapped: parent.expanded = !parent.expanded
+                }
                 font: Kirigami.Theme.smallFont
             }
             Kirigami.Separator {
@@ -469,6 +475,7 @@ Kirigami.ScrollablePage {
             onEditRequested: eventId => page.startEdit(eventId)
             onReactionPickerRequested: (eventId, anchor) => page.openPicker(false, anchor, eventId)
             onUserRequested: (userId, displayName, avatar) => page.openUser(userId, displayName, avatar)
+            onMentionRequested: (userId, displayName) => page.insertMention(userId, displayName)
             onThreadRequested: rootEventId => page.openSidePanel(threadComponent, {
                 account: page.account,
                 roomId: page.roomId,

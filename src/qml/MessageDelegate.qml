@@ -107,6 +107,20 @@ QQC2.Control {
     signal threadRequested(string rootEventId)
     /** The sender's name or picture was clicked. */
     signal userRequested(string userId, string displayName, url avatar)
+    /** Opens a window with this event's JSON. */
+    function viewSource() {
+        const component = Qt.createComponent("pt.aguiarvieira.kmuks", "EventSourceWindow")
+        if (component.status !== Component.Ready) {
+            console.warn(component.errorString())
+            return
+        }
+        const window = component.createObject(null, { account: root.account, roomId: root.timeline.roomId, eventId: root.eventId })
+        window.closing.connect(() => Qt.callLater(() => window.destroy()))
+        window.show()
+    }
+
+    /** Their name was clicked: mention them in the composer. */
+    signal mentionRequested(string userId, string displayName)
 
     /** The small font, in monospace: hidden events are event types. */
     readonly property font hiddenFont: Qt.font({ family: "monospace", pointSize: Math.max(6, Kirigami.Theme.defaultFont.pointSize * 0.8) })
@@ -114,7 +128,7 @@ QQC2.Control {
     readonly property bool isState: kind === "state" || kind === "hidden"
     readonly property bool isMedia: kind === "image" || kind === "sticker"
     readonly property bool isAttachment: kind === "file"
-    readonly property real avatarSize: Kirigami.Units.iconSizes.medium
+    readonly property real avatarSize: Math.round(Kirigami.Units.iconSizes.medium * AppSettings.avatarScale / 100)
     readonly property var senderColors: ["#e0457b", "#2e86de", "#20bf6b", "#a55eea", "#fa8231",
                                          "#0fb9b1", "#eb3b5a", "#3867d6", "#8854d0", "#f7b731"]
 
@@ -273,8 +287,10 @@ QQC2.Control {
                 // A message under the same header: its time, in the avatar's column while
                 // hovered (outside the layout, so nothing moves).
                 QQC2.Label {
+                    id: hoverTime
                     anchors.right: parent.right
-                    y: root.isMedia ? 0 : Kirigami.Units.smallSpacing / 2
+                    // On the first line's baseline (the top, beside media).
+                    y: root.isMedia ? 0 : Math.round(body.topPadding + bodyMetrics.ascent - hoverTime.baselineOffset)
                     visible: !root.showHeader && root.hovered
                     text: root.timeText
                     font: Kirigami.Theme.smallFont
@@ -302,9 +318,13 @@ QQC2.Control {
                         color: root.senderColors[root.senderColor]
                         elide: Text.ElideRight
                         TapHandler {
-                            onTapped: root.userRequested(root.sender, root.senderName, root.senderAvatar)
+                            onTapped: root.mentionRequested(root.sender, root.senderName)
                         }
+                        QQC2.ToolTip.text: i18nc("@info:tooltip", "Mention %1", root.senderName)
+                        QQC2.ToolTip.visible: senderHover.hovered
+                        QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
                         HoverHandler {
+                            id: senderHover
                             cursorShape: Qt.PointingHandCursor
                         }
                     }
@@ -871,6 +891,10 @@ QQC2.Control {
                     visible: root.text.length > 0
                     spacing: Kirigami.Units.smallSpacing
 
+                    FontMetrics {
+                        id: bodyMetrics
+                        font: body.font
+                    }
                     TextEdit {
                         id: body
                         Layout.fillWidth: true
@@ -961,10 +985,9 @@ QQC2.Control {
                                         danger: Kirigami.Theme.negativeTextColor
                                     })
                                     readonly property bool hasImage: modelData.imageUrl.toString().length > 0
-                                    text: (modelData.emoji.length > 0 && !hasImage ? modelData.emoji + (modelData.label.length > 0 ? " " : "") : "")
-                                          + modelData.label
-                                    icon.source: hasImage ? modelData.imageUrl : ""
-                                    icon.color: "transparent"
+                                    // Not the button's text: the desktop style draws that itself, under ours.
+                                    readonly property string shownText: (modelData.emoji.length > 0 && !hasImage ? modelData.emoji + (modelData.label.length > 0 ? " " : "") : "")
+                                                                        + modelData.label
                                     highlighted: modelData.style === "primary"
                                     flat: modelData.style === "secondary"
                                     enabled: modelData.action !== "unsupported" && root.eventId.startsWith("$")
@@ -990,7 +1013,7 @@ QQC2.Control {
                                         QQC2.Label {
                                             Layout.fillWidth: true
                                             visible: text.length > 0
-                                            text: messageButton.text
+                                            text: messageButton.shownText
                                             elide: Text.ElideRight
                                             textFormat: Text.PlainText
                                             horizontalAlignment: Text.AlignHCenter
@@ -1237,6 +1260,13 @@ QQC2.Control {
                 text: i18nc("@action:inmenu", "Copy Text")
                 enabled: root.plainText.length > 0
                 onTriggered: root.copyText()
+            }
+            QQC2.MenuItem {
+                visible: root.eventId.startsWith("$")
+                height: visible ? implicitHeight : 0
+                icon.name: "code-context"
+                text: i18nc("@action:inmenu", "View Source")
+                onTriggered: root.viewSource()
             }
             QQC2.MenuSeparator {
                 visible: root.isOwn

@@ -7,15 +7,15 @@ import org.kde.kirigamiaddons.formcard as FormCard
 import pt.aguiarvieira.kmuks
 
 /**
- * Settings: kmuks' own (this computer), then gomuks' preferences for the account, either for all
- * its devices (shared with gomuks web and xmuks) or this device only.
+ * gomuks' preferences for the account, either for all its devices (shared with gomuks web and
+ * xmuks) or this device only. kmuks' own settings are in AppSettingsPage.
  */
 FormCard.FormCardPage {
     id: page
 
     required property Account account
 
-    title: i18nc("@title", "Settings")
+    title: i18nc("@title", "gomuks Preferences")
 
     actions: [
         Kirigami.Action {
@@ -25,27 +25,6 @@ FormCard.FormCardPage {
             onTriggered: applicationWindow().pageStack.layers.pop()
         }
     ]
-
-    FormCard.FormHeader {
-        title: i18nc("@title:group", "kmuks")
-    }
-    FormCard.FormCard {
-        FormCard.FormSwitchDelegate {
-            text: i18nc("@option:check", "Keep running in the system tray")
-            description: i18nc("@info", "Closing the window leaves kmuks running, so notifications keep coming.")
-            checked: AppSettings.closeToTray
-            onToggled: AppSettings.closeToTray = checked
-        }
-        FormCard.FormDelegateSeparator {}
-        FormCard.FormSpinBoxDelegate {
-            label: i18nc("@label:spinbox", "Media kept on disk (MiB per account)")
-            from: 50
-            to: 20000
-            stepSize: 50
-            value: AppSettings.mediaCacheMiB
-            onValueChanged: AppSettings.mediaCacheMiB = value
-        }
-    }
 
     FormCard.FormHeader {
         title: i18nc("@title:group", "gomuks preferences")

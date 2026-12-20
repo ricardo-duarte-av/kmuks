@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "Account.h"
 
+#include <QGuiApplication>
+
+#include <QFontMetrics>
+
+#include <QRegularExpression>
+
 #include "RoomListModel.h"
 #include "core/AccountStore.h"
 #include "core/Blurhash.h"
@@ -759,6 +765,53 @@ void Account::declineInvite(const QString &roomId, const QJSValue &done)
 void Account::wipeLocalData()
 {
     m_outbox->clear();
+}
+
+QString Account::inlineImages(const QString &html, bool show, int emojiHeight) const
+{
+    if (!html.contains(u"<img"_s)) {
+        return html;
+    }
+    // gomuks puts a hidden link before each inline image, for browsers that can't show it; Qt's
+    // rich text can't hide it, and shows images by itself.
+    static const QRegularExpression fallback(uR"re(<a class="hicli-inline-img-fallback[^"]*"[^>]*>.*?</a>)re"_s);
+    static const QRegularExpression img(uR"re(<img\b([^>]*)>)re"_s);
+    static const QRegularExpression src(uR"re(\bsrc="_gomuks/media/([^/"]+)/([^?"]+)[^"]*")re"_s);
+    static const QRegularExpression alt(uR"re(\balt="([^"]*)")re"_s);
+    static const QRegularExpression style(uR"re(\bstyle="width: ([0-9.]+)px; height: ([0-9.]+)px;")re"_s);
+    QString out = html;
+    out.remove(fallback);
+    const int line = emojiHeight > 0 ? emojiHeight : QFontMetrics(QGuiApplication::font()).height();
+    QString result;
+    qsizetype last = 0;
+    auto it = img.globalMatch(out);
+    while (it.hasNext()) {
+        const QRegularExpressionMatch m = it.next();
+        result += QStringView(out).mid(last, m.capturedStart() - last);
+        last = m.capturedEnd();
+        const QString attributes = m.captured(1);
+        const QRegularExpressionMatch srcMatch = src.match(attributes);
+        const QString altText = alt.match(attributes).captured(1);
+        if (!show || !srcMatch.hasMatch()) {
+            result += altText; // already escaped by gomuks
+            continue;
+        }
+        const QUrl url = mediaUrl(u"mxc://"_s + srcMatch.captured(1) + u'/' + srcMatch.captured(2), false);
+        // Custom emoji are as tall as the text; other inline images keep gomuks' size.
+        int width = 0;
+        int height = line;
+        if (!attributes.contains(u"hicli-custom-emoji"_s)) {
+            const QRegularExpressionMatch size = style.match(attributes);
+            if (size.hasMatch()) {
+                width = qRound(size.captured(1).toDouble());
+                height = qRound(size.captured(2).toDouble());
+            }
+        }
+        result += u"<img src=\""_s + url.toString().toHtmlEscaped() + u"\" alt=\""_s + altText + u"\" height=\""_s + QString::number(height) + u'"'
+            + (width > 0 ? u" width=\""_s + QString::number(width) + u'"' : QString()) + u" style=\"vertical-align: middle\">"_s;
+    }
+    result += QStringView(out).mid(last);
+    return result;
 }
 
 QUrl Account::mediaUrl(const QString &mxc, bool encrypted, bool avatarThumbnail) const

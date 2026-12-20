@@ -83,11 +83,21 @@ Kirigami.Page {
         orientation: Qt.Horizontal
 
         // A one-pixel line, but grabbed anywhere within a few pixels of it.
-        handle: Rectangle {
+        // A 5 px bar with a line in the middle; grabbed a little beyond it.
+        handle: Item {
             id: splitHandle
-            implicitWidth: 1
-            color: QQC2.SplitHandle.pressed || QQC2.SplitHandle.hovered ? Kirigami.Theme.highlightColor
-                 : Kirigami.ColorUtils.linearInterpolation(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, Kirigami.Theme.frameContrast)
+            implicitWidth: 5
+            Rectangle {
+                anchors.fill: parent
+                color: Kirigami.Theme.backgroundColor
+            }
+            Rectangle {
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: splitHandle.QQC2.SplitHandle.pressed || splitHandle.QQC2.SplitHandle.hovered ? parent.width : 1
+                height: parent.height
+                color: splitHandle.QQC2.SplitHandle.pressed || splitHandle.QQC2.SplitHandle.hovered ? Kirigami.Theme.highlightColor
+                     : Kirigami.ColorUtils.linearInterpolation(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, Kirigami.Theme.frameContrast)
+            }
             containmentMask: Item {
                 x: (splitHandle.width - width) / 2
                 width: Kirigami.Units.largeSpacing * 2

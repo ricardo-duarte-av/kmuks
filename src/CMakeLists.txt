@@ -85,6 +85,8 @@ qt_add_qml_module(kmuks
         qml/InviteDialog.qml
         qml/LeaveRoomDialog.qml
         qml/MapPreview.qml
+        qml/AppSettingsPage.qml
+        qml/EventSourceWindow.qml
         qml/PreferenceList.qml
         qml/RoomPreferencesPage.qml
         qml/ThreadPage.qml

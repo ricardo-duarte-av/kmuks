@@ -83,6 +83,7 @@ QQC2.Control {
             topMargin: Kirigami.Units.smallSpacing
             boundsBehavior: Flickable.StopAtBounds
             QQC2.ScrollBar.vertical: QQC2.ScrollBar {
+                id: sectionsScroll
                 policy: QQC2.ScrollBar.AsNeeded
                 visible: bar.expanded && sections.contentHeight > sections.height
             }
@@ -102,7 +103,8 @@ QQC2.Control {
                 readonly property bool isSpace: section !== "home" && section !== "dms"
                 readonly property bool topLevel: isSpace && depth === 0
 
-                width: ListView.view.width
+                // Clear of the scroll bar, which would cover the subspaces' arrow.
+                width: ListView.view.width - (sectionsScroll.visible ? sectionsScroll.width : 0)
                 height: depth > 0 ? Kirigami.Units.gridUnit * 2.5 : Kirigami.Units.gridUnit * 3
                 padding: Kirigami.Units.smallSpacing
                 leftPadding: Kirigami.Units.smallSpacing + (bar.expanded ? depth * Kirigami.Units.gridUnit : depth * Kirigami.Units.smallSpacing)
@@ -135,7 +137,9 @@ QQC2.Control {
                         }
                         Components.Avatar {
                             anchors.centerIn: parent
-                            width: sectionDelegate.depth > 0 ? Kirigami.Units.iconSizes.smallMedium : Kirigami.Units.iconSizes.medium
+                            // Scaled like other avatars, within the bar.
+                            width: Math.min(parent.width, Math.round((sectionDelegate.depth > 0 ? Kirigami.Units.iconSizes.smallMedium : Kirigami.Units.iconSizes.medium)
+                                                                     * AppSettings.avatarScale / 100))
                             height: width
                             visible: sectionDelegate.iconName.length === 0
                             name: sectionDelegate.displayName
@@ -225,6 +229,16 @@ QQC2.Control {
                 text: i18nc("@action:inmenu", "Order Spaces…")
                 onTriggered: orderDialog.open()
             }
+            QQC2.MenuItem {
+                icon.name: "expand"
+                text: i18nc("@action:inmenu", "Expand All Subspaces")
+                onTriggered: bar.account.spaces.setAllExpanded(true)
+            }
+            QQC2.MenuItem {
+                icon.name: "collapse"
+                text: i18nc("@action:inmenu", "Collapse All Subspaces")
+                onTriggered: bar.account.spaces.setAllExpanded(false)
+            }
             QQC2.MenuSeparator {}
             QQC2.MenuItem {
                 icon.name: "view-list-tree"
@@ -273,6 +287,32 @@ QQC2.Control {
 
         Kirigami.Separator {
             Layout.fillWidth: true
+        }
+        // Expand or collapse every space's subspaces.
+        RowLayout {
+            Layout.fillWidth: true
+            visible: bar.expanded
+            spacing: 0
+            QQC2.ToolButton {
+                Layout.fillWidth: true
+                icon.name: "expand"
+                text: i18nc("@action:button", "Expand All Subspaces")
+                display: QQC2.AbstractButton.IconOnly
+                onClicked: bar.account.spaces.setAllExpanded(true)
+                QQC2.ToolTip.text: text
+                QQC2.ToolTip.visible: hovered
+                QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
+            }
+            QQC2.ToolButton {
+                Layout.fillWidth: true
+                icon.name: "collapse"
+                text: i18nc("@action:button", "Collapse All Subspaces")
+                display: QQC2.AbstractButton.IconOnly
+                onClicked: bar.account.spaces.setAllExpanded(false)
+                QQC2.ToolTip.text: text
+                QQC2.ToolTip.visible: hovered
+                QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
+            }
         }
         QQC2.ToolButton {
             Layout.fillWidth: true

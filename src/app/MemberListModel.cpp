@@ -118,6 +118,9 @@ QVariantMap MemberListModel::memberInfo(const QString &userId) const
     const bool self = m_account && userId == m_account->userId();
     return {
         {u"membership"_s, membership},
+        // Their profile in this room (may differ from their global one).
+        {u"roomDisplayName"_s, member ? member->content.value(u"displayname"_s).toString() : QString()},
+        {u"roomAvatarMxc"_s, member ? member->content.value(u"avatar_url"_s).toString() : QString()},
         {u"powerLevel"_s, theirs},
         {u"canKick"_s, !self && (membership == u"join"_s || membership == u"invite"_s) && own >= needed("kick", 50) && own > theirs},
         {u"canBan"_s, !self && membership != u"ban"_s && own >= needed("ban", 50) && own > theirs},

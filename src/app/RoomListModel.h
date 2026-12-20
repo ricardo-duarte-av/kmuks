@@ -172,6 +172,8 @@ public:
 
     /** Shows or hides the subspaces of @p spaceId. */
     Q_INVOKABLE void toggleExpanded(const QString &spaceId);
+    /** Shows (@p expanded) or hides the subspaces of every space, at every depth. */
+    Q_INVOKABLE void setAllExpanded(bool expanded);
     /**
      * Moves the top-level space @p spaceId to be the @p to-th top-level space (MSC3230 order,
      * kept in the space's account data).

@@ -2,6 +2,7 @@
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Dialogs as Dialogs
+import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import pt.aguiarvieira.kmuks
 
@@ -98,6 +99,9 @@ Kirigami.Page {
         contentWidth: Math.max(width, frame.width)
         contentHeight: Math.max(height, frame.height)
         boundsBehavior: Flickable.StopAtBounds
+        // Panned by the layer over it (the drag handler there), not by flicking.
+        interactive: false
+        readonly property bool pannable: contentWidth > width || contentHeight > height
 
         /** Zoom factor and rotation (a multiple of 90 degrees) of the picture. */
         property real zoom: 1
@@ -216,6 +220,26 @@ Kirigami.Page {
                 event.accepted = true
             }
         }
+        // Dragging moves a picture larger than the view.
+        DragHandler {
+            id: panHandler
+            target: null
+            enabled: flick.pannable
+            cursorShape: active ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+            property point start
+            onActiveChanged: if (active) start = Qt.point(flick.contentX, flick.contentY)
+            onTranslationChanged: {
+                if (!active) {
+                    return
+                }
+                flick.contentX = Math.max(0, Math.min(flick.contentWidth - flick.width, start.x - translation.x))
+                flick.contentY = Math.max(0, Math.min(flick.contentHeight - flick.height, start.y - translation.y))
+            }
+        }
+        HoverHandler {
+            enabled: flick.pannable
+            cursorShape: panHandler.active ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+        }
         TapHandler {
             onDoubleTapped: (eventPoint) => {
                 if (flick.fitted) {
@@ -223,6 +247,70 @@ Kirigami.Page {
                 } else {
                     flick.fit()
                 }
+            }
+        }
+    }
+
+    // The zoom: a slider (logarithmic, 5 % to 1000 %) and the value, editable.
+    footer: QQC2.ToolBar {
+        position: QQC2.ToolBar.Footer
+        contentItem: RowLayout {
+            spacing: Kirigami.Units.smallSpacing
+            Item {
+                Layout.fillWidth: true
+            }
+            QQC2.ToolButton {
+                icon.name: "zoom-out"
+                text: i18nc("@action:button", "Zoom Out")
+                display: QQC2.AbstractButton.IconOnly
+                onClicked: flick.zoomAt(flick.zoom / 1.25, flick.width / 2, flick.height / 2)
+            }
+            QQC2.Slider {
+                id: zoomSlider
+                Layout.preferredWidth: Kirigami.Units.gridUnit * 14
+                readonly property real minZoom: 0.05
+                readonly property real maxZoom: 10
+                from: 0
+                to: 1
+                // Position = log(zoom), so each doubling takes the same length.
+                value: Math.log(flick.zoom / minZoom) / Math.log(maxZoom / minZoom)
+                onMoved: flick.zoomAt(minZoom * Math.pow(maxZoom / minZoom, value), flick.width / 2, flick.height / 2)
+                Accessible.name: i18nc("@label:slider", "Zoom")
+            }
+            QQC2.ToolButton {
+                icon.name: "zoom-in"
+                text: i18nc("@action:button", "Zoom In")
+                display: QQC2.AbstractButton.IconOnly
+                onClicked: flick.zoomAt(flick.zoom * 1.25, flick.width / 2, flick.height / 2)
+            }
+            QQC2.TextField {
+                id: zoomField
+                Layout.preferredWidth: Kirigami.Units.gridUnit * 4
+                horizontalAlignment: TextInput.AlignRight
+                validator: DoubleValidator {
+                    bottom: 5
+                    top: 1000
+                    decimals: 1
+                    notation: DoubleValidator.StandardNotation
+                }
+                // Follows the zoom unless being edited.
+                text: Math.round(flick.zoom * 100).toString()
+                onActiveFocusChanged: if (!activeFocus) text = Qt.binding(() => Math.round(flick.zoom * 100).toString())
+                onAccepted: {
+                    const percent = Number.fromLocaleString(Qt.locale(), text)
+                    if (!isNaN(percent)) {
+                        flick.zoomAt(percent / 100, flick.width / 2, flick.height / 2)
+                    }
+                    text = Qt.binding(() => Math.round(flick.zoom * 100).toString())
+                    flick.forceActiveFocus()
+                }
+                Accessible.name: i18nc("@label:textbox", "Zoom, in percent")
+            }
+            QQC2.Label {
+                text: i18nc("@label percent sign", "%")
+            }
+            Item {
+                Layout.fillWidth: true
             }
         }
     }

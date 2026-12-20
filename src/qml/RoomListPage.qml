@@ -29,20 +29,48 @@ Kirigami.Page {
         accountMenu.popup(source, 0, source.height)
     }
 
-    // The page's own actions (the same as its tool bar's overflow menu).
+    // The account menu: accounts, settings, about.
     QQC2.Menu {
         id: accountMenu
-        Instantiator {
-            model: page.actions.filter(action => !action.separator)
-            delegate: QQC2.MenuItem {
-                required property var modelData
-                action: modelData
-                visible: modelData.visible
-                height: visible ? implicitHeight : 0
-            }
-            onObjectAdded: (index, object) => accountMenu.insertItem(index, object)
-            onObjectRemoved: (index, object) => accountMenu.removeItem(object)
+        QQC2.MenuItem {
+            text: i18nc("@action:inmenu", "Switch Account…")
+            icon.name: "system-users"
+            visible: AccountManager.count > 1
+            height: visible ? implicitHeight : 0
+            onTriggered: accountsDialog.open()
         }
+        QQC2.MenuItem {
+            text: i18nc("@action:inmenu", "Add Account…")
+            icon.name: "list-add-user"
+            onTriggered: applicationWindow().showLogin()
+        }
+        QQC2.MenuItem {
+            text: i18nc("@action:inmenu", "Remove This Account…")
+            icon.name: "list-remove-user"
+            onTriggered: removeDialog.open()
+        }
+        QQC2.MenuSeparator {}
+        QQC2.MenuItem {
+            text: i18nc("@action:inmenu", "kmuks Settings…")
+            icon.name: "configure"
+            onTriggered: applicationWindow().showAppSettings()
+        }
+        QQC2.MenuItem {
+            text: i18nc("@action:inmenu", "gomuks Preferences…")
+            icon.name: "view-list-details"
+            onTriggered: applicationWindow().showSettings()
+        }
+        QQC2.MenuSeparator {}
+        QQC2.MenuItem {
+            text: i18nc("@action:inmenu", "About kmuks")
+            icon.name: "help-about"
+            onTriggered: applicationWindow().showAbout()
+        }
+    }
+
+    Shortcut {
+        sequence: "Ctrl+,"
+        onActivated: applicationWindow().showSettings()
     }
 
     padding: 0
@@ -95,42 +123,6 @@ Kirigami.Page {
             icon.name: "find-location"
             displayHint: Kirigami.DisplayHint.AlwaysHide
             onTriggered: applicationWindow().mainView.openSidePanel(Qt.resolvedUrl("RoomDirectoryPage.qml"), { account: page.account })
-        },
-        Kirigami.Action {
-            separator: true
-            displayHint: Kirigami.DisplayHint.AlwaysHide
-        },
-        Kirigami.Action {
-            text: i18nc("@action:button", "Switch Account…")
-            icon.name: "system-users"
-            displayHint: Kirigami.DisplayHint.AlwaysHide
-            visible: AccountManager.count > 1
-            onTriggered: accountsDialog.open()
-        },
-        Kirigami.Action {
-            text: i18nc("@action:button", "Add Account…")
-            icon.name: "list-add-user"
-            displayHint: Kirigami.DisplayHint.AlwaysHide
-            onTriggered: applicationWindow().showLogin()
-        },
-        Kirigami.Action {
-            text: i18nc("@action:button", "Remove This Account")
-            icon.name: "list-remove-user"
-            displayHint: Kirigami.DisplayHint.AlwaysHide
-            onTriggered: removeDialog.open()
-        },
-        Kirigami.Action {
-            text: i18nc("@action:button", "Settings…")
-            icon.name: "configure"
-            displayHint: Kirigami.DisplayHint.AlwaysHide
-            shortcut: "Ctrl+,"
-            onTriggered: applicationWindow().showSettings()
-        },
-        Kirigami.Action {
-            text: i18nc("@action:button", "About kmuks")
-            icon.name: "help-about"
-            displayHint: Kirigami.DisplayHint.AlwaysHide
-            onTriggered: applicationWindow().showAbout()
         }
     ]
 
@@ -227,8 +219,8 @@ Kirigami.Page {
                         spacing: Kirigami.Units.largeSpacing
 
                         Components.Avatar {
-                            Layout.preferredWidth: Kirigami.Units.iconSizes.medium
-                            Layout.preferredHeight: Kirigami.Units.iconSizes.medium
+                            Layout.preferredWidth: Math.round(Kirigami.Units.iconSizes.medium * AppSettings.avatarScale / 100)
+                            Layout.preferredHeight: Layout.preferredWidth
                             name: delegate.displayName
                             source: delegate.isInvite && !page.pref("show_invite_avatars") ? "" : delegate.avatar
                             // The bridged network's logo, in the corner.
@@ -334,13 +326,47 @@ Kirigami.Page {
             implicitHeight: contentHeight
             model: AccountManager
             delegate: QQC2.ItemDelegate {
+                id: accountRow
                 required property var account
                 width: ListView.view.width
                 text: account.displayName || account.username
-                icon.name: account === AccountManager.activeAccount ? "checkmark" : ""
+                highlighted: account === AccountManager.activeAccount
                 onClicked: {
                     AccountManager.setActiveAccount(account)
                     accountsDialog.close()
+                }
+                contentItem: RowLayout {
+                    spacing: Kirigami.Units.largeSpacing
+                    Components.Avatar {
+                        Layout.preferredWidth: Kirigami.Units.iconSizes.medium
+                        Layout.preferredHeight: Kirigami.Units.iconSizes.medium
+                        name: accountRow.text
+                        source: accountRow.account.avatarMxc.length > 0 ? accountRow.account.mediaImageUrl(accountRow.account.avatarMxc) : ""
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 0
+                        QQC2.Label {
+                            Layout.fillWidth: true
+                            text: accountRow.text
+                            textFormat: Text.PlainText
+                            elide: Text.ElideRight
+                        }
+                        QQC2.Label {
+                            Layout.fillWidth: true
+                            text: accountRow.account.userId + " · " + accountRow.account.serverUrl
+                            textFormat: Text.PlainText
+                            elide: Text.ElideRight
+                            font: Kirigami.Theme.smallFont
+                            opacity: 0.7
+                        }
+                    }
+                    Kirigami.Icon {
+                        Layout.preferredWidth: Kirigami.Units.iconSizes.small
+                        Layout.preferredHeight: Kirigami.Units.iconSizes.small
+                        visible: accountRow.highlighted
+                        source: "checkmark"
+                    }
                 }
             }
         }

@@ -502,6 +502,26 @@ void SpaceListModel::toggleExpanded(const QString &spaceId)
     rebuild();
 }
 
+void SpaceListModel::setAllExpanded(bool expanded)
+{
+    m_expanded.clear();
+    if (expanded) {
+        QStringList pending = m_account->store()->topLevelSpaces();
+        while (!pending.isEmpty()) {
+            const QString space = pending.takeLast();
+            if (m_expanded.contains(space)) {
+                continue;
+            }
+            const QStringList children = subspaces(space);
+            if (!children.isEmpty()) {
+                m_expanded.insert(space);
+                pending << children;
+            }
+        }
+    }
+    rebuild();
+}
+
 int SpaceListModel::topLevelIndex(int row) const
 {
     // Rows before @p row that are top-level spaces.

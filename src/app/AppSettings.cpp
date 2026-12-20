@@ -56,4 +56,21 @@ void AppSettings::setMediaCacheMiB(int mib)
     group.sync();
     Q_EMIT mediaCacheMiBChanged();
 }
+
+int AppSettings::avatarScale() const
+{
+    return general().readEntry("AvatarScale", 125);
+}
+
+void AppSettings::setAvatarScale(int percent)
+{
+    percent = std::clamp(percent, 75, 200);
+    if (percent == avatarScale()) {
+        return;
+    }
+    KConfigGroup group = general();
+    group.writeEntry("AvatarScale", percent);
+    group.sync();
+    Q_EMIT avatarScaleChanged();
+}
 }

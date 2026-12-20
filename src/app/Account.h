@@ -169,6 +169,11 @@ public:
 
     /** `image://kmuks/<account>/<server>/<media>` for an mxc:// URI, or empty. */
     Q_INVOKABLE QUrl mediaImageUrl(const QString &mxc, bool avatarThumbnail = true) const;
+    /**
+     * gomuks' sanitised HTML with its inline images (`_gomuks/media/...`) made loadable here; with
+     * @p show false, their alt text instead. Custom emoji are @p emojiHeight tall (0: a line).
+     */
+    Q_INVOKABLE QString inlineImages(const QString &html, bool show = true, int emojiHeight = 0) const;
     /** Like mediaImageUrl, for media in an event (possibly end-to-end encrypted). */
     QUrl mediaUrl(const QString &mxc, bool encrypted, bool avatarThumbnail = false) const;
     /** Data to drop when the account is removed (the outbox). */
