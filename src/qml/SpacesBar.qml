@@ -68,6 +68,18 @@ QQC2.Control {
                         elide: Text.ElideRight
                         font.bold: true
                     }
+                    // The account menu (also on a click anywhere here).
+                    QQC2.ToolButton {
+                        id: accountMenuButton
+                        visible: bar.expanded
+                        icon.name: "overflow-menu"
+                        text: i18nc("@action:button", "Account Menu")
+                        display: QQC2.AbstractButton.IconOnly
+                        onClicked: bar.accountMenuRequested(accountButton)
+                        QQC2.ToolTip.text: text
+                        QQC2.ToolTip.visible: hovered
+                        QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
+                    }
                 }
             }
         }
@@ -108,6 +120,39 @@ QQC2.Control {
                         elide: Text.ElideRight
                         opacity: 0.8
                     }
+                }
+            }
+        }
+        // With several accounts, adding another is at hand too (and in the account menu).
+        QQC2.ItemDelegate {
+            id: addAccount
+            Layout.fillWidth: true
+            visible: AccountManager.count > 1
+            padding: Kirigami.Units.smallSpacing
+            text: i18nc("@action:button", "Add Account…")
+            onClicked: applicationWindow().showLogin()
+            QQC2.ToolTip.text: text
+            QQC2.ToolTip.visible: hovered && !bar.expanded
+            QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
+            contentItem: RowLayout {
+                spacing: Kirigami.Units.smallSpacing
+                Item {
+                    Layout.preferredWidth: Kirigami.Units.gridUnit * 3 - 2 * Kirigami.Units.smallSpacing
+                    Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
+                    Kirigami.Icon {
+                        anchors.centerIn: parent
+                        width: Kirigami.Units.iconSizes.small
+                        height: width
+                        source: "list-add-user"
+                    }
+                }
+                QQC2.Label {
+                    Layout.fillWidth: true
+                    visible: bar.expanded
+                    text: addAccount.text
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    opacity: 0.8
                 }
             }
         }
