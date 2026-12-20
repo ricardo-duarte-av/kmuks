@@ -159,6 +159,15 @@ public:
 
     Q_INVOKABLE bool isInvite(const QString &roomId) const;
 
+    /** Marks everything in @p roomId as read (its newest event) and clears "marked unread". */
+    Q_INVOKABLE void markRoomRead(const QString &roomId);
+    Q_INVOKABLE void setMarkedUnread(const QString &roomId, bool unread);
+    /** Adds or removes a room tag such as m.favourite or m.lowpriority. */
+    Q_INVOKABLE void setRoomTag(const QString &roomId, const QString &tag, bool on);
+    Q_INVOKABLE void leaveRoom(const QString &roomId, const QJSValue &done = {});
+    /** Tells the room we are typing (for @p timeoutMs), or that we stopped (0). */
+    Q_INVOKABLE void setTyping(const QString &roomId, int timeoutMs);
+
     /** Joins an invited room; @p done(error) runs with an empty error on success. */
     Q_INVOKABLE void acceptInvite(const QString &roomId, const QJSValue &done = {});
     Q_INVOKABLE void declineInvite(const QString &roomId, const QJSValue &done = {});

@@ -71,6 +71,7 @@ public:
         MediaEncryptedRole,
         ThumbnailUrlRole,
         DurationRole,
+        CanEditRole,
     };
     Q_ENUM(Roles)
 
@@ -112,6 +113,12 @@ public:
     Q_INVOKABLE void loadMore();
     /** Sends a text message (markdown, handled by gomuks), optionally as a reply. */
     Q_INVOKABLE void sendText(const QString &text, const QString &replyToEventId = {});
+    /** Replaces the text of one of our own messages. */
+    Q_INVOKABLE void editMessage(const QString &eventId, const QString &text);
+    /** Our newest message that can be edited: { eventId, text }, or an empty object. */
+    Q_INVOKABLE QVariantMap lastEditable() const;
+    /** The text to edit for @p eventId (its latest version). */
+    Q_INVOKABLE QString editableText(const QString &eventId) const;
     Q_INVOKABLE void react(const QString &eventId, const QString &key);
     Q_INVOKABLE void redact(const QString &eventId, const QString &reason = {});
     /** Marks the newest event as read, if it isn't already. */

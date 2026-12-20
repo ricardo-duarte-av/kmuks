@@ -330,7 +330,8 @@ QList<TimelineModel::Item> TimelineModel::frontItems() const
     // Newest first: messages gomuks has not accepted yet are the newest of all.
     const QList<OutboxEntry> queued = m_account->outbox()->entries(m_roomId);
     for (auto it = queued.crbegin(); it != queued.crend(); ++it) {
-        if (it->command == u"send_message"_s) {
+        const bool edit = it->params.value(u"relates_to"_s).toObject().value(u"rel_type"_s).toString() == u"m.replace"_s;
+        if (it->command == u"send_message"_s && !edit) {
             items.append({Item::Queued, 0, it->localId});
         }
     }
@@ -539,6 +540,47 @@ void TimelineModel::sendText(const QString &text, const QString &replyToEventId)
         }
     }
     m_account->outbox()->enqueue(m_roomId, u"send_message"_s, params);
+}
+
+void TimelineModel::editMessage(const QString &eventId, const QString &text)
+{
+    const QString trimmed = text.trimmed();
+    if (!m_account || eventId.isEmpty() || trimmed.isEmpty() || trimmed == editableText(eventId)) {
+        return;
+    }
+    m_account->outbox()->enqueue(m_roomId,
+                                 u"send_message"_s,
+                                 QJsonObject{
+                                     {u"room_id"_s, m_roomId},
+                                     {u"text"_s, trimmed},
+                                     {u"relates_to"_s, QJsonObject{{u"rel_type"_s, u"m.replace"_s}, {u"event_id"_s, eventId}}},
+                                     {u"mentions"_s, QJsonObject{{u"user_ids"_s, QJsonArray()}, {u"room"_s, false}}},
+                                 });
+}
+
+QString TimelineModel::editableText(const QString &eventId) const
+{
+    const RoomData *data = room();
+    const EventPtr event = data ? data->eventById(eventId) : nullptr;
+    return event ? resolveContent(*data, *event).body : QString();
+}
+
+QVariantMap TimelineModel::lastEditable() const
+{
+    if (!m_account) {
+        return {};
+    }
+    for (int i = m_frontCount; i < m_items.size(); ++i) {
+        const EventPtr event = eventFor(m_items[i]);
+        if (!event || event->sender != m_account->userId() || !event->eventId.startsWith(u'$')) {
+            continue;
+        }
+        const DisplayContent &display = content(m_items[i]);
+        if (display.kind == ItemKind::Text || display.kind == ItemKind::Emote || display.kind == ItemKind::Notice) {
+            return {{u"eventId"_s, event->eventId}, {u"text"_s, display.body}};
+        }
+    }
+    return {};
 }
 
 QString TimelineModel::ownReaction(const QString &eventId, const QString &key) const
@@ -1036,6 +1078,13 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
         return item.localId;
     case DecryptionErrorRole:
         return event ? event->decryptionError : QString();
+    case CanEditRole: {
+        if (!event || event->sender != m_account->userId() || !event->eventId.startsWith(u'$')) {
+            return false;
+        }
+        const ItemKind kind = content(item).kind;
+        return kind == ItemKind::Text || kind == ItemKind::Emote || kind == ItemKind::Notice;
+    }
     case MediaMxcRole:
         return content(item).media.mxc;
     case MediaEncryptedRole:
@@ -1088,6 +1137,7 @@ QHash<int, QByteArray> TimelineModel::roleNames() const
         {MediaEncryptedRole, "mediaEncrypted"},
         {ThumbnailUrlRole, "thumbnailUrl"},
         {DurationRole, "duration"},
+        {CanEditRole, "canEdit"},
     };
 }
 }

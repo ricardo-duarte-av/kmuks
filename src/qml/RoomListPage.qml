@@ -359,4 +359,27 @@ Kirigami.Page {
         ]
         onClosed: error = ""
     }
+
+    Kirigami.PromptDialog {
+        id: leaveDialog
+        property string roomId
+        property string roomName
+        title: i18nc("@title:dialog", "Leave Room")
+        subtitle: i18n("Leave %1? You will need an invitation to come back if the room is private.", roomName)
+        standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
+        onAccepted: {
+            const roomId = leaveDialog.roomId
+            page.account.leaveRoom(roomId, error => {
+                if (error.length > 0) {
+                    applicationWindow().showPassiveNotification(i18n("Could not leave the room: %1", error))
+                } else if (page.currentRoomId === roomId) {
+                    const stack = applicationWindow().pageStack
+                    while (stack.depth > 1) {
+                        stack.pop()
+                    }
+                    page.currentRoomId = ""
+                }
+            })
+        }
+    }
 }

@@ -15,6 +15,8 @@ Kirigami.ScrollablePage {
 
     /** The message being replied to, if any: { eventId, senderName, text }. */
     property var replyTo: null
+    /** The message being edited, if any: { eventId, text }. */
+    property var editing: null
 
     title: timeline.roomName
     // The timeline scrolls inside; the page keeps the composer fixed below it.
@@ -22,8 +24,27 @@ Kirigami.ScrollablePage {
     padding: 0
 
     function startReply(eventId, senderName, text) {
+        page.cancelEdit()
         page.replyTo = { eventId: eventId, senderName: senderName, text: text }
         composer.forceActiveFocus()
+    }
+
+    function startEdit(eventId) {
+        if (eventId.length === 0) {
+            return
+        }
+        page.replyTo = null
+        page.editing = { eventId: eventId, text: timeline.editableText(eventId), draft: composer.text }
+        composer.text = page.editing.text
+        composer.cursorPosition = composer.length
+        composer.forceActiveFocus()
+    }
+
+    function cancelEdit() {
+        if (page.editing) {
+            composer.text = page.editing.draft
+            page.editing = null
+        }
     }
 
     function send() {
@@ -31,8 +52,16 @@ Kirigami.ScrollablePage {
         if (text.trim().length === 0) {
             return
         }
+        if (page.editing) {
+            timeline.editMessage(page.editing.eventId, text)
+            page.editing = null
+            composer.clear()
+            typingNotifier.stop()
+            return
+        }
         timeline.sendText(text, page.replyTo ? page.replyTo.eventId : "")
         composer.clear()
+        typingNotifier.stop()
         page.replyTo = null
         list.stickToBottom = true
         list.positionViewAtBeginning()
@@ -45,7 +74,10 @@ Kirigami.ScrollablePage {
         }
     }
     onVisibleChanged: updateVisibleRoom()
-    Component.onDestruction: AccountManager.clearVisibleRoom(page.account, page.roomId)
+    Component.onDestruction: {
+        typingNotifier.stop()
+        AccountManager.clearVisibleRoom(page.account, page.roomId)
+    }
 
     function markReadIfVisible() {
         if (Qt.application.state === Qt.ApplicationActive && page.isCurrentPage && list.atYEnd) {
@@ -116,6 +148,7 @@ Kirigami.ScrollablePage {
             account: page.account
             timeline: timeline
             onReplyRequested: (eventId, senderName, text) => page.startReply(eventId, senderName, text)
+            onEditRequested: eventId => page.startEdit(eventId)
         }
 
         // Older messages are above: fetch more when getting close to the top.
@@ -171,6 +204,34 @@ Kirigami.ScrollablePage {
             icon.name: "dialog-messages"
             text: i18nc("@info", "No messages yet")
         }
+    }
+
+    // Typing notifications: renewed while typing, withdrawn when the text is sent or cleared.
+    QtObject {
+        id: typingNotifier
+        property bool active: false
+        property double lastSent: 0
+        function typing() {
+            const now = Date.now()
+            if (!active || now - lastSent > 15000) {
+                page.account.setTyping(page.roomId, 20000)
+                active = true
+                lastSent = now
+            }
+            idleTimer.restart()
+        }
+        function stop() {
+            idleTimer.stop()
+            if (active) {
+                page.account.setTyping(page.roomId, 0)
+                active = false
+            }
+        }
+    }
+    Timer {
+        id: idleTimer
+        interval: 5000
+        onTriggered: typingNotifier.stop()
     }
 
     function sendFiles(urls) {
@@ -269,6 +330,28 @@ Kirigami.ScrollablePage {
 
             RowLayout {
                 Layout.fillWidth: true
+                visible: page.editing !== null
+                spacing: Kirigami.Units.smallSpacing
+                Kirigami.Icon {
+                    Layout.preferredWidth: Kirigami.Units.iconSizes.small
+                    Layout.preferredHeight: Kirigami.Units.iconSizes.small
+                    source: "document-edit"
+                }
+                QQC2.Label {
+                    Layout.fillWidth: true
+                    text: i18nc("@info", "Editing message")
+                    font.bold: true
+                }
+                QQC2.ToolButton {
+                    icon.name: "dialog-cancel"
+                    text: i18nc("@action:button", "Cancel editing")
+                    display: QQC2.AbstractButton.IconOnly
+                    onClicked: page.cancelEdit()
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
                 visible: page.replyTo !== null
                 spacing: Kirigami.Units.smallSpacing
 
@@ -334,9 +417,29 @@ Kirigami.ScrollablePage {
                                     && !(event.modifiers & Qt.ShiftModifier)) {
                                 page.send()
                                 event.accepted = true
+                            } else if (event.key === Qt.Key_Escape && page.editing) {
+                                page.cancelEdit()
+                                event.accepted = true
                             } else if (event.key === Qt.Key_Escape && page.replyTo) {
                                 page.replyTo = null
                                 event.accepted = true
+                            } else if (event.key === Qt.Key_Up && composer.length === 0 && !page.editing) {
+                                // Up in an empty composer edits our last message, as in most chat apps.
+                                const last = timeline.lastEditable()
+                                if (last.eventId) {
+                                    page.startEdit(last.eventId)
+                                    event.accepted = true
+                                }
+                            }
+                        }
+                        onTextChanged: {
+                            if (page.editing) {
+                                return
+                            }
+                            if (length > 0) {
+                                typingNotifier.typing()
+                            } else {
+                                typingNotifier.stop()
                             }
                         }
                     }

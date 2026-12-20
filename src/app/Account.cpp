@@ -185,6 +185,67 @@ bool Account::isInvite(const QString &roomId) const
     return m_store->invites().contains(roomId) && !m_store->room(roomId);
 }
 
+void Account::markRoomRead(const QString &roomId)
+{
+    const RoomData *room = m_store->room(roomId);
+    if (!room) {
+        return;
+    }
+    if (room->meta.markedUnread) {
+        setMarkedUnread(roomId, false);
+    }
+    for (auto it = room->timeline.crbegin(); it != room->timeline.crend(); ++it) {
+        const EventPtr event = room->event(it->eventRowId);
+        if (event && event->eventId.startsWith(u'$')) {
+            markRead(roomId, event->eventId);
+            return;
+        }
+    }
+    if (const EventPtr preview = room->event(room->meta.previewEventRowId); preview && preview->eventId.startsWith(u'$')) {
+        markRead(roomId, preview->eventId);
+    }
+}
+
+void Account::setMarkedUnread(const QString &roomId, bool unread)
+{
+    m_exec->exec(u"set_account_data"_s,
+                 QJsonObject{{u"room_id"_s, roomId}, {u"type"_s, u"m.marked_unread"_s}, {u"content"_s, QJsonObject{{u"unread"_s, unread}}}},
+                 ExecMode::Write,
+                 this,
+                 [](const ExecResult &) { });
+}
+
+void Account::setRoomTag(const QString &roomId, const QString &tag, bool on)
+{
+    const RoomData *room = m_store->room(roomId);
+    if (!room) {
+        return;
+    }
+    QJsonObject tags = room->accountData.value(u"m.tag"_s).value(u"tags"_s).toObject();
+    if (on) {
+        tags.insert(tag, QJsonObject());
+        // A room is either a favourite or low priority.
+        tags.remove(tag == u"m.favourite"_s ? u"m.lowpriority"_s : tag == u"m.lowpriority"_s ? u"m.favourite"_s : QString());
+    } else {
+        tags.remove(tag);
+    }
+    m_exec->exec(u"set_account_data"_s,
+                 QJsonObject{{u"room_id"_s, roomId}, {u"type"_s, u"m.tag"_s}, {u"content"_s, QJsonObject{{u"tags"_s, tags}}}},
+                 ExecMode::Write,
+                 this,
+                 [](const ExecResult &) { });
+}
+
+void Account::leaveRoom(const QString &roomId, const QJSValue &done)
+{
+    declineInvite(roomId, done);
+}
+
+void Account::setTyping(const QString &roomId, int timeoutMs)
+{
+    m_exec->exec(u"set_typing"_s, QJsonObject{{u"room_id"_s, roomId}, {u"timeout"_s, timeoutMs}}, ExecMode::Write, this, [](const ExecResult &) { });
+}
+
 void Account::acceptInvite(const QString &roomId, const QJSValue &done)
 {
     m_exec->exec(u"join_room"_s, QJsonObject{{u"room_id_or_alias"_s, roomId}}, ExecMode::Write, this, [done](const ExecResult &result) {

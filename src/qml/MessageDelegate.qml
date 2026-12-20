@@ -47,7 +47,10 @@ QQC2.Control {
     required property url thumbnailUrl
     required property string duration
 
+    required property bool canEdit
+
     signal replyRequested(string eventId, string senderName, string text)
+    signal editRequested(string eventId)
 
     readonly property bool isState: kind === "state"
     readonly property bool isMedia: kind === "image" || kind === "sticker"
@@ -463,6 +466,13 @@ QQC2.Control {
             icon.name: "mail-reply-sender"
             text: i18nc("@action:inmenu", "Reply")
             onTriggered: root.replyRequested(root.eventId, root.senderName, root.plainText)
+        }
+        QQC2.MenuItem {
+            visible: root.canEdit
+            height: visible ? implicitHeight : 0
+            icon.name: "document-edit"
+            text: i18nc("@action:inmenu", "Edit")
+            onTriggered: root.editRequested(root.eventId)
         }
         QQC2.Menu {
             title: i18nc("@action:inmenu", "React")
