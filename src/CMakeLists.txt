@@ -37,6 +37,7 @@ qt_add_qml_module(kmuks
     VERSION 1.0
     SOURCES
         app/Account.cpp app/Account.h
+        app/RoomSettings.cpp app/RoomSettings.h
         app/AccountManager.cpp app/AccountManager.h
         app/MediaImageProvider.cpp app/MediaImageProvider.h
         app/RoomListModel.cpp app/RoomListModel.h
@@ -74,6 +75,7 @@ qt_add_qml_module(kmuks
         qml/EditHistoryDialog.qml
         qml/CreatePollDialog.qml
         qml/LinkPreview.qml
+        qml/RoomSettingsPage.qml
         qml/PreferenceList.qml
         qml/RoomPreferencesPage.qml
         qml/ThreadPage.qml

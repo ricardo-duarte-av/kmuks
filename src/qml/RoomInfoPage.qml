@@ -81,22 +81,65 @@ Kirigami.ScrollablePage {
             }
         }
 
-        QQC2.Button {
+        Flow {
+            Layout.fillWidth: true
             Layout.leftMargin: Kirigami.Units.largeSpacing
-            icon.name: "configure"
-            text: i18nc("@action:button", "Preferences for This Room…")
-            onClicked: applicationWindow().mainView.pushSidePanel(roomPrefsComponent, {
-                account: page.account,
-                roomId: page.roomId,
-                roomName: page.timeline.roomName
-            })
+            Layout.rightMargin: Kirigami.Units.largeSpacing
+            spacing: Kirigami.Units.smallSpacing
+            QQC2.Button {
+                icon.name: "configure"
+                text: i18nc("@action:button", "Room Settings…")
+                onClicked: applicationWindow().mainView.pushSidePanel(roomSettingsComponent, {
+                    account: page.account,
+                    roomId: page.roomId
+                })
+            }
+            QQC2.Button {
+                icon.name: "view-list-details"
+                text: i18nc("@action:button", "Preferences…")
+                onClicked: applicationWindow().mainView.pushSidePanel(roomPrefsComponent, {
+                    account: page.account,
+                    roomId: page.roomId,
+                    roomName: page.timeline.roomName
+                })
+            }
+            QQC2.Button {
+                visible: settings.canInvite
+                icon.name: "list-add-user"
+                text: i18nc("@action:button", "Invite…")
+                onClicked: invitePrompt.open()
+            }
+            QQC2.Button {
+                icon.name: "system-log-out"
+                text: i18nc("@action:button", "Leave Room…")
+                onClicked: leavePrompt.open()
+            }
         }
 
-        QQC2.Switch {
+        RowLayout {
             Layout.leftMargin: Kirigami.Units.largeSpacing
-            text: i18nc("@option:check", "Mute notifications")
-            checked: page.account.isMuted(page.roomId)
-            onToggled: page.account.setMuted(page.roomId, checked)
+            Layout.rightMargin: Kirigami.Units.largeSpacing
+            spacing: Kirigami.Units.smallSpacing
+            QQC2.Label {
+                text: i18nc("@label:listbox", "Notifications:")
+            }
+            QQC2.ComboBox {
+                Layout.fillWidth: true
+                textRole: "text"
+                valueRole: "value"
+                model: [
+                    { value: "default", text: i18nc("@item:inlistbox", "Default") },
+                    { value: "all", text: i18nc("@item:inlistbox", "All messages") },
+                    { value: "mentions", text: i18nc("@item:inlistbox", "Mentions and keywords") },
+                    { value: "mute", text: i18nc("@item:inlistbox", "Mute") },
+                ]
+                currentIndex: Math.max(0, indexOfValue(settings.notificationLevel))
+                onActivated: settings.setNotificationLevel(currentValue, error => {
+                    if (error) {
+                        applicationWindow().showPassiveNotification(i18nc("@info", "Could not change the notifications: %1", error))
+                    }
+                })
+            }
         }
 
         RowLayout {
@@ -144,6 +187,73 @@ Kirigami.ScrollablePage {
     TextEdit {
         id: clipboard
         visible: false
+    }
+
+    RoomSettings {
+        id: settings
+        account: page.account
+        roomId: page.roomId
+    }
+
+    Kirigami.PromptDialog {
+        id: invitePrompt
+        property string error: ""
+        title: i18nc("@title:dialog", "Invite to %1", page.timeline.roomName)
+        standardButtons: Kirigami.Dialog.Cancel
+        onOpened: {
+            inviteField.text = ""
+            error = ""
+            inviteField.forceActiveFocus()
+        }
+        customFooterActions: Kirigami.Action {
+            text: i18nc("@action:button", "Invite")
+            icon.name: "list-add-user"
+            enabled: /^@[^:\s]+:\S+$/.test(inviteField.text.trim())
+            onTriggered: settings.invite(inviteField.text.trim(), error => {
+                if (error) {
+                    invitePrompt.error = error
+                } else {
+                    invitePrompt.close()
+                    applicationWindow().showPassiveNotification(i18nc("@info", "Invited %1", inviteField.text.trim()))
+                }
+            })
+        }
+        ColumnLayout {
+            QQC2.TextField {
+                id: inviteField
+                Layout.fillWidth: true
+                placeholderText: i18nc("@info:placeholder", "@name:server")
+                Accessible.name: i18nc("@label:textbox", "Matrix ID")
+            }
+            QQC2.Label {
+                Layout.fillWidth: true
+                visible: invitePrompt.error.length > 0
+                text: invitePrompt.error
+                color: Kirigami.Theme.negativeTextColor
+                wrapMode: Text.Wrap
+            }
+        }
+    }
+
+    Kirigami.PromptDialog {
+        id: leavePrompt
+        title: i18nc("@title:dialog", "Leave %1?", page.timeline.roomName)
+        subtitle: settings.joinRule === "public" ? i18nc("@info", "You can come back later.")
+                                                 : i18nc("@info", "To come back you may need to be invited again.")
+        standardButtons: Kirigami.Dialog.Cancel
+        customFooterActions: Kirigami.Action {
+            text: i18nc("@action:button", "Leave")
+            icon.name: "system-log-out"
+            onTriggered: {
+                leavePrompt.close()
+                page.account.leaveRoom(page.roomId, error => {
+                    if (error) {
+                        applicationWindow().showPassiveNotification(i18nc("@info", "Could not leave: %1", error))
+                    }
+                })
+                applicationWindow().mainView.closeSidePanel()
+            }
+        }
     }
 
     ListView {
@@ -225,5 +335,10 @@ Kirigami.ScrollablePage {
     Component {
         id: roomPrefsComponent
         RoomPreferencesPage {}
+    }
+
+    Component {
+        id: roomSettingsComponent
+        RoomSettingsPage {}
     }
 }

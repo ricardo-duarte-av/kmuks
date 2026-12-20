@@ -2,6 +2,7 @@
 #pragma once
 
 #include <QHash>
+#include <QJSValue>
 #include <QObject>
 #include <QPointer>
 #include <QQmlEngine>
@@ -43,6 +44,11 @@ public:
      * fetched(), for playing it here.
      */
     Q_INVOKABLE QString fetch(const QString &mxc, bool encrypted, const QString &fileName);
+    /**
+     * Uploads @p file unencrypted (an avatar), pictures over 1024 px scaled down first:
+     * @p done(mxc, error).
+     */
+    Q_INVOKABLE void uploadPublic(const QUrl &file, const QJSValue &done);
     /** Downloads an attachment to @p target (a local file URL). */
     Q_INVOKABLE QString save(const QString &mxc, bool encrypted, const QUrl &target);
     /** Uploads @p file and sends it to @p roomId, with an optional caption. */

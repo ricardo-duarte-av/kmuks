@@ -509,7 +509,18 @@ QString AccountStore::directChatWith(const QString &userId) const
 
 bool AccountStore::isRoomMuted(const QString &roomId) const
 {
-    const QJsonArray rules = m_accountData.value(u"m.push_rules"_s).value(u"global"_s).toObject().value(u"room"_s).toArray();
+    const QJsonObject global = m_accountData.value(u"m.push_rules"_s).value(u"global"_s).toObject();
+    // Muted entirely: an override rule for the room that does nothing.
+    for (const QJsonValue &value : global.value(u"override"_s).toArray()) {
+        const QJsonObject rule = value.toObject();
+        if (rule.value(u"rule_id"_s).toString() == roomId && rule.value(u"enabled"_s).toBool(true)) {
+            const QJsonArray actions = rule.value(u"actions"_s).toArray();
+            if (actions.isEmpty() || actions.contains(u"dont_notify"_s)) {
+                return true;
+            }
+        }
+    }
+    const QJsonArray rules = global.value(u"room"_s).toArray();
     for (const QJsonValue &value : rules) {
         const QJsonObject rule = value.toObject();
         if (rule.value(u"rule_id"_s).toString() != roomId || !rule.value(u"enabled"_s).toBool(true)) {

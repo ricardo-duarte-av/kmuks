@@ -617,6 +617,7 @@ QQC2.Control {
                 // A shared location: where it is, and a way to see it on a map.
                 QQC2.Control {
                     visible: root.kind === "location" && !!root.location
+                    Layout.fillWidth: true
                     Layout.maximumWidth: Kirigami.Units.gridUnit * 24
                     padding: Kirigami.Units.largeSpacing
                     background: Rectangle {
@@ -631,6 +632,7 @@ QQC2.Control {
                             Layout.preferredHeight: Kirigami.Units.iconSizes.medium
                         }
                         ColumnLayout {
+                            Layout.fillWidth: true
                             spacing: 0
                             QQC2.Label {
                                 Layout.fillWidth: true
@@ -647,6 +649,9 @@ QQC2.Control {
                         }
                         QQC2.Button {
                             text: i18nc("@action:button", "Open Map")
+                            display: parent.width < Kirigami.Units.gridUnit * 16 ? QQC2.AbstractButton.IconOnly : QQC2.AbstractButton.TextBesideIcon
+                            QQC2.ToolTip.text: text
+                            QQC2.ToolTip.visible: hovered && display === QQC2.AbstractButton.IconOnly
                             icon.name: "map-flat"
                             onClicked: Qt.openUrlExternally("https://www.openstreetmap.org/?mlat=%1&mlon=%2#map=16/%1/%2"
                                                             .arg(root.location.latitude).arg(root.location.longitude))

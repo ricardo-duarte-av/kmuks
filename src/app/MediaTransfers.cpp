@@ -137,6 +137,46 @@ QString MediaTransfers::save(const QString &mxc, bool encrypted, const QUrl &tar
     return download(mxc, encrypted, target.toLocalFile(), false);
 }
 
+void MediaTransfers::uploadPublic(const QUrl &file, const QJSValue &done)
+{
+    const QString path = file.toLocalFile();
+    const QString mime = QMimeDatabase().mimeTypeForFile(path).name();
+    std::shared_ptr<QIODevice> device;
+    QString uploadMime = mime;
+    QString name = QFileInfo(path).fileName();
+    QImage image;
+    if (mime.startsWith(u"image/"_s) && mime != u"image/gif"_s && image.load(path) && qMax(image.width(), image.height()) > 1024) {
+        // Avatars are shown small: no need to send a camera's full picture.
+        auto buffer = std::make_shared<QBuffer>();
+        buffer->open(QIODevice::WriteOnly);
+        image.scaled(1024, 1024, Qt::KeepAspectRatio, Qt::SmoothTransformation).save(buffer.get(), "PNG");
+        buffer->close();
+        buffer->open(QIODevice::ReadOnly);
+        device = buffer;
+        uploadMime = u"image/png"_s;
+        name = QFileInfo(path).completeBaseName() + u".png"_s;
+    } else {
+        auto f = std::make_shared<QFile>(path);
+        if (!f->open(QIODevice::ReadOnly)) {
+            QJSValue callback = done;
+            if (callback.isCallable()) {
+                callback.call({QJSValue(QString()), QJSValue(f->errorString())});
+            }
+            return;
+        }
+        device = f;
+    }
+    const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    m_transfers.insert(id, {});
+    upload(id, device, uploadMime, name, false, false, [this, id, done](const QJsonObject &content, const QString &error) {
+        m_transfers.remove(id);
+        QJSValue callback = done;
+        if (callback.isCallable()) {
+            callback.call({QJSValue(content.value(u"url"_s).toString()), QJSValue(error)});
+        }
+    });
+}
+
 QString MediaTransfers::download(const QString &mxc, bool encrypted, const QString &path, bool openWhenDone)
 {
     const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);

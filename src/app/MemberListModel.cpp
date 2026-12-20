@@ -118,6 +118,9 @@ QVariantMap MemberListModel::memberInfo(const QString &userId) const
         {u"canBan"_s, !self && membership != u"ban"_s && own >= needed("ban", 50) && own > theirs},
         {u"canUnban"_s, membership == u"ban"_s && own >= needed("ban", 50)},
         {u"canInvite"_s, membership != u"join"_s && membership != u"invite"_s && membership != u"ban"_s && own >= needed("invite", 0)},
+        // Others' roles only below one's own (one's own down, too); v12 creators have none to change.
+        {u"canChangeRole"_s, m_account && canSendState(*room, m_account->userId(), u"m.room.power_levels"_s) && theirs < 150 && (self || own > theirs)},
+        {u"maxRoleLevel"_s, qMin(own, 100)},
     };
 }
 

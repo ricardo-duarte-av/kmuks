@@ -120,6 +120,22 @@ Kirigami.ScrollablePage {
         }
     }
 
+    RoomSettings {
+        id: roomSettings
+        account: page.account
+        roomId: page.roomId
+    }
+
+    function setRole(level) {
+        page.busyWith = "role"
+        roomSettings.setUserPowerLevel(page.userId, level, error => {
+            page.busyWith = ""
+            if (error) {
+                applicationWindow().showPassiveNotification(i18nc("@info", "Could not change the role: %1", error))
+            }
+        })
+    }
+
     function setMembership(action, reason) {
         page.busyWith = action
         page.account.exec("set_membership", { action: action, room_id: page.roomId, user_id: page.userId, reason: reason }, true, error => {
@@ -262,7 +278,42 @@ Kirigami.ScrollablePage {
         }
         FormCard.FormCard {
             id: moderation
-            visible: page.info.canInvite || page.info.canKick || page.info.canBan || page.info.canUnban || false
+            visible: page.info.canInvite || page.info.canKick || page.info.canBan || page.info.canUnban || page.info.canChangeRole || false
+            FormCard.FormComboBoxDelegate {
+                id: role
+                visible: page.info.canChangeRole || false
+                readonly property int level: page.info.powerLevel || 0
+                readonly property var levels: {
+                    const all = [
+                        { value: 0, text: i18nc("@item:inlistbox", "Member") },
+                        { value: 50, text: i18nc("@item:inlistbox", "Moderator") },
+                        { value: 100, text: i18nc("@item:inlistbox", "Administrator") },
+                    ].filter(l => l.value <= (page.info.maxRoleLevel || 0) || l.value === level)
+                    if (!all.some(l => l.value === level)) {
+                        all.push({ value: level, text: i18nc("@item:inlistbox", "Custom (%1)", level) })
+                    }
+                    return all
+                }
+                text: i18nc("@label:listbox", "Role")
+                textRole: "text"
+                valueRole: "value"
+                model: levels
+                currentIndex: Math.max(0, indexOfValue(level))
+                enabled: page.busyWith.length === 0
+                onActivated: {
+                    const wanted = currentValue
+                    if (wanted === level) {
+                        return
+                    }
+                    if (page.isSelf && wanted < level) {
+                        demotePrompt.wanted = wanted
+                        demotePrompt.open()
+                        currentIndex = Math.max(0, indexOfValue(level))
+                        return
+                    }
+                    page.setRole(wanted)
+                }
+            }
             FormCard.FormButtonDelegate {
                 visible: page.info.canInvite || false
                 icon.name: "list-add-user"
@@ -290,6 +341,21 @@ Kirigami.ScrollablePage {
                 text: i18nc("@action:button", "Lift Ban")
                 enabled: page.busyWith.length === 0
                 onClicked: page.setMembership("unban", "")
+            }
+        }
+
+        Kirigami.PromptDialog {
+            id: demotePrompt
+            property int wanted: 0
+            title: i18nc("@title:dialog", "Lower Your Own Role?")
+            subtitle: i18nc("@info", "You won't be able to take it back unless someone else gives it to you again.")
+            standardButtons: Kirigami.Dialog.Cancel
+            customFooterActions: Kirigami.Action {
+                text: i18nc("@action:button", "Lower It")
+                onTriggered: {
+                    demotePrompt.close()
+                    page.setRole(demotePrompt.wanted)
+                }
             }
         }
 
