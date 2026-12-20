@@ -64,21 +64,40 @@ QQC2.Popup {
         ListView {
             id: tabs
             Layout.fillWidth: true
-            Layout.preferredHeight: Kirigami.Units.iconSizes.medium + Kirigami.Units.smallSpacing * 2
+            // Room below the buttons for the scroll bar, which would cover them otherwise.
+            Layout.preferredHeight: Kirigami.Units.iconSizes.medium + Kirigami.Units.smallSpacing
+                                    + (tabsBar.visible ? tabsBar.height + 2 : 0)
             visible: search.text.length === 0 && count > 1
             orientation: ListView.Horizontal
             clip: true
             spacing: 2
             model: pickerModel.categories
             boundsBehavior: Flickable.StopAtBounds
+            // The wheel scrolls the row sideways (from a layer over it: the list takes the wheel
+            // for itself, vertically, otherwise).
+            Item {
+                parent: tabs
+                anchors.fill: parent
+                z: 1
+                WheelHandler {
+                    target: null
+                    acceptedDevices: PointerDevice.AllDevices
+                    onWheel: event => {
+                        const delta = event.angleDelta.y !== 0 ? event.angleDelta.y : event.angleDelta.x
+                        tabs.contentX = Math.max(0, Math.min(tabs.contentWidth - tabs.width, tabs.contentX - delta))
+                        event.accepted = true
+                    }
+                }
+            }
             QQC2.ScrollBar.horizontal: QQC2.ScrollBar {
+                id: tabsBar
                 policy: QQC2.ScrollBar.AsNeeded
             }
             delegate: QQC2.ToolButton {
                 required property int index
                 required property var modelData
                 width: height
-                height: ListView.view.height - Kirigami.Units.smallSpacing
+                height: Kirigami.Units.iconSizes.medium + Kirigami.Units.smallSpacing
                 checkable: true
                 checked: pickerModel.category === index
                 onClicked: pickerModel.category = index

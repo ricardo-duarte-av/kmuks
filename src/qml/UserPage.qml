@@ -26,7 +26,35 @@ Kirigami.ScrollablePage {
     signal mentionRequested(string userId, string displayName)
 
     readonly property bool isSelf: userId === account.userId
+    /** Their global profile: every field (MSC4133), as gomuks gives it. */
     property var profile: ({})
+    /** Their biography, as HTML gomuks made safe. */
+    property string bioHtml: ""
+    property string avatarFetch: ""
+    property url avatarFile: ""
+    readonly property var status: profile["m.status"] && typeof profile["m.status"] === "object" ? profile["m.status"] : null
+    readonly property string bannerMxc: typeof profile["chat.commet.profile_banner"] === "string" ? profile["chat.commet.profile_banner"] : ""
+    /** Fields shown in their own way; the rest are listed as they are. */
+    readonly property var knownFields: ["displayname", "avatar_url", "io.fsky.nyx.pronouns", "m.pronouns", "com.girlkisserwx.pronouns",
+        "m.tz", "us.cloke.msc4175.tz", "gay.fomx.biography", "m.status", "chat.commet.profile_banner"]
+    readonly property var otherFields: Object.keys(profile).filter(key => knownFields.indexOf(key) < 0).sort()
+        .map(key => ({ key: key, value: fieldText(profile[key]) }))
+
+    function fieldText(value) {
+        if (value === null || value === undefined) {
+            return "null"
+        }
+        return typeof value === "string" ? value : JSON.stringify(value)
+    }
+
+    Connections {
+        target: page.avatarFetch.length > 0 ? page.account.transfers : null
+        function onFetched(transferId, file, error) {
+            if (transferId === page.avatarFetch && file.toString().length > 0) {
+                page.avatarFile = file
+            }
+        }
+    }
     property var info: members ? members.memberInfo(userId) : ({})
     property bool ignored: account.isIgnored(userId)
     property var mutualRooms: []
@@ -58,12 +86,19 @@ Kirigami.ScrollablePage {
     function load() {
         page.account.exec("get_profile", { user_id: page.userId }, false, (error, data) => {
             if (error.length === 0 && data) {
-                page.profile = data
-                if (!page.displayName && data.displayname) {
-                    page.displayName = data.displayname
+                // {profile: {...all their profile fields}, bio: {html}}
+                const profile = data.profile || {}
+                page.profile = profile
+                page.bioHtml = data.bio && data.bio.html ? data.bio.html : ""
+                if (!page.displayName && profile.displayname) {
+                    page.displayName = profile.displayname
                 }
-                if (page.avatar.toString().length === 0 && data.avatar_url) {
-                    page.avatar = page.account.mediaImageUrl(data.avatar_url)
+                if (page.avatar.toString().length === 0 && profile.avatar_url) {
+                    page.avatar = page.account.mediaImageUrl(profile.avatar_url)
+                }
+                if (profile.avatar_url && profile.avatar_url.startsWith("mxc://")) {
+                    // The whole picture, to play an animated one.
+                    page.avatarFetch = page.account.transfers.fetch(profile.avatar_url, false, "avatar")
                 }
             }
         })
@@ -109,8 +144,11 @@ Kirigami.ScrollablePage {
 
     /** Pronouns (MSC4247) and time zone (MSC4175), if their profile has them. */
     readonly property string pronouns: {
-        const list = profile["io.fsky.nyx.pronouns"] || profile["m.pronouns"]
-        return Array.isArray(list) ? list.map(p => p.summary).filter(s => !!s).join(", ") : ""
+        let list = profile["io.fsky.nyx.pronouns"] || profile["m.pronouns"] || profile["com.girlkisserwx.pronouns"]
+        if (list && !Array.isArray(list) && typeof list === "object") {
+            list = [list]
+        }
+        return Array.isArray(list) ? list.map(p => p && p.summary).filter(s => !!s).join(", ") : ""
     }
     readonly property string timeZone: profile["m.tz"] || profile["us.cloke.msc4175.tz"] || ""
 
@@ -160,12 +198,42 @@ Kirigami.ScrollablePage {
             Layout.fillWidth: true
             Layout.margins: Kirigami.Units.largeSpacing
             spacing: Kirigami.Units.smallSpacing
-            Components.Avatar {
+            // Their banner (chat.commet.profile_banner), behind the picture.
+            Image {
+                Layout.fillWidth: true
+                Layout.preferredHeight: Kirigami.Units.gridUnit * 6
+                Layout.bottomMargin: -Kirigami.Units.gridUnit * 4
+                visible: page.bannerMxc.length > 0 && status !== Image.Error
+                source: visible ? page.account.mediaImageUrl(page.bannerMxc, false) : ""
+                fillMode: Image.PreserveAspectCrop
+                asynchronous: true
+                clip: true
+            }
+            Item {
                 Layout.alignment: Qt.AlignHCenter
                 Layout.preferredWidth: Kirigami.Units.gridUnit * 6
                 Layout.preferredHeight: Kirigami.Units.gridUnit * 6
-                name: page.displayName || page.userId
-                source: page.avatar
+                Components.Avatar {
+                    anchors.fill: parent
+                    name: page.displayName || page.userId
+                    source: page.avatar
+                    visible: animatedAvatar.status !== AnimatedImage.Ready
+                }
+                // The whole picture, moving if it's animated, in the same circle.
+                AnimatedImage {
+                    id: animatedAvatar
+                    anchors.fill: parent
+                    source: page.avatarFile
+                    fillMode: Image.PreserveAspectCrop
+                    visible: false
+                    playing: status === AnimatedImage.Ready
+                }
+                Kirigami.ShadowedTexture {
+                    anchors.fill: parent
+                    visible: animatedAvatar.status === AnimatedImage.Ready
+                    radius: width / 2
+                    source: animatedAvatar
+                }
             }
             Kirigami.Heading {
                 Layout.fillWidth: true
@@ -224,6 +292,73 @@ Kirigami.ScrollablePage {
                     : i18nc("@info", "Power level %1 in this room", page.info.powerLevel)
                 font: Kirigami.Theme.smallFont
                 opacity: 0.7
+            }
+            // Their status (m.status): an emoji and a few words.
+            QQC2.Label {
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignHCenter
+                visible: text.length > 0
+                text: page.status ? [page.status.emoji || "", page.status.text || ""].filter(s => s.length > 0).join(" ") : ""
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+                font.italic: true
+            }
+            // Their biography.
+            TextEdit {
+                id: bio
+                Layout.fillWidth: true
+                Layout.topMargin: Kirigami.Units.smallSpacing
+                visible: page.bioHtml.length > 0
+                // Pictures in it point at mxc:// media: load them through gomuks.
+                text: page.bioHtml.replace(/src=(["'])(mxc:\/\/[^"']+)\1/g,
+                                           (match, quote, mxc) => "src=\"" + page.account.mediaImageUrl(mxc, false) + "\"")
+                textFormat: TextEdit.RichText
+                wrapMode: TextEdit.Wrap
+                readOnly: true
+                selectByMouse: true
+                color: Kirigami.Theme.textColor
+                selectedTextColor: Kirigami.Theme.highlightedTextColor
+                selectionColor: Kirigami.Theme.highlightColor
+                onLinkActivated: link => applicationWindow().openLink(link)
+                HoverHandler {
+                    cursorShape: bio.hoveredLink.length > 0 ? Qt.PointingHandCursor : Qt.IBeamCursor
+                }
+            }
+            // Every other profile field, as it is.
+            Kirigami.LinkButton {
+                id: moreFields
+                property bool expanded: false
+                Layout.alignment: Qt.AlignHCenter
+                visible: page.otherFields.length > 0
+                text: expanded ? i18nc("@action:button", "Hide other profile fields")
+                               : i18ncp("@action:button", "Show %1 other profile field", "Show %1 other profile fields", page.otherFields.length)
+                onClicked: expanded = !expanded
+            }
+            Repeater {
+                model: moreFields.expanded ? page.otherFields : []
+                delegate: ColumnLayout {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    spacing: 0
+                    QQC2.Label {
+                        Layout.fillWidth: true
+                        text: modelData.key
+                        textFormat: Text.PlainText
+                        wrapMode: Text.WrapAnywhere
+                        font: Kirigami.Theme.smallFont
+                        opacity: 0.7
+                    }
+                    QQC2.Label {
+                        Layout.fillWidth: true
+                        text: modelData.value
+                        textFormat: Text.PlainText
+                        wrapMode: Text.WrapAnywhere
+                        font.family: "monospace"
+                        font.pointSize: Kirigami.Theme.smallFont.pointSize
+                        maximumLineCount: 6
+                        elide: Text.ElideRight
+                    }
+                }
             }
         }
 

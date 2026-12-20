@@ -242,6 +242,8 @@ private:
     void connectStore();
     /** Rows that show any of @p userIds, whose member events just arrived, are redrawn. */
     void refreshMembers(const QSet<QString> &userIds);
+    /** The line drawn for a hidden event. */
+    QString hiddenText(const Event &event) const;
     /** Re-reads the preferences; reloads if what the timeline shows changed and @p reloadIfNeeded. */
     void updatePreferences(bool reloadIfNeeded);
     /** gomuks' HTML with its inline images (custom emoji) as Qt's rich text can show them. */

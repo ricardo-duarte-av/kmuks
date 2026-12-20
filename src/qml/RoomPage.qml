@@ -174,13 +174,121 @@ Kirigami.ScrollablePage {
             }
         },
         Kirigami.Action {
+            icon.name: "configure"
+            text: i18nc("@action:inmenu", "Room Settings…")
+            displayHint: Kirigami.DisplayHint.AlwaysHide
+            onTriggered: page.openSidePanel(roomSettingsPageComponent, { account: page.account, roomId: page.roomId })
+        },
+        Kirigami.Action {
+            icon.name: "view-list-details"
+            text: i18nc("@action:inmenu", "Preferences…")
+            displayHint: Kirigami.DisplayHint.AlwaysHide
+            onTriggered: page.openSidePanel(roomPrefsPageComponent, { account: page.account, roomId: page.roomId, roomName: timeline.roomName })
+        },
+        Kirigami.Action {
+            icon.name: "notifications"
+            text: i18nc("@action:inmenu", "Notifications")
+            displayHint: Kirigami.DisplayHint.AlwaysHide
+            Kirigami.Action {
+                text: i18nc("@action:inmenu", "Default")
+                icon.name: currentRoomSettings.notificationLevel === "default" ? "checkmark" : ""
+                onTriggered: page.setNotificationLevel("default")
+            }
+            Kirigami.Action {
+                text: i18nc("@action:inmenu", "All Messages")
+                icon.name: currentRoomSettings.notificationLevel === "all" ? "checkmark" : ""
+                onTriggered: page.setNotificationLevel("all")
+            }
+            Kirigami.Action {
+                text: i18nc("@action:inmenu", "Mentions and Keywords")
+                icon.name: currentRoomSettings.notificationLevel === "mentions" ? "checkmark" : ""
+                onTriggered: page.setNotificationLevel("mentions")
+            }
+            Kirigami.Action {
+                text: i18nc("@action:inmenu", "Mute")
+                icon.name: currentRoomSettings.notificationLevel === "mute" ? "checkmark" : ""
+                onTriggered: page.setNotificationLevel("mute")
+            }
+        },
+        Kirigami.Action {
+            icon.name: "list-add-user"
+            text: i18nc("@action:inmenu", "Invite…")
+            displayHint: Kirigami.DisplayHint.AlwaysHide
+            visible: currentRoomSettings.canInvite
+            onTriggered: invitePrompt.open()
+        },
+        Kirigami.Action {
+            icon.name: "edit-copy"
+            text: i18nc("@action:inmenu", "Copy Room Link")
+            displayHint: Kirigami.DisplayHint.AlwaysHide
+            onTriggered: {
+                linkCopier.text = "https://matrix.to/#/" + encodeURIComponent(currentRoomSettings.canonicalAlias || page.roomId)
+                linkCopier.selectAll()
+                linkCopier.copy()
+                applicationWindow().showPassiveNotification(i18nc("@info", "Link copied"))
+            }
+        },
+        Kirigami.Action {
             icon.name: "view-refresh"
             text: i18nc("@action:intoolbar", "Load Older Messages")
             displayHint: Kirigami.DisplayHint.AlwaysHide
             enabled: timeline.hasMoreHistory && !timeline.loading
             onTriggered: timeline.loadMore()
+        },
+        Kirigami.Action {
+            separator: true
+            displayHint: Kirigami.DisplayHint.AlwaysHide
+        },
+        Kirigami.Action {
+            icon.name: "system-log-out"
+            text: i18nc("@action:inmenu", "Leave Room…")
+            displayHint: Kirigami.DisplayHint.AlwaysHide
+            onTriggered: leavePrompt.open()
         }
     ]
+
+    function setNotificationLevel(level) {
+        currentRoomSettings.setNotificationLevel(level, error => {
+            if (error) {
+                applicationWindow().showPassiveNotification(i18nc("@info", "Could not change the notifications: %1", error))
+            }
+        })
+    }
+
+    RoomSettings {
+        id: currentRoomSettings
+        account: page.account
+        roomId: page.roomId
+    }
+
+    TextEdit {
+        id: linkCopier
+        visible: false
+    }
+
+    InviteDialog {
+        id: invitePrompt
+        roomSettings: currentRoomSettings
+        roomName: timeline.roomName
+    }
+
+    LeaveRoomDialog {
+        id: leavePrompt
+        account: page.account
+        roomSettings: currentRoomSettings
+        roomId: page.roomId
+        roomName: timeline.roomName
+    }
+
+    Component {
+        id: roomSettingsPageComponent
+        RoomSettingsPage {}
+    }
+
+    Component {
+        id: roomPrefsPageComponent
+        RoomPreferencesPage {}
+    }
 
     header: ColumnLayout {
         spacing: 0

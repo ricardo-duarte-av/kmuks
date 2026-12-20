@@ -213,65 +213,18 @@ Kirigami.ScrollablePage {
         roomId: page.roomId
     }
 
-    Kirigami.PromptDialog {
+    InviteDialog {
         id: invitePrompt
-        property string error: ""
-        title: i18nc("@title:dialog", "Invite to %1", page.timeline.roomName)
-        standardButtons: Kirigami.Dialog.Cancel
-        onOpened: {
-            inviteField.text = ""
-            error = ""
-            inviteField.forceActiveFocus()
-        }
-        customFooterActions: Kirigami.Action {
-            text: i18nc("@action:button", "Invite")
-            icon.name: "list-add-user"
-            enabled: /^@[^:\s]+:\S+$/.test(inviteField.text.trim())
-            onTriggered: settings.invite(inviteField.text.trim(), error => {
-                if (error) {
-                    invitePrompt.error = error
-                } else {
-                    invitePrompt.close()
-                    applicationWindow().showPassiveNotification(i18nc("@info", "Invited %1", inviteField.text.trim()))
-                }
-            })
-        }
-        ColumnLayout {
-            QQC2.TextField {
-                id: inviteField
-                Layout.fillWidth: true
-                placeholderText: i18nc("@info:placeholder", "@name:server")
-                Accessible.name: i18nc("@label:textbox", "Matrix ID")
-            }
-            QQC2.Label {
-                Layout.fillWidth: true
-                visible: invitePrompt.error.length > 0
-                text: invitePrompt.error
-                color: Kirigami.Theme.negativeTextColor
-                wrapMode: Text.Wrap
-            }
-        }
+        roomSettings: settings
+        roomName: page.timeline.roomName
     }
 
-    Kirigami.PromptDialog {
+    LeaveRoomDialog {
         id: leavePrompt
-        title: i18nc("@title:dialog", "Leave %1?", page.timeline.roomName)
-        subtitle: settings.joinRule === "public" ? i18nc("@info", "You can come back later.")
-                                                 : i18nc("@info", "To come back you may need to be invited again.")
-        standardButtons: Kirigami.Dialog.Cancel
-        customFooterActions: Kirigami.Action {
-            text: i18nc("@action:button", "Leave")
-            icon.name: "system-log-out"
-            onTriggered: {
-                leavePrompt.close()
-                page.account.leaveRoom(page.roomId, error => {
-                    if (error) {
-                        applicationWindow().showPassiveNotification(i18nc("@info", "Could not leave: %1", error))
-                    }
-                })
-                applicationWindow().mainView.closeSidePanel()
-            }
-        }
+        account: page.account
+        roomSettings: settings
+        roomId: page.roomId
+        roomName: page.timeline.roomName
     }
 
     ListView {

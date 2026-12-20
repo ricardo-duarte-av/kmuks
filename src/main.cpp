@@ -27,6 +27,7 @@
 #include "app/AppSettings.h"
 #include "app/MediaTransfers.h"
 #include "app/BlurhashImageProvider.h"
+#include "app/MapTileProvider.h"
 #include "app/MediaImageProvider.h"
 #include "app/Notifier.h"
 #include "app/TrayIcon.h"
@@ -96,6 +97,7 @@ int main(int argc, char *argv[])
     KLocalization::setupLocalizedContext(&engine);
     engine.addImageProvider(u"kmuks"_s, new kmuks::MediaImageProvider(&accounts));
     engine.addImageProvider(u"blurhash"_s, new kmuks::BlurhashImageProvider);
+    engine.addImageProvider(u"maptile"_s, new kmuks::MapTileProvider);
     accounts.load();
 
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app, [] {

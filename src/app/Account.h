@@ -216,6 +216,11 @@ public:
     {
         requestMembers(roomId, {userId});
     }
+    /**
+     * Fetches the state of the emoji and sticker packs the user subscribed to in other rooms
+     * (m.image_pack.rooms), which only comes with those rooms' state otherwise.
+     */
+    void loadEmojiPacks();
     /** Fetches the whole member list of @p roomId, if not done yet (for member lists and completion). */
     Q_INVOKABLE void loadMembers(const QString &roomId);
     /** What the room is bridged to, as far as known: {network, networkAvatar (URL), channel}, or empty. */
@@ -268,6 +273,8 @@ Q_SIGNALS:
     /** Global account data of these types changed. */
     void accountDataChanged(const QStringList &types);
     void gomuksCommandsChanged();
+    /** The packs of subscribed rooms arrived (see loadEmojiPacks). */
+    void emojiPacksChanged();
 
 private:
     void onStatus(const ConnectionStatus &status);

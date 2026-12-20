@@ -46,6 +46,9 @@ const QList<Preferences::Definition> &Preferences::definitions()
         {u"show_redacted_events"_s, u"bool"_s, true, Any},
         {u"show_membership_events"_s, u"bool"_s, true, Any},
         {u"show_profile_changes"_s, u"bool"_s, true, Any},
+        {u"show_hidden_events"_s, u"bool"_s, true, Any},
+        {u"map_provider"_s, u"choice"_s, u"leaflet"_s, Any, {u"leaflet"_s, u"google"_s, u"none"_s}},
+        {u"leaflet_tile_template"_s, u"string"_s, u"https://tile.openstreetmap.org/{z}/{x}/{y}.png"_s, Any},
         {u"render_url_previews"_s, u"bool"_s, true, Any},
         {u"show_date_separators"_s, u"bool"_s, true, Any},
         {u"show_room_emoji_packs"_s, u"bool"_s, true, Any},
@@ -126,7 +129,7 @@ QJsonValue Preferences::valueIn(const QString &key, Scope scope, const QString &
     const QJsonValue value = layer(scope, roomId).value(key);
     // A value of the wrong type (another client's bug) counts as unset.
     if (value.isUndefined() || value.isNull() || (d->type == u"bool"_s && !value.isBool()) || (d->type == u"number"_s && !value.isDouble())
-        || (d->type == u"choice"_s && !d->choices.contains(value.toString()))) {
+        || (d->type == u"choice"_s && !d->choices.contains(value.toString())) || (d->type == u"string"_s && !value.isString())) {
         return QJsonValue::Undefined;
     }
     return value;

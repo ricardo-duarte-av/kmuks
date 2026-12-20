@@ -88,6 +88,12 @@ Account::Account(const QString &id, const QUrl &server, const QString &username,
     connect(m_store, &AccountStore::cleared, this, &Account::initialSyncDoneChanged);
     connect(m_store, &AccountStore::syncStatusChanged, this, &Account::syncStatusChanged);
     connect(m_store, &AccountStore::accountDataChanged, this, &Account::accountDataChanged);
+    connect(m_store, &AccountStore::initialSyncDone, this, &Account::loadEmojiPacks);
+    connect(m_store, &AccountStore::accountDataChanged, this, [this](const QStringList &types) {
+        if (types.contains(u"m.image_pack.rooms"_s) || types.contains(u"im.ponies.emote_rooms"_s)) {
+            loadEmojiPacks();
+        }
+    });
     connect(m_outbox, &Outbox::accepted, m_store, [this](const QString &, const QString &, const QJsonObject &event) {
         if (!event.isEmpty()) {
             m_store->addLocalEcho(event);
@@ -535,6 +541,43 @@ void Account::sendMemberRequests()
                 }
             }
         }
+    });
+}
+
+void Account::loadEmojiPacks()
+{
+    QJsonObject subscriptions = m_store->accountData(u"m.image_pack.rooms"_s);
+    if (subscriptions.isEmpty()) {
+        subscriptions = m_store->accountData(u"im.ponies.emote_rooms"_s);
+    }
+    // Both the stable and the unstable type, like gomuks web: either may hold the pack.
+    QJsonArray keys;
+    const QJsonObject rooms = subscriptions.value(u"rooms"_s).toObject();
+    for (auto room = rooms.begin(); room != rooms.end(); ++room) {
+        const RoomData *data = m_store->room(room.key());
+        if (!data) {
+            continue;
+        }
+        const QJsonObject stateKeys = room.value().toObject();
+        for (auto key = stateKeys.begin(); key != stateKeys.end(); ++key) {
+            for (const QString &type : {u"m.room.image_pack"_s, u"im.ponies.room_emotes"_s}) {
+                if (!data->state.value(type).contains(key.key())) {
+                    keys.append(QJsonObject{{u"room_id"_s, room.key()}, {u"type"_s, type}, {u"state_key"_s, key.key()}});
+                }
+            }
+        }
+    }
+    qCDebug(lcAccount) << "Emoji pack subscriptions:" << rooms.size() << "rooms," << keys.size() << "pack states to fetch";
+    if (keys.isEmpty()) {
+        return;
+    }
+    m_exec->exec(u"get_specific_room_state"_s, QJsonObject{{u"keys"_s, keys}}, ExecMode::Read, this, [this](const ExecResult &result) {
+        if (!result.ok()) {
+            qCWarning(lcAccount) << "Could not load the subscribed emoji packs:" << result.message;
+            return;
+        }
+        m_store->applySpecificState(result.data.toArray());
+        Q_EMIT emojiPacksChanged();
     });
 }
 

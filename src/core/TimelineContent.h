@@ -24,6 +24,8 @@ enum class ItemKind {
     Redacted,
     /** Encrypted and not (yet) decrypted. */
     Encrypted,
+    /** Not shown otherwise (reactions, edits, unknown events): a line naming its type, if wanted. */
+    Hidden,
     Unknown,
 };
 
@@ -79,8 +81,12 @@ struct TimelineFilter {
     bool redacted = true;
     bool membership = true;
     bool profileChanges = true;
+    /** gomuks' show_hidden_events: a line for each event not shown otherwise. */
+    bool hidden = true;
 };
 bool isShownInTimeline(const Event &event, const TimelineFilter &filter = {});
+/** Whether an event has a display of its own; if not, it is a hidden event. */
+bool hasOwnDisplay(const Event &event);
 /** A member event that only changes a joined member's name or avatar. */
 bool isProfileChange(const Event &event);
 

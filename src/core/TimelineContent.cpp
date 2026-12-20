@@ -131,6 +131,24 @@ bool isShownInTimeline(const Event &event, const TimelineFilter &filter)
             return false;
         }
     }
+    return filter.hidden || hasOwnDisplay(event);
+}
+
+bool hasOwnDisplay(const Event &event)
+{
+    if (event.effectiveType() == u"m.room.member"_s && event.hasStateKey && event.redactedBy.isEmpty()) {
+        // A member event that changes nothing shown (like gomuks web).
+        const QJsonObject prev = event.unsignedData.value(u"prev_content"_s).toObject();
+        if (!prev.isEmpty()) {
+            bool same = true;
+            for (const QString &key : {u"membership"_s, u"displayname"_s, u"avatar_url"_s}) {
+                same = same && prev.value(key) == event.content.value(key);
+            }
+            if (same) {
+                return false;
+            }
+        }
+    }
     if (event.relationType == u"m.replace"_s && event.redactedBy.isEmpty()) {
         return false;
     }
@@ -151,6 +169,10 @@ bool isShownInTimeline(const Event &event, const TimelineFilter &filter)
 DisplayContent resolveContent(const RoomData &room, const Event &event)
 {
     DisplayContent out;
+    if (!hasOwnDisplay(event)) {
+        out.kind = ItemKind::Hidden;
+        return out;
+    }
     if (!event.redactedBy.isEmpty()) {
         out.kind = ItemKind::Redacted;
         return out;

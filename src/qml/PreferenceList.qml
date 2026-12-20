@@ -42,6 +42,8 @@ ColumnLayout {
             { key: "show_profile_changes", name: i18nc("@option:check", "Show name and avatar changes") },
             { key: "show_redacted_events", name: i18nc("@option:check", "Show deleted messages"),
               description: i18nc("@info", "Leave a placeholder where a message was deleted.") },
+            { key: "show_hidden_events", name: i18nc("@option:check", "Show hidden events"),
+              description: i18nc("@info", "A line for each event that is not otherwise shown (reactions, edits, unknown or unsupported events).") },
             { key: "show_inline_images", name: i18nc("@option:check", "Show custom emoji and inline images"),
               description: i18nc("@info", "If off, their description is shown instead.") },
             { key: "render_url_previews", name: i18nc("@option:check", "Show link previews") },
@@ -51,6 +53,13 @@ ColumnLayout {
               description: i18nc("@info", "If off, they wait for a click; until then only their blurred outline shows.") },
             { key: "autoplay_gifs", name: i18nc("@option:check", "Play GIFs on their own") },
             { key: "max_image_width", name: i18nc("@label:spinbox", "Largest picture width"), suffix: " px" },
+            { key: "map_provider", name: i18nc("@label:listbox", "Maps of shared locations"),
+              description: i18nc("@info", "OpenStreetMap tiles are fetched from the tile server set in gomuks."),
+              choices: [
+                  { value: "leaflet", text: i18nc("@item:inlistbox map provider", "OpenStreetMap") },
+                  { value: "google", text: i18nc("@item:inlistbox map provider", "Google (shown as a link)") },
+                  { value: "none", text: i18nc("@item:inlistbox map provider", "None") },
+              ] },
         ] },
         { title: i18nc("@title:group", "Composer"), items: [
             { key: "ctrl_enter_send", name: i18nc("@option:check", "Send with Ctrl+Enter"),
@@ -98,12 +107,13 @@ ColumnLayout {
                         readonly property var effective: revision >= 0 ? list.prefs.get(key, list.roomId) : undefined
                         readonly property int source: revision >= 0 ? list.prefs.sourceOf(key, list.roomId) : -1
                         readonly property bool isNumber: typeof effective === "number"
+                        readonly property bool isChoice: !!modelData.choices
 
                         Layout.fillWidth: true
                         background: null
                         Accessible.name: modelData.name
                         onClicked: {
-                            if (!isNumber) {
+                            if (!isNumber && !isChoice) {
                                 toggle.toggle()
                                 toggle.toggled()
                             }
@@ -146,9 +156,19 @@ ColumnLayout {
                                 QQC2.ToolTip.visible: hovered
                                 QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
                             }
+                            QQC2.ComboBox {
+                                visible: row.isChoice
+                                model: row.modelData.choices || []
+                                textRole: "text"
+                                valueRole: "value"
+                                currentIndex: row.isChoice ? Math.max(0, indexOfValue(row.effective)) : -1
+                                opacity: row.setHere ? 1 : 0.6
+                                Accessible.name: row.modelData.name
+                                onActivated: list.prefs.setIn(row.key, list.scope, currentValue, list.roomId)
+                            }
                             QQC2.Switch {
                                 id: toggle
-                                visible: !row.isNumber
+                                visible: !row.isNumber && !row.isChoice
                                 checked: row.effective === true
                                 // An inherited value looks fainter until it's set here.
                                 opacity: row.setHere ? 1 : 0.6

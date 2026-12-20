@@ -51,6 +51,7 @@ qt_add_qml_module(kmuks
         app/EmojiPickerModel.cpp app/EmojiPickerModel.h
         app/VoiceRecorder.cpp app/VoiceRecorder.h
         app/BlurhashImageProvider.cpp app/BlurhashImageProvider.h
+        app/MapTileProvider.cpp app/MapTileProvider.h
         app/Notifier.cpp app/Notifier.h
         app/TrayIcon.cpp app/TrayIcon.h
     QML_FILES
@@ -81,6 +82,9 @@ qt_add_qml_module(kmuks
         qml/SpaceRoomsPage.qml
         qml/RoomDirectoryPage.qml
         qml/OrderSpacesDialog.qml
+        qml/InviteDialog.qml
+        qml/LeaveRoomDialog.qml
+        qml/MapPreview.qml
         qml/PreferenceList.qml
         qml/RoomPreferencesPage.qml
         qml/ThreadPage.qml

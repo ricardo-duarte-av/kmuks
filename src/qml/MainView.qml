@@ -82,6 +82,19 @@ Kirigami.Page {
         anchors.fill: parent
         orientation: Qt.Horizontal
 
+        // A one-pixel line, but grabbed anywhere within a few pixels of it.
+        handle: Rectangle {
+            id: splitHandle
+            implicitWidth: 1
+            color: QQC2.SplitHandle.pressed || QQC2.SplitHandle.hovered ? Kirigami.Theme.highlightColor
+                 : Kirigami.ColorUtils.linearInterpolation(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, Kirigami.Theme.frameContrast)
+            containmentMask: Item {
+                x: (splitHandle.width - width) / 2
+                width: Kirigami.Units.largeSpacing * 2
+                height: splitHandle.height
+            }
+        }
+
         // Widths are remembered once a drag ends.
         onResizingChanged: {
             if (resizing) {

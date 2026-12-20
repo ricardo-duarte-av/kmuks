@@ -108,7 +108,10 @@ QQC2.Control {
     /** The sender's name or picture was clicked. */
     signal userRequested(string userId, string displayName, url avatar)
 
-    readonly property bool isState: kind === "state"
+    /** The small font, in monospace: hidden events are event types. */
+    readonly property font hiddenFont: Qt.font({ family: "monospace", pointSize: Math.max(6, Kirigami.Theme.defaultFont.pointSize * 0.8) })
+    /** One centred line: state changes, and hidden events (gomuks' show_hidden_events). */
+    readonly property bool isState: kind === "state" || kind === "hidden"
     readonly property bool isMedia: kind === "image" || kind === "sticker"
     readonly property bool isAttachment: kind === "file"
     readonly property real avatarSize: Kirigami.Units.iconSizes.medium
@@ -241,8 +244,8 @@ QQC2.Control {
             text: root.plainText
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
-            font: Kirigami.Theme.smallFont
-            opacity: 0.7
+            font: root.kind === "hidden" ? root.hiddenFont : Kirigami.Theme.smallFont
+            opacity: root.kind === "hidden" ? 0.5 : 0.7
         }
 
         RowLayout {
@@ -266,6 +269,16 @@ QQC2.Control {
                     HoverHandler {
                         cursorShape: Qt.PointingHandCursor
                     }
+                }
+                // A message under the same header: its time, in the avatar's column while
+                // hovered (outside the layout, so nothing moves).
+                QQC2.Label {
+                    anchors.right: parent.right
+                    y: root.isMedia ? 0 : Kirigami.Units.smallSpacing / 2
+                    visible: !root.showHeader && root.hovered
+                    text: root.timeText
+                    font: Kirigami.Theme.smallFont
+                    opacity: 0.6
                 }
             }
 
@@ -642,37 +655,56 @@ QQC2.Control {
                                 color: Kirigami.Theme.alternateBackgroundColor
                                 radius: Kirigami.Units.cornerRadius
                             }
-                            contentItem: RowLayout {
+                            contentItem: ColumnLayout {
                                 spacing: Kirigami.Units.largeSpacing
-                                Kirigami.Icon {
-                                    source: "mark-location"
-                                    Layout.preferredWidth: Kirigami.Units.iconSizes.medium
-                                    Layout.preferredHeight: Kirigami.Units.iconSizes.medium
-                                }
-                                ColumnLayout {
+                                // gomuks' map_provider: leaflet draws the map (its tiles from leaflet_tile_template).
+                                MapPreview {
                                     Layout.fillWidth: true
-                                    spacing: 0
-                                    QQC2.Label {
-                                        Layout.fillWidth: true
-                                        text: root.location && root.location.description ? root.location.description : i18nc("@info", "Location")
-                                        textFormat: Text.PlainText
-                                        wrapMode: Text.Wrap
-                                        font.bold: true
+                                    Layout.preferredHeight: Kirigami.Units.gridUnit * 9
+                                    visible: (root.timeline.prefs.map_provider || "leaflet") === "leaflet"
+                                    latitude: root.location.latitude
+                                    longitude: root.location.longitude
+                                    tileTemplate: root.timeline.prefs.leaflet_tile_template || "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+                                    TapHandler {
+                                        onTapped: Qt.openUrlExternally("https://www.openstreetmap.org/?mlat=%1&mlon=%2#map=16/%1/%2"
+                                                                       .arg(root.location.latitude).arg(root.location.longitude))
                                     }
-                                    QQC2.Label {
-                                        text: root.location ? "%1, %2".arg(root.location.latitude.toFixed(5)).arg(root.location.longitude.toFixed(5)) : ""
-                                        font: Kirigami.Theme.smallFont
-                                        opacity: 0.7
+                                    HoverHandler {
+                                        cursorShape: Qt.PointingHandCursor
                                     }
                                 }
-                                QQC2.Button {
-                                    text: i18nc("@action:button", "Open Map")
-                                    display: parent.width < Kirigami.Units.gridUnit * 16 ? QQC2.AbstractButton.IconOnly : QQC2.AbstractButton.TextBesideIcon
-                                    QQC2.ToolTip.text: text
-                                    QQC2.ToolTip.visible: hovered && display === QQC2.AbstractButton.IconOnly
-                                    icon.name: "map-flat"
-                                    onClicked: Qt.openUrlExternally("https://www.openstreetmap.org/?mlat=%1&mlon=%2#map=16/%1/%2"
-                                                                    .arg(root.location.latitude).arg(root.location.longitude))
+                                RowLayout {
+                                    spacing: Kirigami.Units.largeSpacing
+                                    Kirigami.Icon {
+                                        source: "mark-location"
+                                        Layout.preferredWidth: Kirigami.Units.iconSizes.medium
+                                        Layout.preferredHeight: Kirigami.Units.iconSizes.medium
+                                    }
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 0
+                                        QQC2.Label {
+                                            Layout.fillWidth: true
+                                            text: root.location && root.location.description ? root.location.description : i18nc("@info", "Location")
+                                            textFormat: Text.PlainText
+                                            wrapMode: Text.Wrap
+                                            font.bold: true
+                                        }
+                                        QQC2.Label {
+                                            text: root.location ? "%1, %2".arg(root.location.latitude.toFixed(5)).arg(root.location.longitude.toFixed(5)) : ""
+                                            font: Kirigami.Theme.smallFont
+                                            opacity: 0.7
+                                        }
+                                    }
+                                    QQC2.Button {
+                                        text: i18nc("@action:button", "Open Map")
+                                        display: parent.width < Kirigami.Units.gridUnit * 16 ? QQC2.AbstractButton.IconOnly : QQC2.AbstractButton.TextBesideIcon
+                                        QQC2.ToolTip.text: text
+                                        QQC2.ToolTip.visible: hovered && display === QQC2.AbstractButton.IconOnly
+                                        icon.name: "map-flat"
+                                        onClicked: Qt.openUrlExternally("https://www.openstreetmap.org/?mlat=%1&mlon=%2#map=16/%1/%2"
+                                                                        .arg(root.location.latitude).arg(root.location.longitude))
+                                    }
                                 }
                             }
                         }
@@ -879,13 +911,6 @@ QQC2.Control {
                         HoverHandler {
                             cursorShape: body.hoveredLink.length > 0 ? Qt.PointingHandCursor : Qt.IBeamCursor
                         }
-                    }
-                    QQC2.Label {
-                        Layout.alignment: Qt.AlignTop
-                        visible: !root.showHeader && root.hovered
-                        text: root.timeText
-                        font: Kirigami.Theme.smallFont
-                        opacity: 0.6
                     }
                 }
 

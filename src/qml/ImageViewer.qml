@@ -27,6 +27,27 @@ Kirigami.Page {
 
     actions: [
         Kirigami.Action {
+            icon.name: "zoom-in"
+            text: i18nc("@action:button", "Zoom In")
+            displayHint: Kirigami.DisplayHint.IconOnly
+            shortcut: StandardKey.ZoomIn
+            onTriggered: flick.zoomAt(flick.zoom * 1.25, flick.width / 2, flick.height / 2)
+        },
+        Kirigami.Action {
+            icon.name: "zoom-out"
+            text: i18nc("@action:button", "Zoom Out")
+            displayHint: Kirigami.DisplayHint.IconOnly
+            shortcut: StandardKey.ZoomOut
+            onTriggered: flick.zoomAt(flick.zoom / 1.25, flick.width / 2, flick.height / 2)
+        },
+        Kirigami.Action {
+            icon.name: "zoom-original"
+            text: i18nc("@action:button", "Actual Size")
+            displayHint: Kirigami.DisplayHint.IconOnly
+            shortcut: "Ctrl+0"
+            onTriggered: flick.zoomAt(1, flick.width / 2, flick.height / 2)
+        },
+        Kirigami.Action {
             icon.name: "zoom-fit-best"
             text: i18nc("@action:button", "Fit")
             onTriggered: flick.fit()
@@ -90,9 +111,11 @@ Kirigami.Page {
         // As shown, before zooming.
         readonly property real shownWidth: sideways ? fullHeight : fullWidth
         readonly property real shownHeight: sideways ? fullWidth : fullHeight
-        onShownWidthChanged: if (!loaded) fit()
-        onWidthChanged: if (!loaded) fit()
-        onHeightChanged: if (!loaded) fit()
+        /** Whether the picture is fitted to the view: it then follows the view's size. */
+        property bool fitted: true
+        onShownWidthChanged: if (fitted) fit()
+        onWidthChanged: if (fitted) fit()
+        onHeightChanged: if (fitted) fit()
 
         function fit() {
             if (shownWidth > 0 && shownHeight > 0) {
@@ -100,6 +123,25 @@ Kirigami.Page {
             }
             contentX = 0
             contentY = 0
+            fitted = true
+        }
+
+        /** Zooms to @p newZoom keeping the picture's point under (@p x, @p y) of the view where it is. */
+        function zoomAt(newZoom, x, y) {
+            newZoom = Math.max(0.05, Math.min(10, newZoom))
+            if (frame.width <= 0 || frame.height <= 0) {
+                return
+            }
+            const fx = (contentX + x - frame.x) / frame.width
+            const fy = (contentY + y - frame.y) / frame.height
+            zoom = newZoom
+            fitted = false
+            const newWidth = shownWidth * zoom
+            const newHeight = shownHeight * zoom
+            const frameX = Math.max(0, (width - newWidth) / 2)
+            const frameY = Math.max(0, (height - newHeight) / 2)
+            contentX = Math.max(0, Math.min(Math.max(width, newWidth) - width, fx * newWidth + frameX - x))
+            contentY = Math.max(0, Math.min(Math.max(height, newHeight) - height, fy * newHeight + frameY - y))
         }
 
         // The rotated, zoomed picture's bounding box, centred while smaller than the view.
@@ -137,7 +179,7 @@ Kirigami.Page {
                 transformOrigin: Item.Center
                 smooth: true
                 mipmap: flick.zoom < 1
-                onStatusChanged: if (status === Image.Ready) flick.fit()
+                onStatusChanged: if (status === Image.Ready && flick.fitted) flick.fit()
                 Accessible.name: viewer.fileName
             }
         }
@@ -158,16 +200,30 @@ Kirigami.Page {
             explanation: picture.errorString !== undefined ? picture.errorString : ""
         }
 
+    }
+
+    // Over the picture: the wheel zooms (the Flickable under it would take the wheel to scroll),
+    // a double click goes between fitted and actual size. Dragging pans, through to the Flickable.
+    Item {
+        anchors.fill: flick
         WheelHandler {
-            acceptedModifiers: Qt.ControlModifier | Qt.NoModifier
+            acceptedDevices: PointerDevice.AllDevices
             onWheel: event => {
-                const factor = event.angleDelta.y > 0 ? 1.15 : 1 / 1.15
-                flick.zoom = Math.max(0.05, Math.min(10, flick.zoom * factor))
+                const steps = event.angleDelta.y / 120
+                if (steps !== 0) {
+                    flick.zoomAt(flick.zoom * Math.pow(1.15, steps), point.position.x, point.position.y)
+                }
                 event.accepted = true
             }
         }
         TapHandler {
-            onDoubleTapped: flick.zoom === 1 ? flick.fit() : flick.zoom = 1
+            onDoubleTapped: (eventPoint) => {
+                if (flick.fitted) {
+                    flick.zoomAt(1, eventPoint.position.x, eventPoint.position.y)
+                } else {
+                    flick.fit()
+                }
+            }
         }
     }
 

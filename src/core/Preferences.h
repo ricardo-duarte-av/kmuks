@@ -42,7 +42,7 @@ public:
 
     struct Definition {
         QString key;
-        /** "bool", "number" or "choice". */
+        /** "bool", "number", "choice" or "string". */
         QString type;
         QJsonValue defaultValue;
         /** Most specific first, as they are looked up. */

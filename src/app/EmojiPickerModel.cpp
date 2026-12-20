@@ -51,6 +51,7 @@ void EmojiPickerModel::setAccount(Account *account)
                 }
             }
         });
+        connect(m_account, &Account::emojiPacksChanged, this, &EmojiPickerModel::rebuild);
     }
     rebuild();
     Q_EMIT accountChanged();

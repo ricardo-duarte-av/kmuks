@@ -58,6 +58,8 @@ QString kindName(ItemKind kind)
         return u"location"_s;
     case ItemKind::Gallery:
         return u"gallery"_s;
+    case ItemKind::Hidden:
+        return u"hidden"_s;
     case ItemKind::Poll:
         return u"poll"_s;
     case ItemKind::State:
@@ -612,14 +614,15 @@ void TimelineModel::updatePreferences(bool reloadIfNeeded)
         prefs->boolValue(u"show_redacted_events"_s, m_roomId),
         prefs->boolValue(u"show_membership_events"_s, m_roomId),
         prefs->boolValue(u"show_profile_changes"_s, m_roomId),
+        prefs->boolValue(u"show_hidden_events"_s, m_roomId),
     };
     const bool filterChanged = filter.redacted != m_filter.redacted || filter.membership != m_filter.membership
-        || filter.profileChanges != m_filter.profileChanges;
+        || filter.profileChanges != m_filter.profileChanges || filter.hidden != m_filter.hidden;
     m_filter = filter;
     QVariantMap values;
     for (const char *key : {"display_read_receipts", "show_media_previews", "autoplay_gifs", "show_inline_images", "render_url_previews",
                             "show_date_separators", "max_image_width", "ctrl_enter_send", "show_room_emoji_packs",
-                            "send_bundled_url_previews"}) {
+                            "send_bundled_url_previews", "map_provider", "leaflet_tile_template"}) {
         values.insert(QLatin1String(key), prefs->get(QLatin1String(key), m_roomId));
     }
     if (values != m_prefs) {
@@ -1526,6 +1529,21 @@ QString TimelineModel::senderName(const QString &userId) const
     return s ? s->memberDisplayName(m_roomId, userId) : userId;
 }
 
+QString TimelineModel::hiddenText(const Event &event) const
+{
+    // Like gomuks web: just the type (and what it relates to, for edits and reactions).
+    QString type = event.effectiveType();
+    if (event.relationType == u"m.replace"_s) {
+        type += u" (edit)"_s;
+    } else if (type == u"m.reaction"_s) {
+        const QString key = event.effectiveContent().value(u"m.relates_to"_s).toObject().value(u"key"_s).toString();
+        if (!key.isEmpty()) {
+            type += u" "_s + key;
+        }
+    }
+    return i18nc("@info hidden event: sender, its type", "%1: %2", senderName(event.sender), type);
+}
+
 QUrl TimelineModel::senderAvatar(const QString &userId) const
 {
     const RoomData *data = room();
@@ -1764,6 +1782,9 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
         if (display.kind == ItemKind::State && event) {
             return stateText(*event).toHtmlEscaped();
         }
+        if (display.kind == ItemKind::Hidden && event) {
+            return hiddenText(*event).toHtmlEscaped();
+        }
         if (display.kind == ItemKind::Redacted) {
             return i18nc("@info", "Message deleted").toHtmlEscaped();
         }
@@ -1797,6 +1818,9 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
         if (display.kind == ItemKind::State && event) {
             return stateText(*event);
         }
+        if (display.kind == ItemKind::Hidden && event) {
+            return hiddenText(*event);
+        }
         return display.body;
     }
     case BigEmojiRole:
@@ -1827,7 +1851,7 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
         const ItemKind olderKind = content(olderItem).kind;
         const bool otherProfile = perMessageProfile(olderEvent.get()).value(u"id"_s) != perMessageProfile(event.get()).value(u"id"_s);
         return olderSender != sender || otherProfile || olderDate != date || timestamp - olderTs > GroupGapMs || olderKind == ItemKind::State
-            || content(item).kind == ItemKind::State;
+            || olderKind == ItemKind::Hidden || content(item).kind == ItemKind::State || content(item).kind == ItemKind::Hidden;
     }
     case MediaUrlRole: {
         const MediaInfo &media = content(item).media;

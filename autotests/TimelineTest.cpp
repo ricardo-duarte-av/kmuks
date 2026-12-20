@@ -120,7 +120,8 @@ void TimelineTest::editsReplacesContentKeepsReply()
     QVERIFY(content.edited);
     QCOMPARE(content.replyToEventId, u"$q"_s);
     QVERIFY(isShownInTimeline(*room->event(1)));
-    QVERIFY(!isShownInTimeline(*room->event(2)));
+    QVERIFY(!isShownInTimeline(*room->event(2), TimelineFilter{.hidden = false}));
+    QVERIFY(isShownInTimeline(*room->event(2)));
 }
 
 void TimelineTest::whatIsShown()
@@ -128,13 +129,22 @@ void TimelineTest::whatIsShown()
     auto event = [](const char *json) {
         return Event::fromJson(object(json));
     };
-    QVERIFY(!isShownInTimeline(event(R"({"type":"m.reaction","content":{}})")));
-    QVERIFY(!isShownInTimeline(event(R"({"type":"m.room.redaction","content":{}})")));
-    QVERIFY(!isShownInTimeline(event(R"({"type":"m.room.power_levels","state_key":"","content":{}})")));
+    QVERIFY(!isShownInTimeline(event(R"({"type":"m.reaction","content":{}})"), TimelineFilter{.hidden = false}));
+    QVERIFY(!hasOwnDisplay(event(R"({"type":"m.reaction","content":{}})")));
+    QVERIFY(!isShownInTimeline(event(R"({"type":"m.room.redaction","content":{}})"), TimelineFilter{.hidden = false}));
+    QVERIFY(!hasOwnDisplay(event(R"({"type":"m.room.redaction","content":{}})")));
+    QVERIFY(!isShownInTimeline(event(R"({"type":"m.room.power_levels","state_key":"","content":{}})"), TimelineFilter{.hidden = false}));
+    QVERIFY(!hasOwnDisplay(event(R"({"type":"m.room.power_levels","state_key":"","content":{}})")));
     QVERIFY(isShownInTimeline(event(R"({"type":"m.room.member","state_key":"@a:x","content":{"membership":"join"}})")));
     QVERIFY(isShownInTimeline(event(R"({"type":"m.room.encrypted","content":{}})")));
     QVERIFY(isShownInTimeline(event(R"({"type":"m.sticker","content":{"url":"mxc://x/y"}})")));
-    QVERIFY(!isShownInTimeline(event(R"({"type":"com.example.custom","content":{}})")));
+    QVERIFY(!isShownInTimeline(event(R"({"type":"com.example.custom","content":{}})"), TimelineFilter{.hidden = false}));
+    QVERIFY(!hasOwnDisplay(event(R"({"type":"com.example.custom","content":{}})")));
+    // A member event that changes nothing shown is hidden; a rename is not.
+    QVERIFY(!hasOwnDisplay(event(R"({"type":"m.room.member","state_key":"@a:x","content":{"membership":"join","displayname":"A"},
+                                    "unsigned":{"prev_content":{"membership":"join","displayname":"A"}}})")));
+    QVERIFY(hasOwnDisplay(event(R"({"type":"m.room.member","state_key":"@a:x","content":{"membership":"join","displayname":"B"},
+                                   "unsigned":{"prev_content":{"membership":"join","displayname":"A"}}})")));
 }
 
 void TimelineTest::encryptedMedia()
