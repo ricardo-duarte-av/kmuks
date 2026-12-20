@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "Account.h"
+#include "MemberListModel.h"
 
 #include <QGuiApplication>
 
@@ -204,6 +205,11 @@ void Account::setNeedsPassword(bool needs)
         m_needsPassword = needs;
         Q_EMIT needsPasswordChanged();
     }
+}
+
+QString Account::permalink(const QString &userId) const
+{
+    return MemberListModel::permalink(userId);
 }
 
 QUrl Account::mediaImageUrl(const QString &mxc, bool avatarThumbnail) const

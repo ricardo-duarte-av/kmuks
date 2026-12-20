@@ -223,7 +223,7 @@ Kirigami.ScrollablePage {
                 Layout.alignment: Qt.AlignHCenter
                 Layout.preferredWidth: Math.max(Kirigami.Units.gridUnit * 4, Math.min(page.width - Kirigami.Units.largeSpacing * 4, Kirigami.Units.gridUnit * 16))
                 Layout.preferredHeight: Layout.preferredWidth
-                Components.Avatar {
+                RoundAvatar {
                     anchors.fill: parent
                     name: page.shownName
                     source: page.mainAvatarMxc.length > 0 ? page.account.mediaImageUrl(page.mainAvatarMxc) : page.avatar
@@ -254,7 +254,7 @@ Kirigami.ScrollablePage {
                     height: width
                     radius: width / 2
                     color: Kirigami.Theme.backgroundColor
-                    Components.Avatar {
+                    RoundAvatar {
                         anchors.fill: parent
                         anchors.margins: 3
                         name: page.globalName || page.userId
@@ -436,7 +436,7 @@ Kirigami.ScrollablePage {
             FormCard.FormButtonDelegate {
                 icon.name: "link"
                 text: i18nc("@action:button", "Copy Link")
-                onClicked: clipboard.copy(MemberListModel.permalink(page.userId), i18nc("@info", "Link copied"))
+                onClicked: clipboard.copy(page.account.permalink(page.userId), i18nc("@info", "Link copied"))
             }
             FormCard.FormSwitchDelegate {
                 visible: !page.isSelf
@@ -556,7 +556,7 @@ Kirigami.ScrollablePage {
                 delegate: FormCard.FormButtonDelegate {
                     required property string modelData
                     text: page.account.roomDisplayName(modelData)
-                    leading: Components.Avatar {
+                    leading: RoundAvatar {
                         implicitWidth: Kirigami.Units.iconSizes.medium
                         implicitHeight: Kirigami.Units.iconSizes.medium
                         name: page.account.roomDisplayName(modelData)

@@ -52,7 +52,7 @@ QQC2.Control {
                     Item {
                         Layout.preferredWidth: Kirigami.Units.gridUnit * 3 - 2 * Kirigami.Units.smallSpacing
                         Layout.fillHeight: true
-                        Components.Avatar {
+                        RoundAvatar {
                             anchors.centerIn: parent
                             width: Kirigami.Units.iconSizes.medium
                             height: width
@@ -70,6 +70,50 @@ QQC2.Control {
                     }
                 }
             }
+        }
+
+        // The other accounts: one click switches to them.
+        Repeater {
+            model: AccountManager
+            delegate: QQC2.ItemDelegate {
+                id: otherAccount
+                required property var account
+                Layout.fillWidth: true
+                visible: account !== bar.account
+                padding: Kirigami.Units.smallSpacing
+                text: account.displayName || account.username
+                Accessible.name: i18nc("@action:button", "Switch to %1", text)
+                onClicked: AccountManager.setActiveAccount(account)
+                QQC2.ToolTip.text: i18nc("@info:tooltip", "Switch to %1", account.userId)
+                QQC2.ToolTip.visible: hovered
+                QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
+                contentItem: RowLayout {
+                    spacing: Kirigami.Units.smallSpacing
+                    Item {
+                        Layout.preferredWidth: Kirigami.Units.gridUnit * 3 - 2 * Kirigami.Units.smallSpacing
+                        Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
+                        RoundAvatar {
+                            anchors.centerIn: parent
+                            width: Kirigami.Units.iconSizes.smallMedium
+                            height: width
+                            name: otherAccount.text
+                            source: otherAccount.account.avatarMxc.length > 0 ? otherAccount.account.mediaImageUrl(otherAccount.account.avatarMxc) : ""
+                        }
+                    }
+                    QQC2.Label {
+                        Layout.fillWidth: true
+                        visible: bar.expanded
+                        text: otherAccount.text
+                        textFormat: Text.PlainText
+                        elide: Text.ElideRight
+                        opacity: 0.8
+                    }
+                }
+            }
+        }
+        Kirigami.Separator {
+            Layout.fillWidth: true
+            visible: AccountManager.count > 1
         }
 
         ListView {
@@ -135,7 +179,7 @@ QQC2.Control {
                             visible: sectionDelegate.iconName.length > 0
                             source: sectionDelegate.iconName
                         }
-                        Components.Avatar {
+                        RoundAvatar {
                             anchors.centerIn: parent
                             // Scaled like other avatars, within the bar.
                             width: Math.min(parent.width, Math.round((sectionDelegate.depth > 0 ? Kirigami.Units.iconSizes.smallMedium : Kirigami.Units.iconSizes.medium)

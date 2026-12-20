@@ -172,7 +172,8 @@ int main(int argc, char *argv[])
                     };
                     send(QEvent::MouseMove, from, Qt::NoButton);
                     send(QEvent::MouseButtonPress, from, Qt::LeftButton);
-                    for (int i = 1; i <= 10; ++i) {
+                    // The same point twice: a plain click (moves, even nowhere, let a Flickable take it).
+                    for (int i = 1; i <= 10 && from != to; ++i) {
                         send(QEvent::MouseMove, from + (to - from) * (i / 10.0), Qt::LeftButton);
                     }
                     send(QEvent::MouseButtonRelease, to, Qt::NoButton);
@@ -212,6 +213,14 @@ int main(int argc, char *argv[])
             }
             if (QFile::remove(grabDir + u"/request"_s)) {
                 window->grabWindow().save(grabDir + u"/window.png"_s);
+                // Other windows (event source…): window-1.png, window-2.png…
+                int n = 0;
+                for (QWindow *other : QGuiApplication::topLevelWindows()) {
+                    auto *quick = qobject_cast<QQuickWindow *>(other);
+                    if (quick && quick != window && quick->isVisible()) {
+                        quick->grabWindow().save(grabDir + u"/window-%1.png"_s.arg(++n));
+                    }
+                }
             }
         });
         poll->start(250);

@@ -127,7 +127,7 @@ QQC2.Popup {
                         fillMode: Image.PreserveAspectFit
                         asynchronous: true
                     }
-                    Components.Avatar {
+                    RoundAvatar {
                         anchors.fill: parent
                         visible: popup.model.kind !== "emoji"
                         name: row.title.replace(/^[@#\/]/, "")

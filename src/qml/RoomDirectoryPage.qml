@@ -144,7 +144,7 @@ Kirigami.ScrollablePage {
             }
             contentItem: RowLayout {
                 spacing: Kirigami.Units.largeSpacing
-                Components.Avatar {
+                RoundAvatar {
                     Layout.preferredWidth: Kirigami.Units.iconSizes.medium
                     Layout.preferredHeight: Kirigami.Units.iconSizes.medium
                     Layout.alignment: Qt.AlignTop

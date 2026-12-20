@@ -169,6 +169,8 @@ public:
 
     /** `image://kmuks/<account>/<server>/<media>` for an mxc:// URI, or empty. */
     Q_INVOKABLE QUrl mediaImageUrl(const QString &mxc, bool avatarThumbnail = true) const;
+    /** A matrix.to link to @p userId (what mentions link to). */
+    Q_INVOKABLE QString permalink(const QString &userId) const;
     /**
      * gomuks' sanitised HTML with its inline images (`_gomuks/media/...`) made loadable here; with
      * @p show false, their alt text instead. Custom emoji are @p emojiHeight tall (0: a line).

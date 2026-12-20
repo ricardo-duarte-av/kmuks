@@ -88,6 +88,7 @@ qt_add_qml_module(kmuks
         qml/AppSettingsPage.qml
         qml/EventSourceWindow.qml
         qml/PinnedMessagesPage.qml
+        qml/RoundAvatar.qml
         qml/PreferenceList.qml
         qml/RoomPreferencesPage.qml
         qml/ThreadPage.qml

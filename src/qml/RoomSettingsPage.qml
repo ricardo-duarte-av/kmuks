@@ -79,7 +79,7 @@ FormCard.FormCardPage {
             background: null
             contentItem: RowLayout {
                 spacing: Kirigami.Units.largeSpacing
-                Components.Avatar {
+                RoundAvatar {
                     Layout.preferredWidth: Kirigami.Units.iconSizes.huge
                     Layout.preferredHeight: Kirigami.Units.iconSizes.huge
                     name: page.settings.name

@@ -28,9 +28,9 @@ Kirigami.ScrollablePage {
     property var mentioned: []
 
     function insertMention(userId, displayName) {
-        const link = "[" + displayName.replace(/[\[\]]/g, "") + "](" + MemberListModel.permalink(userId) + ")"
+        const link = "[" + displayName.replace(/[\[\]]/g, "") + "](" + page.account.permalink(userId) + ")"
         composer.insert(composer.cursorPosition, link + " ")
-        page.mentioned = page.mentioned.concat([MemberListModel.permalink(userId)])
+        page.mentioned = page.mentioned.concat([page.account.permalink(userId)])
         composer.forceActiveFocus()
     }
 
@@ -301,7 +301,7 @@ Kirigami.ScrollablePage {
         PaneHeader {
             Layout.fillWidth: true
             page: page
-            leading: Components.Avatar {
+            leading: RoundAvatar {
                 width: Kirigami.Units.iconSizes.medium
                 height: width
                 name: timeline.roomName
@@ -665,7 +665,7 @@ Kirigami.ScrollablePage {
         id: completionPopup
         textArea: composer
         model: completion
-        onMentioned: userId => page.mentioned = page.mentioned.concat([MemberListModel.permalink(userId)])
+        onMentioned: userId => page.mentioned = page.mentioned.concat([page.account.permalink(userId)])
     }
 
     Connections {

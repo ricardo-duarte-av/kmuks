@@ -115,7 +115,7 @@ Kirigami.ScrollablePage {
                 composer.forceActiveFocus()
             }
             onMentionRequested: (userId, displayName) => {
-                composer.insert(composer.cursorPosition, "[" + displayName.replace(/[\[\]]/g, "") + "](" + MemberListModel.permalink(userId) + ") ")
+                composer.insert(composer.cursorPosition, "[" + displayName.replace(/[\[\]]/g, "") + "](" + page.account.permalink(userId) + ") ")
                 page.mentioned = page.mentioned.concat([userId])
                 composer.forceActiveFocus()
             }

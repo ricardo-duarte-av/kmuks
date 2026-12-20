@@ -218,7 +218,7 @@ Kirigami.Page {
                     contentItem: RowLayout {
                         spacing: Kirigami.Units.largeSpacing
 
-                        Components.Avatar {
+                        RoundAvatar {
                             Layout.preferredWidth: Math.round(Kirigami.Units.iconSizes.medium * AppSettings.avatarScale / 100)
                             Layout.preferredHeight: Layout.preferredWidth
                             name: delegate.displayName
@@ -337,7 +337,7 @@ Kirigami.Page {
                 }
                 contentItem: RowLayout {
                     spacing: Kirigami.Units.largeSpacing
-                    Components.Avatar {
+                    RoundAvatar {
                         Layout.preferredWidth: Kirigami.Units.iconSizes.medium
                         Layout.preferredHeight: Kirigami.Units.iconSizes.medium
                         name: accountRow.text

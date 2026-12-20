@@ -101,7 +101,7 @@ Kirigami.Dialog {
                     listView: list
                     onMoveRequested: (oldIndex, newIndex) => dialog.move(oldIndex, newIndex)
                 }
-                Components.Avatar {
+                RoundAvatar {
                     Layout.preferredWidth: Kirigami.Units.iconSizes.medium
                     Layout.preferredHeight: Kirigami.Units.iconSizes.medium
                     name: row.name

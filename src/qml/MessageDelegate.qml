@@ -114,7 +114,8 @@ QQC2.Control {
             console.warn(component.errorString())
             return
         }
-        const window = component.createObject(null, { account: root.account, roomId: root.timeline.roomId, eventId: root.eventId })
+        const window = component.createObject(null, { account: root.account, roomId: root.timeline.roomId, eventId: root.eventId,
+                                                      transientParent: root.Window.window })
         window.closing.connect(() => Qt.callLater(() => window.destroy()))
         window.show()
     }
@@ -280,7 +281,7 @@ QQC2.Control {
                 Layout.preferredWidth: root.avatarSize
                 Layout.preferredHeight: root.showHeader ? root.avatarSize : 1
 
-                Components.Avatar {
+                RoundAvatar {
                     anchors.fill: parent
                     visible: root.showHeader
                     name: root.senderName
@@ -993,6 +994,11 @@ QQC2.Control {
                                         danger: Kirigami.Theme.negativeTextColor
                                     })
                                     readonly property bool hasImage: modelData.imageUrl.toString().length > 0
+                                    // The style pads around its own text, which these buttons don't use.
+                                    leftPadding: Kirigami.Units.largeSpacing
+                                    rightPadding: Kirigami.Units.largeSpacing
+                                    topPadding: Kirigami.Units.smallSpacing
+                                    bottomPadding: Kirigami.Units.smallSpacing
                                     // Not the button's text: the desktop style draws that itself, under ours.
                                     readonly property string shownText: (modelData.emoji.length > 0 && !hasImage ? modelData.emoji + (modelData.label.length > 0 ? " " : "") : "")
                                                                         + modelData.label
@@ -1149,7 +1155,7 @@ QQC2.Control {
             spacing: -Kirigami.Units.smallSpacing
             Repeater {
                 model: root.readBy.slice(0, 5)
-                delegate: Components.Avatar {
+                delegate: RoundAvatar {
                     required property var modelData
                     width: Kirigami.Units.iconSizes.small
                     height: width
@@ -1195,15 +1201,33 @@ QQC2.Control {
 
     TapHandler {
         acceptedButtons: Qt.RightButton
-        enabled: !root.isState && root.eventId.startsWith("$")
+        enabled: root.eventId.startsWith("$")
         onTapped: root.openMenu()
     }
 
     /** The context menu, made when wanted: most messages never need one. */
     function openMenu() {
-        const menu = menuComponent.createObject(root)
+        // State changes and hidden events: only what applies to them.
+        const menu = (root.isState ? stateMenuComponent : menuComponent).createObject(root)
         menu.closed.connect(() => menu.destroy())
         menu.popup()
+    }
+
+    Component {
+        id: stateMenuComponent
+        QQC2.Menu {
+            QQC2.MenuItem {
+                icon.name: "edit-copy"
+                text: i18nc("@action:inmenu", "Copy Text")
+                enabled: root.plainText.length > 0
+                onTriggered: root.copyText()
+            }
+            QQC2.MenuItem {
+                icon.name: "code-context"
+                text: i18nc("@action:inmenu", "View Source")
+                onTriggered: root.viewSource()
+            }
+        }
     }
 
     Component {
