@@ -149,6 +149,116 @@ void TimelineModel::setThreadRootId(const QString &rootId)
     }
 }
 
+void TimelineModel::setEventIds(const QStringList &eventIds)
+{
+    if (m_eventIds != eventIds) {
+        m_eventIds = eventIds;
+        Q_EMIT eventIdsChanged();
+        if (m_completed) {
+            reload();
+        }
+    }
+}
+
+void TimelineModel::setContextEventId(const QString &eventId)
+{
+    if (m_contextEventId != eventId) {
+        m_contextEventId = eventId;
+        m_contextIds.clear();
+        Q_EMIT contextEventIdChanged();
+        if (m_completed) {
+            reload();
+        }
+    }
+}
+
+QList<TimelineModel::Item> TimelineModel::listItems() const
+{
+    QList<Item> items;
+    const RoomData *data = room();
+    if (!data) {
+        return items;
+    }
+    QList<EventPtr> events;
+    QSet<QString> seen;
+    const QStringList ids = m_contextEventId.isEmpty() ? m_eventIds : m_contextIds;
+    for (const QString &id : ids) {
+        const EventPtr event = data->eventById(id);
+        if (!event || seen.contains(id)) {
+            continue;
+        }
+        // Around an event: what the timeline would show (and the event itself, always).
+        if (!m_contextEventId.isEmpty() && id != m_contextEventId && !isShownInTimeline(*event, m_filter)) {
+            continue;
+        }
+        seen.insert(id);
+        events.append(event);
+    }
+    std::sort(events.begin(), events.end(), [](const EventPtr &a, const EventPtr &b) {
+        return a->timestamp != b->timestamp ? a->timestamp > b->timestamp : a->rowId > b->rowId;
+    });
+    for (const EventPtr &event : events) {
+        items.append({Item::Timeline, event->rowId, {}});
+    }
+    return items;
+}
+
+void TimelineModel::refreshList()
+{
+    beginResetModel();
+    m_items = listItems();
+    m_frontCount = 0;
+    endResetModel();
+    fetchReplyTargets(0, int(m_items.size()));
+}
+
+void TimelineModel::loadContext()
+{
+    if (!m_account || m_contextEventId.isEmpty()) {
+        return;
+    }
+    m_paginating = true;
+    Q_EMIT loadingChanged();
+    const QString roomId = m_roomId;
+    const QString eventId = m_contextEventId;
+    m_account->exec()->exec(u"get_event_context"_s,
+                            QJsonObject{{u"room_id"_s, roomId}, {u"event_id"_s, eventId}, {u"limit"_s, 20}},
+                            ExecMode::Read,
+                            this,
+                            [this, roomId, eventId](const ExecResult &result) {
+                                if (roomId != m_roomId || eventId != m_contextEventId || !store()) {
+                                    return;
+                                }
+                                m_paginating = false;
+                                Q_EMIT loadingChanged();
+                                if (!result.ok()) {
+                                    setError(i18nc("@info", "Could not load the messages around it: %1", result.message));
+                                    return;
+                                }
+                                const QJsonObject context = result.data.toObject();
+                                QList<Event> related;
+                                for (const QJsonValue &value : context.value(u"related_events"_s).toArray()) {
+                                    related.append(Event::fromJson(value.toObject()));
+                                }
+                                store()->mergeEvents(roomId, related);
+                                QList<Event> events;
+                                for (const char *key : {"before", "after"}) {
+                                    for (const QJsonValue &value : context.value(QLatin1String(key)).toArray()) {
+                                        events.append(Event::fromJson(value.toObject()));
+                                    }
+                                }
+                                if (context.value(u"event"_s).isObject()) {
+                                    events.append(Event::fromJson(context.value(u"event"_s).toObject()));
+                                }
+                                store()->mergeEvents(roomId, events);
+                                m_contextIds.clear();
+                                for (const Event &event : std::as_const(events)) {
+                                    m_contextIds.append(event.eventId);
+                                }
+                                refreshList();
+                            });
+}
+
 bool TimelineModel::inThread(const Event &event) const
 {
     if (event.eventId == m_threadRootId) {
@@ -336,6 +446,9 @@ const RoomData *TimelineModel::room() const
 
 bool TimelineModel::hasMoreHistory() const
 {
+    if (isListMode()) {
+        return false;
+    }
     if (isThreadMode()) {
         return m_threadHasMore;
     }
@@ -614,20 +727,22 @@ void TimelineModel::reload()
     m_threadHasMore = true;
     if (const RoomData *data = room()) {
         QList<Item> timeline;
-        if (isThreadMode()) {
+        if (isListMode()) {
+            timeline = listItems();
+        } else if (isThreadMode()) {
             timeline = threadItems();
         } else {
             timeline = timelineItems(data->timeline);
             std::reverse(timeline.begin(), timeline.end());
         }
-        m_items = frontItems();
+        m_items = isListMode() ? QList<Item>() : frontItems();
         m_frontCount = int(m_items.size());
         m_items += timeline;
     }
     countThreads();
     m_readBy.clear();
     m_unreadMarkerRowId = 0;
-    m_unreadAtOpen = room() && !isThreadMode() ? room()->meta.unreadMessages : 0;
+    m_unreadAtOpen = room() && !isThreadMode() && !isListMode() ? room()->meta.unreadMessages : 0;
     endResetModel();
     updateReceipts();
     updateUnreadMarker();
@@ -641,7 +756,16 @@ void TimelineModel::reload()
     }
     fetchReplyTargets(0, int(m_items.size()));
     loadRoomState();
-    if (isThreadMode()) {
+    if (isListMode()) {
+        if (!m_contextEventId.isEmpty()) {
+            loadContext();
+        }
+        for (const QString &id : std::as_const(m_eventIds)) {
+            if (!room()->eventById(id)) {
+                requestEvent(id);
+            }
+        }
+    } else if (isThreadMode()) {
         if (!room()->eventById(m_threadRootId)) {
             requestEvent(m_threadRootId);
         }
@@ -671,7 +795,7 @@ QList<TimelineModel::Item> TimelineModel::frontItems() const
 {
     QList<Item> items;
     const RoomData *data = room();
-    if (!data || !m_account) {
+    if (!data || !m_account || isListMode()) {
         return items;
     }
     // Newest first: messages gomuks has not accepted yet are the newest of all.
@@ -716,6 +840,9 @@ void TimelineModel::refreshFront()
 
 void TimelineModel::appendNewer(const QList<TimelineRow> &rows)
 {
+    if (isListMode()) {
+        return;
+    }
     if (isThreadMode()) {
         refreshThread();
         return;
@@ -757,7 +884,7 @@ void TimelineModel::appendNewer(const QList<TimelineRow> &rows)
 
 void TimelineModel::prependOlder(const QList<TimelineRow> &rows)
 {
-    if (isThreadMode()) {
+    if (isThreadMode() || isListMode()) {
         return;
     }
     countThreads();
@@ -915,6 +1042,9 @@ void TimelineModel::updateUnreadMarker()
 
 void TimelineModel::loadMore()
 {
+    if (isListMode()) {
+        return;
+    }
     if (isThreadMode()) {
         loadThreadPage();
         return;
@@ -1059,6 +1189,8 @@ void TimelineModel::requestEvent(const QString &eventId)
                                 store()->mergeEvents(roomId, {Event::fromJson(result.data.toObject())});
                                 if (isThreadMode() && eventId == m_threadRootId) {
                                     refreshThread();
+                                } else if (isListMode() && m_eventIds.contains(eventId)) {
+                                    refreshList();
                                 }
                                 ++m_fetchRevision;
                                 Q_EMIT eventFetched();
@@ -1344,7 +1476,7 @@ void TimelineModel::markRead()
 {
     const RoomData *data = room();
     // Thread receipts are for later; the room is marked read from its main timeline.
-    if (!data || !m_account || isThreadMode()) {
+    if (!data || !m_account || isThreadMode() || isListMode()) {
         return;
     }
     // The newest event that made it to the server.

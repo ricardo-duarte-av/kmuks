@@ -119,6 +119,14 @@ QQC2.Control {
         window.show()
     }
 
+    /** Outside the room's timeline (pinned messages): clicking asks for the messages around it. */
+    property bool offerContext: false
+    signal contextRequested(string eventId)
+    TapHandler {
+        enabled: root.offerContext
+        onTapped: root.contextRequested(root.eventId)
+    }
+
     /** Their name was clicked: mention them in the composer. */
     signal mentionRequested(string userId, string displayName)
 
@@ -1209,6 +1217,13 @@ QQC2.Control {
                 visible: root.timeline.threadRootId.length === 0
                 height: visible ? implicitHeight : 0
                 onTriggered: root.threadRequested(root.threadRoot.length > 0 ? root.threadRoot : root.eventId)
+            }
+            QQC2.MenuItem {
+                visible: root.offerContext
+                height: visible ? implicitHeight : 0
+                icon.name: "view-list-text"
+                text: i18nc("@action:inmenu", "Show Messages Around It")
+                onTriggered: root.contextRequested(root.eventId)
             }
             QQC2.MenuItem {
                 icon.name: "mail-reply-sender"

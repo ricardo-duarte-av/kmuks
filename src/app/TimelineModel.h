@@ -32,6 +32,10 @@ class TimelineModel : public QAbstractListModel, public QQmlParserStatus
      * (paginate_manual); live ones from the room's timeline, which has thread messages too.
      */
     Q_PROPERTY(QString threadRootId READ threadRootId WRITE setThreadRootId NOTIFY threadRootIdChanged)
+    /** List mode: only these events (pinned messages, say), newest first, fetched if needed. */
+    Q_PROPERTY(QStringList eventIds READ eventIds WRITE setEventIds NOTIFY eventIdsChanged)
+    /** Context mode: the messages around this event (get_event_context). */
+    Q_PROPERTY(QString contextEventId READ contextEventId WRITE setContextEventId NOTIFY contextEventIdChanged)
     Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
     Q_PROPERTY(bool hasMoreHistory READ hasMoreHistory NOTIFY loadingChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
@@ -151,6 +155,16 @@ public:
         return m_threadRootId;
     }
     void setThreadRootId(const QString &rootId);
+    QStringList eventIds() const
+    {
+        return m_eventIds;
+    }
+    void setEventIds(const QStringList &eventIds);
+    QString contextEventId() const
+    {
+        return m_contextEventId;
+    }
+    void setContextEventId(const QString &eventId);
     bool loading() const
     {
         return m_paginating;
@@ -215,6 +229,8 @@ Q_SIGNALS:
     /** A button press could not be sent. */
     void buttonPressFailed(const QString &error);
     void threadRootIdChanged();
+    void eventIdsChanged();
+    void contextEventIdChanged();
     void loadingChanged();
     void errorChanged();
     void roomChanged();
@@ -281,6 +297,15 @@ private:
     void refreshThread();
     void loadThreadPage();
     void countThreads();
+    /** List or context mode: a fixed set of events, not the live timeline. */
+    bool isListMode() const
+    {
+        return !m_eventIds.isEmpty() || !m_contextEventId.isEmpty();
+    }
+    /** List or context mode: its rows, newest first. */
+    QList<Item> listItems() const;
+    void refreshList();
+    void loadContext();
 
     QPointer<Account> m_account;
     QString m_roomId;
@@ -300,6 +325,10 @@ private:
     QHash<qint64, QStringList> m_readBy;
     qint64 m_unreadMarkerRowId = 0;
     QString m_threadRootId;
+    QStringList m_eventIds;
+    QString m_contextEventId;
+    /** Context mode: the events get_event_context gave. */
+    QStringList m_contextIds;
     /** Thread mode: rows of messages fetched with paginate_manual. */
     QSet<qint64> m_threadRowIds;
     QString m_threadNextBatch;

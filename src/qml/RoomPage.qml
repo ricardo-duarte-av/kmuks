@@ -174,6 +174,12 @@ Kirigami.ScrollablePage {
             }
         },
         Kirigami.Action {
+            text: i18nc("@action:inmenu", "Pinned Messages…")
+            icon.name: "pin"
+            displayHint: Kirigami.DisplayHint.AlwaysHide
+            onTriggered: page.openPinned()
+        },
+        Kirigami.Action {
             icon.name: "configure"
             text: i18nc("@action:inmenu", "Room Settings…")
             displayHint: Kirigami.DisplayHint.AlwaysHide
@@ -341,20 +347,16 @@ Kirigami.ScrollablePage {
         }
     }
 
-    // The pinned messages: one at a time, newest first; clicking shows the next.
+    // The pinned messages: how many, and the latest; clicking lists them all in the side panel.
     QQC2.ItemDelegate {
         id: pinBar
         Layout.fillWidth: true
         visible: timeline.pinnedEventIds.length > 0
-        property int shown: 0
         readonly property int count: timeline.pinnedEventIds.length
-        readonly property string eventId: count > 0 ? timeline.pinnedEventIds[count - 1 - (shown % count)] : ""
+        readonly property string eventId: count > 0 ? timeline.pinnedEventIds[count - 1] : ""
         readonly property string preview: timeline.fetchRevision >= 0 && eventId.length > 0 ? timeline.messagePreview(eventId) : ""
-        onClicked: {
-            list.jumpToEvent(eventId)
-            shown = (shown + 1) % Math.max(1, count)
-        }
-        Accessible.name: i18nc("@info", "Pinned message: %1", preview)
+        onClicked: page.openPinned()
+        Accessible.name: i18ncp("@info", "%1 pinned message, latest: %2", "%1 pinned messages, latest: %2", count, preview)
         contentItem: RowLayout {
             spacing: Kirigami.Units.largeSpacing
             Kirigami.Icon {
@@ -367,8 +369,7 @@ Kirigami.ScrollablePage {
                 spacing: 0
                 QQC2.Label {
                     Layout.fillWidth: true
-                    text: pinBar.count > 1 ? i18nc("@info", "Pinned message %1 of %2", (pinBar.shown % pinBar.count) + 1, pinBar.count)
-                                           : i18nc("@info", "Pinned message")
+                    text: i18ncp("@info", "%1 pinned message", "%1 pinned messages", pinBar.count)
                     font: Kirigami.Theme.smallFont
                     color: Kirigami.Theme.highlightColor
                 }
@@ -386,7 +387,7 @@ Kirigami.ScrollablePage {
             QQC2.ToolButton {
                 visible: timeline.canPin
                 icon.name: "window-unpin"
-                text: i18nc("@action:button", "Unpin")
+                text: i18nc("@action:button", "Unpin the Latest")
                 display: QQC2.AbstractButton.IconOnly
                 onClicked: timeline.setPinned(pinBar.eventId, false)
                 QQC2.ToolTip.text: text
@@ -575,6 +576,28 @@ Kirigami.ScrollablePage {
     }
 
     /** Shows a person in the side panel. */
+    function openPinned() {
+        const pinned = page.openSidePanel(pinnedComponent, {
+            account: page.account,
+            roomId: page.roomId,
+            timeline: timeline
+        })
+        pinned.replyRequested.connect(page.startReply)
+        pinned.mentionRequested.connect(page.insertMention)
+        pinned.userRequested.connect(page.openUser)
+        pinned.threadRequested.connect(rootEventId => page.openSidePanel(threadComponent, {
+            account: page.account,
+            roomId: page.roomId,
+            rootEventId: rootEventId
+        }))
+        pinned.jumpRequested.connect(eventId => list.jumpToEvent(eventId))
+    }
+
+    Component {
+        id: pinnedComponent
+        PinnedMessagesPage {}
+    }
+
     function openUser(userId, displayName, avatar) {
         const user = page.openSidePanel(userComponent, {
             account: page.account,
