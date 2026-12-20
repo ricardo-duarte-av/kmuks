@@ -48,6 +48,8 @@ QQC2.Control {
     required property string duration
 
     required property bool canEdit
+    required property var readBy
+    required property bool unreadMarker
 
     signal replyRequested(string eventId, string senderName, string text)
     signal editRequested(string eventId)
@@ -449,6 +451,56 @@ QQC2.Control {
                         onClicked: root.timeline.discard(root.localId)
                     }
                 }
+            }
+        }
+
+        // Who has read up to here.
+        Row {
+            Layout.alignment: Qt.AlignRight
+            visible: root.readBy.length > 0
+            spacing: -Kirigami.Units.smallSpacing
+            Repeater {
+                model: root.readBy.slice(0, 5)
+                delegate: Components.Avatar {
+                    required property var modelData
+                    width: Kirigami.Units.iconSizes.small
+                    height: width
+                    name: modelData.name
+                    source: modelData.avatar
+                }
+            }
+            QQC2.Label {
+                visible: root.readBy.length > 5
+                leftPadding: Kirigami.Units.smallSpacing
+                text: "+" + (root.readBy.length - 5)
+                font: Kirigami.Theme.smallFont
+                opacity: 0.7
+            }
+            HoverHandler {
+                id: readByHover
+            }
+            QQC2.ToolTip.visible: readByHover.hovered
+            QQC2.ToolTip.text: i18nc("@info:tooltip", "Read by %1", root.readBy.map(user => user.name).join(", "))
+        }
+
+        // New messages start below the last one read before the room was opened.
+        RowLayout {
+            Layout.fillWidth: true
+            visible: root.unreadMarker
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 1
+                color: Kirigami.Theme.negativeTextColor
+            }
+            QQC2.Label {
+                text: i18nc("@info", "New messages")
+                color: Kirigami.Theme.negativeTextColor
+                font: Kirigami.Theme.smallFont
+            }
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 1
+                color: Kirigami.Theme.negativeTextColor
             }
         }
     }

@@ -243,6 +243,11 @@ void TimelineModel::connectStore()
             Q_EMIT typingChanged();
         }
     });
+    m_connections << connect(s, &AccountStore::receiptsChanged, this, [this](const QString &roomId) {
+        if (roomId == m_roomId) {
+            updateReceipts();
+        }
+    });
     m_connections << connect(s, &AccountStore::roomStateLoaded, this, [this](const QString &roomId) {
         if (roomId == m_roomId && !m_items.isEmpty()) {
             Q_EMIT dataChanged(index(0), index(int(m_items.size()) - 1), {SenderNameRole, SenderAvatarRole, TextRole});
@@ -288,7 +293,12 @@ void TimelineModel::reload()
         m_frontCount = int(m_items.size());
         m_items += timeline;
     }
+    m_readBy.clear();
+    m_unreadMarkerRowId = 0;
+    m_unreadAtOpen = room() ? room()->meta.unreadMessages : 0;
     endResetModel();
+    updateReceipts();
+    updateUnreadMarker();
     Q_EMIT roomChanged();
     Q_EMIT typingChanged();
     Q_EMIT loadingChanged();
@@ -379,6 +389,7 @@ void TimelineModel::appendNewer(const QList<TimelineRow> &rows)
     }
     endInsertRows();
     fetchReplyTargets(at, int(items.size()));
+    updateReceipts();
 }
 
 void TimelineModel::prependOlder(const QList<TimelineRow> &rows)
@@ -396,6 +407,8 @@ void TimelineModel::prependOlder(const QList<TimelineRow> &rows)
         // The previously oldest row now has an older neighbour.
         Q_EMIT dataChanged(index(at - 1), index(at - 1), {ShowHeaderRole, DayLabelRole});
     }
+    updateReceipts();
+    updateUnreadMarker();
     fetchReplyTargets(at, int(items.size()));
 }
 
@@ -435,6 +448,94 @@ void TimelineModel::eventsUpdated(const QList<qint64> &rowIds)
         }
         Q_EMIT dataChanged(index(i), index(i));
     }
+}
+
+void TimelineModel::updateReceipts()
+{
+    const RoomData *data = room();
+    if (!data || !m_account) {
+        return;
+    }
+    // Receipts may point at hidden events (reactions, edits): move them to the newest shown event
+    // at or before that point of the timeline.
+    QHash<qint64, int> position;
+    for (int i = 0; i < data->timeline.size(); ++i) {
+        position.insert(data->timeline[i].eventRowId, i);
+    }
+    QSet<qint64> shown;
+    for (const Item &item : std::as_const(m_items)) {
+        if (item.source == Item::Timeline) {
+            shown.insert(item.rowId);
+        }
+    }
+    QHash<qint64, QStringList> readBy;
+    QSet<QString> seenUsers;
+    for (const Receipt &receipt : data->receipts) {
+        if (receipt.userId == m_account->userId() || (receipt.receiptType != u"m.read"_s && receipt.receiptType != u"m.read.private"_s)
+            || (!receipt.threadId.isEmpty() && receipt.threadId != u"main"_s)) {
+            continue;
+        }
+        const qint64 rowId = data->rowIdByEventId.value(receipt.eventId);
+        auto pos = position.constFind(rowId);
+        if (pos == position.constEnd()) {
+            continue;
+        }
+        for (int i = *pos; i >= 0; --i) {
+            const qint64 candidate = data->timeline[i].eventRowId;
+            if (shown.contains(candidate)) {
+                if (!seenUsers.contains(receipt.userId)) {
+                    readBy[candidate].append(receipt.userId);
+                    seenUsers.insert(receipt.userId);
+                }
+                break;
+            }
+        }
+    }
+    QSet<qint64> changed;
+    for (auto it = readBy.cbegin(); it != readBy.cend(); ++it) {
+        if (m_readBy.value(it.key()) != it.value()) {
+            changed.insert(it.key());
+        }
+    }
+    for (auto it = m_readBy.cbegin(); it != m_readBy.cend(); ++it) {
+        if (!readBy.contains(it.key())) {
+            changed.insert(it.key());
+        }
+    }
+    m_readBy = readBy;
+    for (int i = 0; i < m_items.size(); ++i) {
+        if (m_items[i].source == Item::Timeline && changed.contains(m_items[i].rowId)) {
+            Q_EMIT dataChanged(index(i), index(i), {ReadByRole});
+        }
+    }
+}
+
+void TimelineModel::updateUnreadMarker()
+{
+    if (m_unreadAtOpen <= 0 || !m_account) {
+        return;
+    }
+    // Count messages from others back from the newest; the marker sits on the message before them.
+    int counted = 0;
+    for (int i = m_frontCount; i < m_items.size(); ++i) {
+        if (m_items[i].source != Item::Timeline) {
+            continue;
+        }
+        const EventPtr event = eventFor(m_items[i]);
+        if (!event || event->hasStateKey) {
+            continue;
+        }
+        if (counted == m_unreadAtOpen) {
+            m_unreadMarkerRowId = m_items[i].rowId;
+            m_unreadAtOpen = -1;
+            Q_EMIT dataChanged(index(i), index(i), {UnreadMarkerRole});
+            return;
+        }
+        if (event->sender != m_account->userId()) {
+            ++counted;
+        }
+    }
+    // Not enough history loaded yet: placed when older messages arrive.
 }
 
 void TimelineModel::loadMore()
@@ -1087,6 +1188,18 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
         return item.localId;
     case DecryptionErrorRole:
         return event ? event->decryptionError : QString();
+    case ReadByRole: {
+        QVariantList users;
+        if (item.source != Item::Timeline) {
+            return users;
+        }
+        for (const QString &userId : m_readBy.value(item.rowId)) {
+            users.append(QVariantMap{{u"userId"_s, userId}, {u"name"_s, senderName(userId)}, {u"avatar"_s, senderAvatar(userId)}});
+        }
+        return users;
+    }
+    case UnreadMarkerRole:
+        return item.source == Item::Timeline && item.rowId == m_unreadMarkerRowId && index.row() > m_frontCount;
     case CanEditRole: {
         if (!event || event->sender != m_account->userId() || !event->eventId.startsWith(u'$')) {
             return false;
@@ -1147,6 +1260,8 @@ QHash<int, QByteArray> TimelineModel::roleNames() const
         {ThumbnailUrlRole, "thumbnailUrl"},
         {DurationRole, "duration"},
         {CanEditRole, "canEdit"},
+        {ReadByRole, "readBy"},
+        {UnreadMarkerRole, "unreadMarker"},
     };
 }
 }

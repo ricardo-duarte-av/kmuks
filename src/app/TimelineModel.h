@@ -72,6 +72,10 @@ public:
         ThumbnailUrlRole,
         DurationRole,
         CanEditRole,
+        /** Others whose read receipt is at this message: [{ userId, name, avatar }]. */
+        ReadByRole,
+        /** The last message read before the room was opened: "new messages" start below it. */
+        UnreadMarkerRole,
     };
     Q_ENUM(Roles)
 
@@ -170,6 +174,8 @@ private:
     QUrl senderAvatar(const QString &userId) const;
     void setError(const QString &error);
     void fetchReplyTargets(int first, int count);
+    void updateReceipts();
+    void updateUnreadMarker();
 
     QPointer<Account> m_account;
     QString m_roomId;
@@ -182,6 +188,11 @@ private:
     QString m_error;
     qint64 m_lastMarkedRead = 0;
     QSet<QString> m_requestedEvents;
+    /** Shown event row → users whose newest read receipt is there (or on a hidden event after it). */
+    QHash<qint64, QStringList> m_readBy;
+    qint64 m_unreadMarkerRowId = 0;
+    /** Unread messages when the room was opened; the marker goes above that many. -1 once placed. */
+    int m_unreadAtOpen = 0;
     QList<QMetaObject::Connection> m_connections;
     mutable QHash<qint64, DisplayContent> m_contentCache;
     mutable DisplayContent m_scratchContent;
