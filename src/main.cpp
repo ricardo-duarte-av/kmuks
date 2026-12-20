@@ -182,7 +182,10 @@ int main(int argc, char *argv[])
                 sendFile.remove();
                 const qsizetype space = line.indexOf(u' ');
                 // Several paths (one per line after the room ID): one gallery.
-                if (space > 0 && !accounts.accounts().isEmpty()) {
+                if (space > 0 && !accounts.accounts().isEmpty() && line.mid(space + 1).startsWith(u"voice:"_s)) {
+                    // "voice:<path>": as a recorded voice message.
+                    accounts.accounts().first()->transfers()->sendVoice(line.left(space), QUrl::fromLocalFile(line.mid(space + 7).trimmed()), 0, u"audio/ogg"_s);
+                } else if (space > 0 && !accounts.accounts().isEmpty()) {
                     QList<QUrl> files;
                     for (const QString &path : line.mid(space + 1).split(u'\n', Qt::SkipEmptyParts)) {
                         files << QUrl::fromLocalFile(path.trimmed());

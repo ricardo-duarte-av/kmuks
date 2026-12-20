@@ -81,6 +81,13 @@ public:
         DurationRole,
         /** A gallery's pictures and videos: [{kind, url, thumbnailUrl, blurhashUrl, width, height, mxc, encrypted, fileName, duration}]. */
         GalleryRole,
+        /** For audio: a voice message (MSC3245). */
+        IsVoiceRole,
+        /** For audio: the waveform, as levels from 0 to 1. */
+        WaveformRole,
+        /** For videos that are really GIFs (bridged); for images, whether it is a GIF. */
+        IsGifRole,
+        MimeTypeRole,
         CanEditRole,
         /** Others whose read receipt is at this message: [{ userId, name, avatar }]. */
         ReadByRole,

@@ -1728,6 +1728,23 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
         const qint64 seconds = content(item).media.durationMs / 1000;
         return seconds > 0 ? QStringLiteral("%1:%2").arg(seconds / 60).arg(seconds % 60, 2, 10, QLatin1Char('0')) : QString();
     }
+    case IsVoiceRole:
+        return content(item).media.voice;
+    case WaveformRole: {
+        const QList<int> &samples = content(item).media.waveform;
+        const int peak = samples.isEmpty() ? 0 : *std::max_element(samples.cbegin(), samples.cend());
+        QVariantList levels;
+        for (int sample : samples) {
+            levels << (peak > 0 ? double(std::max(sample, 0)) / peak : 0.0);
+        }
+        return levels;
+    }
+    case IsGifRole: {
+        const MediaInfo &media = content(item).media;
+        return media.gifLike || media.mimeType == u"image/gif"_s;
+    }
+    case MimeTypeRole:
+        return content(item).media.mimeType;
     case GalleryRole: {
         const DisplayContent &display = content(item);
         QVariantList list;
@@ -1792,6 +1809,10 @@ QHash<int, QByteArray> TimelineModel::roleNames() const
         {BlurhashUrlRole, "blurhashUrl"},
         {DurationRole, "duration"},
         {GalleryRole, "gallery"},
+        {IsVoiceRole, "isVoice"},
+        {WaveformRole, "waveform"},
+        {IsGifRole, "isGif"},
+        {MimeTypeRole, "mimeType"},
         {CanEditRole, "canEdit"},
         {ReadByRole, "readBy"},
         {UnreadMarkerRole, "unreadMarker"},

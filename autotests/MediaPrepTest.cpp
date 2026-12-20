@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "core/AudioWaveform.h"
 #include "core/Blurhash.h"
 #include "core/Thumbnail.h"
 #include "core/VideoFrameGrabber.h"
@@ -8,8 +9,12 @@
 #include <QTemporaryDir>
 #include <QSignalSpy>
 #include <QTest>
+#include <QtEndian>
+
+#include <cmath>
 
 using namespace kmuks;
+using namespace Qt::StringLiterals;
 
 class MediaPrepTest : public QObject
 {
@@ -133,6 +138,67 @@ private Q_SLOTS:
         });
         QTRY_VERIFY_WITH_TIMEOUT(done, 20000);
         QVERIFY(frame.isNull());
+    }
+
+    void waveformOfSound()
+    {
+        // 1 s of silence, then 1 s of a loud tone: a 16-bit mono WAV.
+        QTemporaryDir dir;
+        const QString path = dir.filePath(u"tone.wav"_s);
+        const int rate = 8000;
+        QByteArray pcm;
+        for (int i = 0; i < rate * 2; ++i) {
+            const qint16 v = i < rate ? 0 : qint16(20000 * std::sin(2 * M_PI * 440 * i / rate));
+            pcm.append(reinterpret_cast<const char *>(&v), 2);
+        }
+        QByteArray wav;
+        auto u32 = [&wav](quint32 v) {
+            v = qToLittleEndian(v);
+            wav.append(reinterpret_cast<const char *>(&v), 4);
+        };
+        auto u16 = [&wav](quint16 v) {
+            v = qToLittleEndian(v);
+            wav.append(reinterpret_cast<const char *>(&v), 2);
+        };
+        wav.append("RIFF");
+        u32(36 + pcm.size());
+        wav.append("WAVEfmt ");
+        u32(16);
+        u16(1);
+        u16(1);
+        u32(rate);
+        u32(rate * 2);
+        u16(2);
+        u16(16);
+        wav.append("data");
+        u32(pcm.size());
+        wav.append(pcm);
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(wav);
+        file.close();
+
+        QObject context;
+        bool done = false;
+        QList<int> levels;
+        qint64 duration = 0;
+        AudioWaveform::compute(QUrl::fromLocalFile(path), 20, &context, [&](const QList<int> &l, qint64 d) {
+            levels = l;
+            duration = d;
+            done = true;
+        });
+        QTRY_VERIFY_WITH_TIMEOUT(done, 20000);
+        QCOMPARE(levels.size(), 20);
+        QVERIFY2(levels.first() < 100, qPrintable(QString::number(levels.first())));
+        QVERIFY2(levels.last() > 900, qPrintable(QString::number(levels.last())));
+        QVERIFY2(std::abs(duration - 2000) < 200, qPrintable(QString::number(duration)));
+    }
+
+    void resamplesLevels()
+    {
+        QCOMPARE(AudioWaveform::resample({0.0, 0.5, 1.0, 0.25}, 2), (QList<int>{512, 1024}));
+        QCOMPARE(AudioWaveform::resample({}, 5), QList<int>());
+        QCOMPARE(AudioWaveform::resample({1.0}, 3), (QList<int>{1024, 1024, 1024}));
     }
 };
 

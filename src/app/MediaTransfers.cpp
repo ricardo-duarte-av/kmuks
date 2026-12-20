@@ -7,6 +7,7 @@
 #include "core/Outbox.h"
 #include "core/ServerUrl.h"
 #include "core/Thumbnail.h"
+#include "core/AudioWaveform.h"
 #include "core/VideoFrameGrabber.h"
 
 #include <KLocalizedString>
@@ -77,12 +78,42 @@ QUrl MediaTransfers::mediaUrl(const QString &mxc, bool encrypted) const
     return url;
 }
 
-QString MediaTransfers::open(const QString &mxc, bool encrypted, const QString &fileName)
+QString MediaTransfers::cachePath(const QString &mxc, const QString &fileName) const
 {
     // One folder per media ID, so two files with the same name don't collide.
     const QString dir = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + u"/files/"_s + m_account->id() + u'/'
         + QString::fromLatin1(QUrl::toPercentEncoding(mxc.mid(6), {}, "/").replace('/', '_'));
-    const QString path = dir + u'/' + safeFileName(fileName);
+    return dir + u'/' + safeFileName(fileName);
+}
+
+QString MediaTransfers::fetch(const QString &mxc, bool encrypted, const QString &fileName)
+{
+    const QString path = cachePath(mxc, fileName.isEmpty() ? u"media"_s : fileName);
+    if (const auto it = m_fetchIds.constFind(path); it != m_fetchIds.constEnd()) {
+        return *it; // Already on its way.
+    }
+    if (QFileInfo::exists(path)) {
+        const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        QMetaObject::invokeMethod(
+            this,
+            [this, id, path] {
+                Q_EMIT fetched(id, QUrl::fromLocalFile(path), {});
+            },
+            Qt::QueuedConnection);
+        return id;
+    }
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    qCDebug(lcTransfers) << "Fetching" << mxc << "to" << path;
+    const QString id = download(mxc, encrypted, path, false);
+    m_fetchPaths.insert(id, path);
+    m_fetchIds.insert(path, id);
+    return id;
+}
+
+QString MediaTransfers::open(const QString &mxc, bool encrypted, const QString &fileName)
+{
+    const QString path = cachePath(mxc, fileName);
+    const QString dir = QFileInfo(path).absolutePath();
     if (QFileInfo::exists(path)) {
         QDesktopServices::openUrl(QUrl::fromLocalFile(path));
         const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -110,16 +141,16 @@ QString MediaTransfers::download(const QString &mxc, bool encrypted, const QStri
 {
     const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
     const QUrl url = mediaUrl(mxc, encrypted);
+    m_transfers.insert(id, {});
     if (url.isEmpty()) {
         QMetaObject::invokeMethod(
             this,
             [this, id] {
-                Q_EMIT finished(id, i18nc("@info", "Not a valid attachment"));
+                finish(id, i18nc("@info", "Not a valid attachment"));
             },
             Qt::QueuedConnection);
         return id;
     }
-    m_transfers.insert(id, {});
     GomuksHttp *http = m_account->http();
     http->ensureToken([this, http, id, url, path, openWhenDone](const AuthResult &auth) {
         if (!m_transfers.contains(id)) {
@@ -165,6 +196,55 @@ QString MediaTransfers::download(const QString &mxc, bool encrypted, const QStri
         });
     });
     return id;
+}
+
+void MediaTransfers::sendVoice(const QString &roomId, const QUrl &fileUrl, qint64 durationMs, const QString &mimeType, const QString &replyToEventId)
+{
+    const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    auto file = std::make_shared<QFile>(fileUrl.toLocalFile());
+    if (!fileUrl.isLocalFile() || !file->open(QIODevice::ReadOnly)) {
+        QMetaObject::invokeMethod(
+            this,
+            [this, id, error = file->errorString()] {
+                Q_EMIT finished(id, i18nc("@info", "Cannot read the recording: %1", error));
+            },
+            Qt::QueuedConnection);
+        return;
+    }
+    const RoomData *room = m_account->store()->room(roomId);
+    auto send = std::make_shared<PendingSend>();
+    send->roomId = roomId;
+    send->replyTo = replyToEventId;
+    send->encrypt = room && room->meta.encrypted;
+    send->voice = true;
+    send->durationMs = durationMs;
+    m_transfers.insert(id, {nullptr, true, 0, file->size()});
+    Q_EMIT uploadsChanged();
+
+    AudioWaveform::compute(fileUrl, 100, this, [this, id, send](const QList<int> &levels, qint64 decodedMs) {
+        send->waveform = levels;
+        if (send->durationMs <= 0) {
+            send->durationMs = decodedMs;
+        }
+        send->prepared = true;
+        sendWhenReady(id, send);
+    });
+    upload(
+        id,
+        file,
+        mimeType,
+        QFileInfo(*file).fileName(),
+        send->encrypt,
+        true,
+        [this, id, send](const QJsonObject &content, const QString &error) {
+            if (content.isEmpty()) {
+                finish(id, error);
+                return;
+            }
+            send->content = content;
+            sendWhenReady(id, send);
+        },
+        true);
 }
 
 bool MediaTransfers::canBeGallery(const QList<QUrl> &files)
@@ -323,12 +403,16 @@ void MediaTransfers::upload(const QString &id,
                             const QString &fileName,
                             bool encrypt,
                             bool trackProgress,
-                            std::function<void(const QJsonObject &, const QString &)> done)
+                            std::function<void(const QJsonObject &, const QString &)> done,
+                            bool voice)
 {
     QUrl url = gomuksUrl(m_account->server(), {u"upload"_s});
     QUrlQuery query;
     query.addQueryItem(u"encrypt"_s, encrypt ? u"true"_s : u"false"_s);
     query.addQueryItem(u"filename"_s, fileName);
+    if (voice) {
+        query.addQueryItem(u"voice_message"_s, u"true"_s);
+    }
     url.setQuery(query);
 
     GomuksHttp *http = m_account->http();
@@ -383,6 +467,30 @@ void MediaTransfers::sendWhenReady(const QString &id, const std::shared_ptr<Pend
         return;
     }
     QJsonObject info = send->content.value(u"info"_s).toObject();
+    if (send->voice) {
+        // What gomuks didn't add (it needs ffmpeg for it): duration, waveform, the voice mark.
+        send->content.insert(u"msgtype"_s, u"m.audio"_s);
+        send->content.insert(u"body"_s, i18nc("@info message body", "Voice message"));
+        if (info.value(u"duration"_s).toInteger() <= 0 && send->durationMs > 0) {
+            info.insert(u"duration"_s, send->durationMs);
+        }
+        QJsonObject audio = send->content.value(u"org.matrix.msc1767.audio"_s).toObject();
+        if (audio.value(u"duration"_s).toInteger() <= 0) {
+            audio.insert(u"duration"_s, info.value(u"duration"_s).toInteger());
+        }
+        if (audio.value(u"waveform"_s).toArray().isEmpty() && !send->waveform.isEmpty()) {
+            QJsonArray waveform;
+            for (int level : std::as_const(send->waveform)) {
+                waveform << level;
+            }
+            audio.insert(u"waveform"_s, waveform);
+        }
+        send->content.insert(u"org.matrix.msc1767.audio"_s, audio);
+        send->content.insert(u"org.matrix.msc3245.voice"_s, QJsonObject());
+        send->content.insert(u"info"_s, info);
+        enqueueSend(id, send);
+        return;
+    }
     const Thumbnail &thumbnail = send->thumbnail;
     if (!thumbnail.blurhash.isEmpty() && info.value(u"xyz.amorgan.blurhash"_s).toString().isEmpty()) {
         info.insert(u"xyz.amorgan.blurhash"_s, thumbnail.blurhash);
@@ -532,6 +640,12 @@ void MediaTransfers::finish(const QString &id, const QString &error)
     m_transfers.remove(id);
     if (!error.isEmpty()) {
         qCWarning(lcTransfers) << "Transfer" << id << "failed:" << error;
+    }
+    if (const QString path = m_fetchPaths.take(id); !path.isEmpty()) {
+        m_fetchIds.remove(path);
+        // A cancelled download ends without an error, and without the file.
+        const bool ok = error.isEmpty() && QFileInfo::exists(path);
+        Q_EMIT fetched(id, ok ? QUrl::fromLocalFile(path) : QUrl(), ok ? QString() : (error.isEmpty() ? i18nc("@info", "Cancelled") : error));
     }
     Q_EMIT finished(id, error);
     if (upload) {

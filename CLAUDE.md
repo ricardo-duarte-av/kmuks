@@ -52,6 +52,6 @@ host: build and test in the container.
   The same hook takes `<dir>/wheel` ("x y steps", scrolls), `<dir>/drag` ("x1 y1 x2 y2", also a click),
   `<dir>/type` (types into the focused item; `\n` Return, `\t` Tab, `\e` Escape, `\d` Down) and
   `<dir>/sendfile` ("<room ID> <path>", sends a file without the file dialog; more paths, one per line,
-  send one gallery). Dev runs (`KMUKS_DEV_GRAB` set) don't take the single-instance lock.
+  send one gallery; `voice:<path>` sends a voice message). Dev runs (`KMUKS_DEV_GRAB` set) don't take the single-instance lock.
 - The AppImage's process is named `AppRun.wrapped`; kmuks is single-instance (a second launch
   just activates the first and exits).

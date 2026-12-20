@@ -48,6 +48,9 @@ QQC2.Control {
     required property url blurhashUrl
     required property string duration
     required property var gallery
+    required property bool isVoice
+    required property var waveform
+    required property bool isGif
 
     required property bool canEdit
     required property var readBy
@@ -95,7 +98,7 @@ QQC2.Control {
 
     readonly property bool isState: kind === "state"
     readonly property bool isMedia: kind === "image" || kind === "sticker"
-    readonly property bool isAttachment: kind === "file" || kind === "video" || kind === "audio"
+    readonly property bool isAttachment: kind === "file"
     readonly property real avatarSize: Kirigami.Units.iconSizes.medium
     readonly property var senderColors: ["#e0457b", "#2e86de", "#20bf6b", "#a55eea", "#fa8231",
                                          "#0fb9b1", "#eb3b5a", "#3867d6", "#8854d0", "#f7b731"]
@@ -451,7 +454,57 @@ QQC2.Control {
 
                     TapHandler {
                         enabled: root.kind === "image"
-                        onTapped: picture.revealed ? picture.openViewer() : (picture.revealed = true)
+                        onTapped: {
+                            if (!picture.revealed) {
+                                picture.revealed = true
+                            } else if (root.isGif && !gif.playing) {
+                                gif.start()
+                            } else {
+                                picture.openViewer()
+                            }
+                        }
+                    }
+
+                    // A GIF moves: by itself (gomuks' autoplay_gifs), or once clicked.
+                    AnimatedImage {
+                        id: gif
+                        property string fetchId: ""
+                        readonly property bool wanted: root.isGif && root.kind === "image" && picture.revealed
+                                                       && root.timeline.prefs.autoplay_gifs === true
+                        function start() {
+                            if (gif.fetchId.length === 0) {
+                                gif.fetchId = root.account.transfers.fetch(root.mediaMxc, root.mediaEncrypted, root.fileName)
+                            }
+                        }
+                        onWantedChanged: if (wanted) start()
+                        Component.onCompleted: if (wanted) start()
+                        anchors.fill: parent
+                        fillMode: Image.PreserveAspectFit
+                        horizontalAlignment: Image.AlignLeft
+                        visible: status === AnimatedImage.Ready
+                        playing: status === AnimatedImage.Ready
+                        Connections {
+                            target: gif.fetchId.length > 0 ? root.account.transfers : null
+                            function onFetched(transferId, file, error) {
+                                if (transferId === gif.fetchId && file.toString().length > 0) {
+                                    gif.source = file
+                                }
+                            }
+                        }
+                    }
+                    QQC2.Label {
+                        anchors.left: parent.left
+                        anchors.bottom: parent.bottom
+                        anchors.margins: Kirigami.Units.smallSpacing
+                        visible: root.isGif && root.kind === "image" && picture.revealed && gif.status !== AnimatedImage.Ready
+                        text: "GIF"
+                        color: "white"
+                        font.bold: true
+                        padding: 2
+                        background: Rectangle {
+                            color: Qt.rgba(0, 0, 0, 0.6)
+                            radius: 2
+                        }
                     }
                     HoverHandler {
                         cursorShape: root.kind === "image" ? Qt.PointingHandCursor : Qt.ArrowCursor
@@ -492,7 +545,41 @@ QQC2.Control {
                     }
                 }
 
-                // Files, videos and sound: what it is, and ways to get at it.
+                VideoPlayer {
+                    visible: root.kind === "video"
+                    Layout.preferredWidth: implicitWidth
+                    Layout.preferredHeight: implicitHeight
+                    account: root.account
+                    mxc: root.mediaMxc
+                    encrypted: root.mediaEncrypted
+                    fileName: root.fileName
+                    thumbnailUrl: root.thumbnailUrl
+                    blurhashUrl: root.blurhashUrl
+                    mediaWidth: root.mediaWidth
+                    mediaHeight: root.mediaHeight
+                    durationText: root.duration
+                    gifLike: root.isGif
+                    autoplay: root.timeline.prefs.autoplay_gifs === true
+                    revealed: root.timeline.prefs.show_media_previews !== false
+                    maxWidth: Math.min(root.timeline.prefs.max_image_width || 320,
+                                       root.availableWidth - root.avatarSize - Kirigami.Units.largeSpacing)
+                }
+
+                AudioPlayer {
+                    visible: root.kind === "audio"
+                    Layout.fillWidth: true
+                    Layout.maximumWidth: Kirigami.Units.gridUnit * (root.isVoice ? 18 : 24)
+                    account: root.account
+                    mxc: root.mediaMxc
+                    encrypted: root.mediaEncrypted
+                    fileName: root.fileName
+                    voice: root.isVoice
+                    waveform: root.waveform
+                    durationText: root.duration
+                    fileSize: root.fileSize
+                }
+
+                // Files: what it is, and ways to get at it.
                 QQC2.Control {
                     Layout.fillWidth: true
                     Layout.maximumWidth: Kirigami.Units.gridUnit * 24

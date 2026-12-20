@@ -405,6 +405,15 @@ Kirigami.ScrollablePage {
         sendDialog.openWith(urls, page.replyTo ? page.replyTo.eventId : "")
     }
 
+    VoiceRecorder {
+        id: recorder
+        onFinished: (file, durationMs, mimeType) => {
+            page.account.transfers.sendVoice(page.roomId, file, durationMs, mimeType, page.replyTo ? page.replyTo.eventId : "")
+            page.replyTo = null
+            list.stickToBottom = true
+        }
+    }
+
     SendFilesDialog {
         id: sendDialog
         account: page.account
@@ -476,6 +485,48 @@ Kirigami.ScrollablePage {
 
         contentItem: ColumnLayout {
             spacing: Kirigami.Units.smallSpacing
+
+            // Recording a voice message: how long, and send or throw away.
+            RowLayout {
+                Layout.fillWidth: true
+                visible: recorder.recording || recorder.error.length > 0
+                spacing: Kirigami.Units.smallSpacing
+
+                Rectangle {
+                    Layout.leftMargin: Kirigami.Units.smallSpacing
+                    width: Kirigami.Units.gridUnit * 0.6
+                    height: width
+                    radius: width / 2
+                    visible: recorder.recording
+                    color: Kirigami.Theme.negativeTextColor
+                    SequentialAnimation on opacity {
+                        running: recorder.recording
+                        loops: Animation.Infinite
+                        NumberAnimation { to: 0.3; duration: 600 }
+                        NumberAnimation { to: 1; duration: 600 }
+                    }
+                }
+                QQC2.Label {
+                    Layout.fillWidth: true
+                    text: recorder.error.length > 0 ? recorder.error
+                        : i18nc("@info recording time", "Recording… %1", Math.floor(recorder.durationMs / 60000) + ":"
+                                + String(Math.floor(recorder.durationMs / 1000) % 60).padStart(2, "0"))
+                    color: recorder.error.length > 0 ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
+                    elide: Text.ElideRight
+                }
+                QQC2.ToolButton {
+                    visible: recorder.recording
+                    icon.name: "edit-delete"
+                    text: i18nc("@action:button", "Discard")
+                    onClicked: recorder.cancel()
+                }
+                QQC2.ToolButton {
+                    visible: recorder.recording
+                    icon.name: "document-send"
+                    text: i18nc("@action:button", "Send")
+                    onClicked: recorder.stop()
+                }
+            }
 
             // gomuks' answer to one of its commands.
             Kirigami.InlineMessage {
@@ -642,6 +693,16 @@ Kirigami.ScrollablePage {
                             }
                         }
                     }
+                }
+
+                QQC2.ToolButton {
+                    visible: recorder.available && composer.text.length === 0 && !page.editing
+                    icon.name: "audio-input-microphone"
+                    text: i18nc("@action:button", "Record a Voice Message")
+                    display: QQC2.AbstractButton.IconOnly
+                    onClicked: recorder.start()
+                    QQC2.ToolTip.text: text
+                    QQC2.ToolTip.visible: hovered
                 }
 
                 QQC2.ToolButton {

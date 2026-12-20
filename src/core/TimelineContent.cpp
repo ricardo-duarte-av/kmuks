@@ -53,6 +53,18 @@ void readMedia(const QJsonObject &content, MediaInfo &media)
     if (media.fileName.isEmpty()) {
         media.fileName = content.value(u"body"_s).toString();
     }
+    media.voice = content.contains(u"org.matrix.msc3245.voice"_s) || content.contains(u"m.voice"_s);
+    QJsonObject audio = content.value(u"org.matrix.msc1767.audio"_s).toObject();
+    if (audio.isEmpty()) {
+        audio = content.value(u"m.audio"_s).toObject();
+    }
+    for (const QJsonValue &sample : audio.value(u"waveform"_s).toArray()) {
+        media.waveform << sample.toInt();
+    }
+    if (media.durationMs <= 0) {
+        media.durationMs = audio.value(u"duration"_s).toInteger();
+    }
+    media.gifLike = info.value(u"fi.mau.gif"_s).toBool() || (info.value(u"fi.mau.loop"_s).toBool() && info.value(u"fi.mau.no_audio"_s).toBool());
 }
 }
 

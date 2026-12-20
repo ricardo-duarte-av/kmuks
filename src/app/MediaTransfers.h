@@ -38,6 +38,11 @@ public:
 
     /** Downloads an attachment to the cache and opens it with the default application. */
     Q_INVOKABLE QString open(const QString &mxc, bool encrypted, const QString &fileName);
+    /**
+     * Downloads an attachment to the cache (once: later calls find it there) and announces it with
+     * fetched(), for playing it here.
+     */
+    Q_INVOKABLE QString fetch(const QString &mxc, bool encrypted, const QString &fileName);
     /** Downloads an attachment to @p target (a local file URL). */
     Q_INVOKABLE QString save(const QString &mxc, bool encrypted, const QUrl &target);
     /** Uploads @p file and sends it to @p roomId, with an optional caption. */
@@ -47,6 +52,11 @@ public:
      * does) if @p gallery, or one message each. The caption goes with the gallery, or the first.
      */
     Q_INVOKABLE void sendFiles(const QString &roomId, const QList<QUrl> &files, const QString &caption, bool gallery, const QString &replyToEventId = {});
+    /**
+     * Sends a recorded voice message: as audio marked as voice (MSC3245), with its duration and
+     * waveform (gomuks adds them itself only if it has ffmpeg).
+     */
+    Q_INVOKABLE void sendVoice(const QString &roomId, const QUrl &file, qint64 durationMs, const QString &mimeType, const QString &replyToEventId = {});
     /** Whether every file is a picture or a video (what a gallery may hold). */
     Q_INVOKABLE static bool canBeGallery(const QList<QUrl> &files);
     /** The MIME type of a local file. */
@@ -66,6 +76,8 @@ Q_SIGNALS:
     /** @p error is empty on success. */
     void finished(const QString &transferId, const QString &error);
     void uploadsChanged();
+    /** A fetch() is done: @p file is the local copy, or empty with @p error. */
+    void fetched(const QString &transferId, const QUrl &file, const QString &error);
 
 private:
     struct Transfer {
@@ -97,6 +109,8 @@ private:
         bool prepared = false;
         Thumbnail thumbnail;
         qint64 durationMs = 0;
+        bool voice = false;
+        QList<int> waveform;
     };
     /** Uploads @p device through gomuks; @p done gets gomuks' content, or an error (empty if cancelled). */
     void upload(const QString &id,
@@ -105,9 +119,14 @@ private:
                 const QString &fileName,
                 bool encrypt,
                 bool trackProgress,
-                std::function<void(const QJsonObject &, const QString &)> done);
+                std::function<void(const QJsonObject &, const QString &)> done,
+                bool voice = false);
     void sendWhenReady(const QString &id, const std::shared_ptr<PendingSend> &send);
     void enqueueSend(const QString &id, const std::shared_ptr<PendingSend> &send);
+    QString cachePath(const QString &mxc, const QString &fileName) const;
+    /** Fetches in progress: transfer ID → cache path, and the reverse. */
+    QHash<QString, QString> m_fetchPaths;
+    QHash<QString, QString> m_fetchIds;
     QString startSend(const QString &roomId,
                       const QUrl &file,
                       const QString &caption,

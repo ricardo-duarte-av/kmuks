@@ -40,6 +40,12 @@ struct MediaInfo {
     QString fileName;
     qint64 size = 0;
     qint64 durationMs = 0;
+    /** A voice message (MSC3245). */
+    bool voice = false;
+    /** The audio's waveform (MSC1767/MSC3246), as sent: any scale. */
+    QList<int> waveform;
+    /** A video meant to play like a GIF: looping, without sound (fi.mau.gif, from bridges). */
+    bool gifLike = false;
 };
 
 /** An event resolved for display: edits applied, media and relations pulled out. */

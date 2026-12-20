@@ -20,6 +20,7 @@ add_library(kmukscore STATIC
     core/MatrixUri.cpp
     core/BotCommands.cpp
     core/Emoji.cpp
+    core/AudioWaveform.cpp
 )
 # The emoji list (tools/generate-emoji.py).
 qt_add_resources(kmukscore kmukscore_data PREFIX /kmuks FILES data/emoji.json)
@@ -44,6 +45,7 @@ qt_add_qml_module(kmuks
         app/AppSettings.cpp app/AppSettings.h
         app/CompletionModel.cpp app/CompletionModel.h
         app/EmojiPickerModel.cpp app/EmojiPickerModel.h
+        app/VoiceRecorder.cpp app/VoiceRecorder.h
         app/BlurhashImageProvider.cpp app/BlurhashImageProvider.h
         app/Notifier.cpp app/Notifier.h
         app/TrayIcon.cpp app/TrayIcon.h
@@ -65,6 +67,8 @@ qt_add_qml_module(kmuks
         qml/CompletionPopup.qml
         qml/EmojiPicker.qml
         qml/SendFilesDialog.qml
+        qml/VideoPlayer.qml
+        qml/AudioPlayer.qml
         qml/PreferenceList.qml
         qml/RoomPreferencesPage.qml
         qml/ThreadPage.qml
