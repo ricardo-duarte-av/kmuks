@@ -25,6 +25,27 @@
   ],
   "modules": [
     {
+      "name": "qtkeychain",
+      "buildsystem": "cmake-ninja",
+      "config-opts": [
+        "-DBUILD_TRANSLATIONS=OFF",
+        "-DBUILD_WITH_QT6=ON",
+        "-DBUILD_TEST_APPLICATION=OFF"
+      ],
+      "cleanup": [
+        "/include",
+        "/lib/cmake",
+        "/mkspecs"
+      ],
+      "sources": [
+        {
+          "type": "archive",
+          "url": "https://github.com/frankosterfeld/qtkeychain/archive/0.16.0.tar.gz",
+          "sha256": "3be26ec4ae30eecf0c2ff7572ba83799791b157c76e15a05ef35f23dc25e4054"
+        }
+      ]
+    },
+    {
       "name": "kmuks",
       "buildsystem": "cmake-ninja",
       "config-opts": [

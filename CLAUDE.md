@@ -27,7 +27,27 @@ Licence GPL-3.0-or-later (kept compatible with gomuks' AGPL-3.0 for a future emb
 - Dependencies added to CMake must also be added to `install-deps.sh` (neon package names) and,
   if not in the KDE runtime, as a Flatpak module.
 
+## Layout
+
+- `src/core/`: `kmukscore` static library, no UI: auth/session (`GomuksHttp`), `ExecClient`
+  (`/exec`, txn envelope), `GomuksConnection` (SSE on a worker thread: resume, backoff,
+  watchdog, acks), `AccountStore` (applies frames on the GUI thread, emits fine-grained signals),
+  wire types in `Protocol.h`. Unit-tested in `autotests/` (incl. a fake gomuks over QTcpServer).
+- `src/app/`: QML-facing classes (`AccountManager` singleton, `Account`, models, image provider).
+- `src/qml/`: Kirigami pages.
+
 ## Testing
 
-The development machine runs Plasma on Wayland (Nobara). Test the AppImage there, not only the
-dev build.
+The development machine runs Plasma on Wayland (Nobara). No devel packages are installed on the
+host: build and test in the container.
+
+- `tools/build-in-container.sh` builds and runs ctest; `... appimage` builds the AppImage.
+- `tools/testenv/up.sh` starts a local Synapse (Podman) + gomuks (built from `../gomuks`) on
+  127.0.0.1:29325, logged in and verified as @alice:localhost, seeded with rooms. Login
+  alice/alicepass. `down.sh [--purge]`.
+- Drive the running app with `tools/a11y.py` (AT-SPI; start kmuks with
+  `QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1`). Run it with a scratch `XDG_CONFIG_HOME`.
+- Screenshots: KWin stops repainting covered windows, so screen captures go stale. Start kmuks
+  with `KMUKS_DEV_GRAB=<dir>` and `touch <dir>/request`: it renders itself to `<dir>/window.png`.
+- The AppImage's process is named `AppRun.wrapped`; kmuks is single-instance (a second launch
+  just activates the first and exits).

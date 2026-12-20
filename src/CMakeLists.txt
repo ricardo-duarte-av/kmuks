@@ -1,4 +1,19 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+
+# Everything that talks to gomuks and holds its data, without UI: unit-tested on its own.
+add_library(kmukscore STATIC
+    core/AccountStore.cpp
+    core/ExecClient.cpp
+    core/Frame.cpp
+    core/GomuksConnection.cpp
+    core/GomuksHttp.cpp
+    core/Protocol.cpp
+    core/ServerUrl.cpp
+    core/Session.cpp
+)
+target_include_directories(kmukscore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(kmukscore PUBLIC Qt6::Core Qt6::Network)
+
 add_executable(kmuks
     main.cpp
 )
@@ -6,10 +21,17 @@ add_executable(kmuks
 qt_add_qml_module(kmuks
     URI pt.aguiarvieira.kmuks
     VERSION 1.0
+    SOURCES
+        app/Account.cpp app/Account.h
+        app/AccountManager.cpp app/AccountManager.h
+        app/MediaImageProvider.cpp app/MediaImageProvider.h
+        app/RoomListModel.cpp app/RoomListModel.h
     QML_FILES
         qml/Main.qml
-        qml/WelcomePage.qml
         qml/AboutPage.qml
+        qml/ConnectionBanner.qml
+        qml/LoginPage.qml
+        qml/RoomListPage.qml
 )
 
 qt_add_resources(kmuks "kmuks-icons"
@@ -18,10 +40,11 @@ qt_add_resources(kmuks "kmuks-icons"
     FILES ${CMAKE_SOURCE_DIR}/data/icons/${KMUKS_APP_ID}.svg
 )
 
-target_include_directories(kmuks PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
+target_include_directories(kmuks PRIVATE ${CMAKE_CURRENT_BINARY_DIR} ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/app)
 target_compile_definitions(kmuks PRIVATE KMUKS_APP_ID="${KMUKS_APP_ID}")
 
 target_link_libraries(kmuks PRIVATE
+    kmukscore
     Qt6::Core
     Qt6::Gui
     Qt6::Qml
@@ -30,6 +53,7 @@ target_link_libraries(kmuks PRIVATE
     Qt6::Widgets
     Qt6::Network
     Qt6::Svg
+    Qt6::DBus
     KF6::I18n
     KF6::I18nQml
     KF6::CoreAddons
@@ -38,6 +62,7 @@ target_link_libraries(kmuks PRIVATE
     KF6::WindowSystem
     KF6::IconThemes
     KF6::ConfigWidgets
+    Qt6Keychain::Qt6Keychain
 )
 
 install(TARGETS kmuks ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})

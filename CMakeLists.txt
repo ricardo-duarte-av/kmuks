@@ -27,18 +27,26 @@ ecm_setup_version(${PROJECT_VERSION}
 )
 
 find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS
-    Core Gui Qml Quick QuickControls2 Widgets Network Svg
+    Core Gui Qml Quick QuickControls2 Widgets Network Svg DBus
 )
+find_package(Qt6Keychain REQUIRED)
 find_package(KF6 ${KF_MIN_VERSION} REQUIRED COMPONENTS
     Kirigami I18n CoreAddons DBusAddons Notifications WindowSystem IconThemes ConfigWidgets
 )
 
 ecm_find_qmlmodule(org.kde.kirigamiaddons.formcard 1.0)
+ecm_find_qmlmodule(org.kde.kirigamiaddons.components 1.0)
+
+include(CTest)
 
 qt_policy(SET QTP0001 NEW)
 qt_policy(SET QTP0004 NEW)
 
 add_subdirectory(src)
 add_subdirectory(data)
+if(BUILD_TESTING)
+    find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Test)
+    add_subdirectory(autotests)
+endif()
 
 feature_summary(WHAT ALL INCLUDE_QUIET_PACKAGES FATAL_ON_MISSING_REQUIRED_PACKAGES)

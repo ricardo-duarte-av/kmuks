@@ -25,9 +25,10 @@ apt-get install -y --no-install-recommends \
     qml6-module-qtquick-window qml6-module-qtquick-dialogs qml6-module-qtquick-shapes \
     qml6-module-qtquick-effects qml6-module-qt-labs-platform \
     kf6-kirigami-dev qml6-module-org-kde-kirigami \
-    kf6-kirigami-addons-dev qml6-module-org-kde-kirigami-addons-formcard \
+    kf6-kirigami-addons-dev qml6-module-org-kde-kirigami-addons-formcard qml6-module-org-kde-kirigami-addons-components \
     kf6-ki18n-dev kf6-kcoreaddons-dev qml6-module-org-kde-kcoreaddons \
     kf6-kdbusaddons-dev kf6-knotifications-dev kf6-kwindowsystem-dev \
     kf6-kiconthemes-dev kf6-kiconthemes kf6-kconfigwidgets-dev \
     kf6-qqc2-desktop-style qml6-module-org-kde-sonnet kde-style-breeze kf6-breeze-icon-theme \
+    qtkeychain-qt6-dev \
     fcitx5-frontend-qt6

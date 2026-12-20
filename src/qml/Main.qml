@@ -2,20 +2,62 @@
 import QtQuick
 import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
+import pt.aguiarvieira.kmuks
 
 Kirigami.ApplicationWindow {
     id: root
 
-    title: i18nc("@title:window", "kmuks")
+    // Qt appends the application name itself.
+    title: AccountManager.activeAccount ? (AccountManager.activeAccount.displayName || AccountManager.activeAccount.username) : ""
 
     minimumWidth: Kirigami.Units.gridUnit * 20
     minimumHeight: Kirigami.Units.gridUnit * 20
     width: Kirigami.Units.gridUnit * 60
     height: Kirigami.Units.gridUnit * 40
 
-    pageStack.initialPage: WelcomePage {
-        onAboutRequested: root.pageStack.layers.push(Qt.createComponent("pt.aguiarvieira.kmuks", "AboutPage"))
+    function showAbout() {
+        pageStack.layers.push(aboutComponent)
     }
+
+    function showLogin() {
+        pageStack.layers.push(loginComponent, { canCancel: true })
+    }
+
+    function showMainView() {
+        while (pageStack.layers.depth > 1) {
+            pageStack.layers.pop()
+        }
+        pageStack.clear()
+        if (AccountManager.activeAccount) {
+            pageStack.push(roomListComponent, { account: AccountManager.activeAccount })
+        } else {
+            pageStack.push(loginComponent, { canCancel: false })
+        }
+    }
+
+    Component {
+        id: loginComponent
+        LoginPage {}
+    }
+
+    Component {
+        id: roomListComponent
+        RoomListPage {}
+    }
+
+    Component {
+        id: aboutComponent
+        AboutPage {}
+    }
+
+    Connections {
+        target: AccountManager
+        function onActiveAccountChanged() {
+            root.showMainView()
+        }
+    }
+
+    Component.onCompleted: showMainView()
 
     Shortcut {
         sequences: [StandardKey.Quit]

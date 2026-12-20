@@ -14,3 +14,4 @@ packaging/appimage/tools/
 .cache/
 CMakeLists.txt.user*
 compile_commands.json
+build-container/

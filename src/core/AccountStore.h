@@ -1,0 +1,168 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include "Frame.h"
+#include "Protocol.h"
+
+#include <QHash>
+#include <QObject>
+#include <QSet>
+
+namespace kmuks
+{
+/** Everything known about one joined room. */
+struct RoomData {
+    RoomMeta meta;
+    /** Every event row known for the room, by rowid: timeline, state, previews, replies… */
+    QHash<qint64, EventPtr> events;
+    QHash<QString, qint64> rowIdByEventId;
+    /** The loaded part of the timeline, oldest first. */
+    QList<TimelineRow> timeline;
+    /** state type → state key → event rowid. */
+    QHash<QString, QHash<QString, qint64>> state;
+    QHash<QString, QJsonObject> accountData;
+    /** Newest receipt per user and receipt type ("type\nuser"). */
+    QHash<QString, Receipt> receipts;
+    QStringList typing;
+
+    EventPtr event(qint64 rowId) const
+    {
+        return events.value(rowId);
+    }
+    EventPtr eventById(const QString &eventId) const
+    {
+        const auto it = rowIdByEventId.constFind(eventId);
+        return it == rowIdByEventId.constEnd() ? nullptr : events.value(*it);
+    }
+    EventPtr stateEvent(const QString &type, const QString &stateKey = {}) const;
+};
+
+struct SyncNotification {
+    QString roomId;
+    qint64 eventRowId = 0;
+    bool sound = false;
+    bool highlight = false;
+};
+
+/**
+ * One account's view of gomuks: applies frames from its connection on the GUI thread and announces
+ * what changed. In memory only for now; resuming after a reconnect relies on the data being kept
+ * for the life of the process.
+ */
+class AccountStore : public QObject
+{
+    Q_OBJECT
+public:
+    explicit AccountStore(QObject *parent = nullptr);
+
+    void apply(const QList<Frame> &frames);
+    /** Throw away everything (the backend now belongs to another Matrix account, say). */
+    void clear();
+
+    const ClientState &clientState() const
+    {
+        return m_clientState;
+    }
+    QString syncStatus() const
+    {
+        return m_syncStatus;
+    }
+    QString syncError() const
+    {
+        return m_syncError;
+    }
+    QString imageAuthToken() const
+    {
+        return m_imageAuthToken;
+    }
+    bool isInitialSyncDone() const
+    {
+        return m_initialSyncDone;
+    }
+
+    const RoomData *room(const QString &roomId) const;
+    RoomData *mutableRoom(const QString &roomId);
+    QList<QString> roomIds() const
+    {
+        return m_rooms.keys();
+    }
+    const QHash<QString, InvitedRoom> &invites() const
+    {
+        return m_invites;
+    }
+    const QHash<QString, QList<SpaceEdge>> &spaceEdges() const
+    {
+        return m_spaceEdges;
+    }
+    const QStringList &topLevelSpaces() const
+    {
+        return m_topLevelSpaces;
+    }
+    QJsonObject accountData(const QString &type) const
+    {
+        return m_accountData.value(type);
+    }
+
+    /** Rooms marked as direct chats in m.direct: room ID → the other user. */
+    QString directChatPartner(const QString &roomId) const;
+    /** A room's name as shown to the user, with the usual fallbacks. */
+    QString roomDisplayName(const QString &roomId) const;
+    /** A member's display name in a room, if its member event is known. */
+    QString memberDisplayName(const QString &roomId, const QString &userId) const;
+
+    /** Merge events fetched by a command (pagination, get_event…) into a room. */
+    void mergeEvents(const QString &roomId, const QList<Event> &events);
+
+Q_SIGNALS:
+    void cleared();
+    void clientStateChanged();
+    void syncStatusChanged();
+    void imageAuthTokenChanged();
+    void initialSyncDone();
+    /** Rooms whose metadata, preview or account data changed (or that are new). */
+    void roomsChanged(const QSet<QString> &roomIds);
+    void roomsRemoved(const QStringList &roomIds);
+    void invitesChanged();
+    void spacesChanged();
+    void accountDataChanged(const QStringList &types);
+    /** New rows at the end of a room's timeline, or the timeline was replaced (reset). */
+    void timelineAppended(const QString &roomId, const QList<TimelineRow> &rows);
+    void timelineReset(const QString &roomId);
+    /** Known events that changed in place: decrypted, edited, reacted to, sent… */
+    void eventsUpdated(const QString &roomId, const QList<qint64> &rowIds);
+    void receiptsChanged(const QString &roomId);
+    void typingChanged(const QString &roomId);
+    void notificationsReceived(const QList<kmuks::SyncNotification> &notifications);
+    void notificationsDismissed(const QString &roomId);
+    void sendCompleted(const QString &roomId, const QString &transactionId, const QString &error);
+    /** A sync was fully applied: resuming from @p serverTs gives a correct catch-up. */
+    void catchupPointChanged(qint64 serverTs);
+    /** Local data can't be continued from: clear it and ask for a full sync. */
+    void resyncRequired();
+
+private:
+    void applySync(const QJsonObject &data);
+    void applyRoom(const QString &roomId, const QJsonObject &sync, QSet<QString> &changedRooms, QList<SyncNotification> &notifications);
+    QList<qint64> storeEvents(RoomData &room, const QJsonArray &events);
+    void applyEventsDecrypted(const QJsonObject &data);
+    void applySendComplete(const QJsonObject &data);
+
+    ClientState m_clientState;
+    QString m_syncStatus;
+    QString m_syncError;
+    QString m_imageAuthToken;
+    bool m_initialSyncDone = false;
+    /** Whether the current connection has finished its initial (or catch-up) payload. */
+    bool m_connectionLive = false;
+    qint64 m_pendingServerTs = 0;
+
+    QHash<QString, RoomData> m_rooms;
+    QHash<QString, InvitedRoom> m_invites;
+    QHash<QString, QList<SpaceEdge>> m_spaceEdges;
+    QStringList m_topLevelSpaces;
+    QHash<QString, QJsonObject> m_accountData;
+    QHash<QString, QString> m_directPartners;
+};
+}
+
+Q_DECLARE_METATYPE(kmuks::SyncNotification)

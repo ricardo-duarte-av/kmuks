@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include <QApplication>
+#include <QFile>
+#include <QTimer>
 #include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
@@ -14,6 +16,8 @@
 #include <KStyleManager>
 #include <KWindowSystem>
 
+#include "app/AccountManager.h"
+#include "app/MediaImageProvider.h"
 #include "kmuks-version.h"
 
 using namespace Qt::StringLiterals;
@@ -73,13 +77,32 @@ int main(int argc, char *argv[])
     // One instance per user session; a second launch focuses the first one.
     KDBusService service(KDBusService::Unique);
 
+    kmuks::AccountManager accounts(nullptr);
+
     QQmlApplicationEngine engine;
     KLocalization::setupLocalizedContext(&engine);
+    engine.addImageProvider(u"kmuks"_s, new kmuks::MediaImageProvider(&accounts));
+    accounts.load();
 
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app, [] {
         QCoreApplication::exit(1);
     }, Qt::QueuedConnection);
     engine.loadFromModule("pt.aguiarvieira.kmuks", "Main");
+
+    // Development aid: with KMUKS_DEV_GRAB=<dir>, creating <dir>/request makes kmuks render its
+    // window to <dir>/window.png, even when the window is covered by others.
+    if (const QString grabDir = qEnvironmentVariable("KMUKS_DEV_GRAB"); !grabDir.isEmpty()) {
+        auto *poll = new QTimer(&app);
+        QObject::connect(poll, &QTimer::timeout, &app, [&engine, grabDir] {
+            if (!QFile::remove(grabDir + u"/request"_s) || engine.rootObjects().isEmpty()) {
+                return;
+            }
+            if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first())) {
+                window->grabWindow().save(grabDir + u"/window.png"_s);
+            }
+        });
+        poll->start(250);
+    }
 
     QObject::connect(&service, &KDBusService::activateRequested, &app, [&engine](const QStringList &, const QString &) {
         raiseWindow(engine);

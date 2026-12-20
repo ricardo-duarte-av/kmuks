@@ -1,0 +1,160 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include "RoomListModel.h"
+#include "core/GomuksConnection.h"
+
+#include <QObject>
+#include <QQmlEngine>
+#include <QUrl>
+
+#include <memory>
+
+class QThread;
+
+namespace kmuks
+{
+class AccountStore;
+class ExecClient;
+class GomuksHttp;
+class Session;
+
+/** One gomuks backend the user is logged in to: its connection, data and commands. */
+class Account : public QObject
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Accounts come from AccountManager")
+
+    Q_PROPERTY(QString id READ id CONSTANT)
+    Q_PROPERTY(QString serverUrl READ serverUrl CONSTANT)
+    Q_PROPERTY(QString username READ username CONSTANT)
+    Q_PROPERTY(QString userId READ userId NOTIFY clientStateChanged)
+    Q_PROPERTY(QString displayName READ displayName NOTIFY clientStateChanged)
+    Q_PROPERTY(QString avatarMxc READ avatarMxc NOTIFY clientStateChanged)
+    Q_PROPERTY(bool matrixLoggedIn READ matrixLoggedIn NOTIFY clientStateChanged)
+    Q_PROPERTY(bool verified READ verified NOTIFY clientStateChanged)
+    Q_PROPERTY(bool clientStateKnown READ clientStateKnown NOTIFY clientStateChanged)
+    Q_PROPERTY(State connectionState READ connectionState NOTIFY connectionStatusChanged)
+    Q_PROPERTY(QString connectionError READ connectionError NOTIFY connectionStatusChanged)
+    Q_PROPERTY(int retryInSeconds READ retryInSeconds NOTIFY connectionStatusChanged)
+    Q_PROPERTY(int initialSyncRooms READ initialSyncRooms NOTIFY connectionStatusChanged)
+    Q_PROPERTY(bool initialSyncDone READ initialSyncDone NOTIFY initialSyncDoneChanged)
+    Q_PROPERTY(QString syncStatus READ syncStatus NOTIFY syncStatusChanged)
+    Q_PROPERTY(QString syncError READ syncError NOTIFY syncStatusChanged)
+    Q_PROPERTY(bool needsPassword READ needsPassword NOTIFY needsPasswordChanged)
+    Q_PROPERTY(kmuks::RoomListModel *rooms READ rooms CONSTANT)
+
+public:
+    enum State {
+        Idle = ConnectionStatus::Idle,
+        Connecting = ConnectionStatus::Connecting,
+        Initializing = ConnectionStatus::Initializing,
+        Live = ConnectionStatus::Live,
+        Retrying = ConnectionStatus::Retrying,
+        AuthFailed = ConnectionStatus::AuthFailed,
+    };
+    Q_ENUM(State)
+
+    Account(const QString &id, const QUrl &server, const QString &username, QObject *parent = nullptr);
+    ~Account() override;
+
+    QString id() const
+    {
+        return m_id;
+    }
+    QString serverUrl() const;
+    QUrl server() const
+    {
+        return m_server;
+    }
+    QString username() const
+    {
+        return m_username;
+    }
+    QString userId() const;
+    QString displayName() const;
+    QString avatarMxc() const;
+    bool matrixLoggedIn() const;
+    bool verified() const;
+    bool clientStateKnown() const
+    {
+        return m_clientStateKnown;
+    }
+    State connectionState() const
+    {
+        return State(m_status.state);
+    }
+    QString connectionError() const
+    {
+        return m_status.error;
+    }
+    int retryInSeconds() const
+    {
+        return int((m_status.retryInMs + 999) / 1000);
+    }
+    int initialSyncRooms() const
+    {
+        return m_status.rooms;
+    }
+    bool initialSyncDone() const;
+    QString syncStatus() const;
+    QString syncError() const;
+    bool needsPassword() const
+    {
+        return m_needsPassword;
+    }
+
+    AccountStore *store() const
+    {
+        return m_store;
+    }
+    ExecClient *exec() const
+    {
+        return m_exec;
+    }
+    GomuksHttp *http() const
+    {
+        return m_http;
+    }
+    RoomListModel *rooms() const
+    {
+        return m_rooms;
+    }
+
+    /** Starts connecting with @p password (from the keychain, or typed in after AuthFailed). */
+    void start(const QString &password);
+    void stop();
+    Q_INVOKABLE void reconnectNow(bool force = false);
+
+    /** `image://kmuks/<account>/<server>/<media>` for an mxc:// URI, or empty. */
+    Q_INVOKABLE QUrl mediaImageUrl(const QString &mxc, bool avatarThumbnail = true) const;
+
+    /** Mark that no password is available, so the UI asks for it. */
+    void setNeedsPassword(bool needs);
+
+Q_SIGNALS:
+    void clientStateChanged();
+    void connectionStatusChanged();
+    void initialSyncDoneChanged();
+    void syncStatusChanged();
+    void needsPasswordChanged();
+
+private:
+    void onStatus(const ConnectionStatus &status);
+
+    QString m_id;
+    QUrl m_server;
+    QString m_username;
+    std::shared_ptr<Session> m_session;
+    GomuksHttp *m_http;
+    ExecClient *m_exec;
+    AccountStore *m_store;
+    RoomListModel *m_rooms;
+    QThread *m_thread;
+    GomuksConnection *m_connection;
+    ConnectionStatus m_status;
+    bool m_clientStateKnown = false;
+    bool m_needsPassword = false;
+};
+}

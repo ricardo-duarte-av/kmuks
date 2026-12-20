@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Drive a running kmuks through AT-SPI accessibility, for manual and scripted UI checks.
+
+Start kmuks with QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1, then:
+    a11y.py dump                      print the accessible tree
+    a11y.py set "<name>" "<text>"     put text in the editable element with that name
+    a11y.py press "<name>"            activate the first button/element with that name
+    a11y.py find "<text>"             list elements whose name contains text
+"""
+import sys
+
+import gi
+
+gi.require_version("Atspi", "2.0")
+from gi.repository import Atspi  # noqa: E402
+
+APP = "kmuks"
+
+
+def app():
+    desktop = Atspi.get_desktop(0)
+    for i in range(desktop.get_child_count()):
+        child = desktop.get_child_at_index(i)
+        if child and child.get_name() == APP:
+            return child
+    sys.exit(f"{APP} is not running (or accessibility is off)")
+
+
+def walk(node, depth=0):
+    yield node, depth
+    try:
+        count = node.get_child_count()
+    except Exception:
+        return
+    for i in range(count):
+        child = node.get_child_at_index(i)
+        if child is not None:
+            yield from walk(child, depth + 1)
+
+
+def describe(node):
+    try:
+        states = node.get_state_set()
+        flags = [s for s, st in (("focused", Atspi.StateType.FOCUSED), ("disabled", None)) if st and states.contains(st)]
+        if not states.contains(Atspi.StateType.ENABLED):
+            flags.append("disabled")
+        if not states.contains(Atspi.StateType.SHOWING):
+            flags.append("hidden")
+        text = ""
+        iface = node.get_text_iface()
+        if iface:
+            text = Atspi.Text.get_text(iface, 0, min(Atspi.Text.get_character_count(iface), 80))
+        return f"[{node.get_role_name()}] {node.get_name()!r}" + (f" text={text!r}" if text else "") + (f" {flags}" if flags else "")
+    except Exception as e:  # noqa: BLE001
+        return f"<{e}>"
+
+
+def matches(node, name):
+    """Matches by accessible name, or by role with "role:<role name>" (e.g. "role:password text")."""
+    try:
+        if name.startswith("role:"):
+            if node.get_role_name() != name[5:]:
+                return False
+        elif node.get_name() != name:
+            return False
+        return node.get_state_set().contains(Atspi.StateType.SHOWING)
+    except Exception:
+        return False
+
+
+def main():
+    cmd = sys.argv[1] if len(sys.argv) > 1 else "dump"
+    root = app()
+    if cmd == "dump":
+        for node, depth in walk(root):
+            try:
+                if not node.get_state_set().contains(Atspi.StateType.SHOWING) and depth > 2:
+                    continue
+            except Exception:
+                continue
+            print("  " * depth + describe(node))
+    elif cmd == "find":
+        for node, depth in walk(root):
+            try:
+                if sys.argv[2].lower() in (node.get_name() or "").lower():
+                    print(describe(node))
+            except Exception:
+                pass
+    elif cmd == "set":
+        for node, _ in walk(root):
+            if matches(node, sys.argv[2]) and node.get_editable_text_iface():
+                iface = node.get_editable_text_iface()
+                Atspi.EditableText.set_text_contents(iface, sys.argv[3])
+                return
+        sys.exit(f"no editable element named {sys.argv[2]!r}")
+    elif cmd == "press":
+        for node, _ in walk(root):
+            if matches(node, sys.argv[2]):
+                action = node.get_action_iface()
+                if action and Atspi.Action.get_n_actions(action) > 0:
+                    Atspi.Action.do_action(action, 0)
+                    return
+        sys.exit(f"no actionable element named {sys.argv[2]!r}")
+    else:
+        sys.exit(__doc__)
+
+
+main()
