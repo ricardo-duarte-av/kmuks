@@ -4,6 +4,7 @@
 #include "MediaTransfers.h"
 #include "RoomListModel.h"
 #include "core/GomuksConnection.h"
+#include "core/BotCommands.h"
 #include "core/Preferences.h"
 
 #include <QJSValue>
@@ -142,6 +143,11 @@ public:
     {
         return m_spaces;
     }
+    /** gomuks' own slash commands (get_command_definitions), once fetched. */
+    const QList<BotCommand> &gomuksCommands() const
+    {
+        return m_gomuksCommands;
+    }
     Preferences *preferences() const
     {
         return m_preferences;
@@ -224,6 +230,7 @@ Q_SIGNALS:
     void needsPasswordChanged();
     /** Global account data of these types changed. */
     void accountDataChanged(const QStringList &types);
+    void gomuksCommandsChanged();
 
 private:
     void onStatus(const ConnectionStatus &status);
@@ -240,6 +247,8 @@ private:
     Outbox *m_outbox;
     MediaTransfers *m_transfers;
     Preferences *m_preferences = nullptr;
+    QList<BotCommand> m_gomuksCommands;
+    void fetchCommands();
     QThread *m_thread;
     GomuksConnection *m_connection;
     ConnectionStatus m_status;

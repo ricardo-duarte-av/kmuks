@@ -17,6 +17,8 @@ enum class ItemKind {
     File,
     Location,
     Poll,
+    /** Several pictures and videos in one message (dm.filament.gallery). */
+    Gallery,
     /** A state change shown as a one-line notice (joins, renames…). */
     State,
     Redacted,
@@ -53,6 +55,9 @@ struct DisplayContent {
     bool edited = false;
     bool bigEmoji = false;
     MediaInfo media;
+    /** For a gallery: its pictures and videos (msgtype in each one's mimeType is not enough). */
+    QList<MediaInfo> galleryItems;
+    QList<ItemKind> galleryKinds;
     QString replyToEventId;
     QString threadRootEventId;
     /** The effective content after edits. */

@@ -3,6 +3,8 @@
 #include <QApplication>
 #include <QFile>
 #include <QTimer>
+#include <QKeyEvent>
+#include <QQuickItem>
 #include <QMouseEvent>
 #include <QWheelEvent>
 #include <QIcon>
@@ -103,7 +105,8 @@ int main(int argc, char *argv[])
 
     // Development aid: with KMUKS_DEV_GRAB=<dir>, creating <dir>/request makes kmuks render its
     // window to <dir>/window.png, even when the window is covered by others; <dir>/wheel scrolls;
-    // <dir>/drag drags the mouse; <dir>/sendfile holding "<room ID> <path>" sends that file as if picked in the file dialog.
+    // <dir>/drag drags the mouse; <dir>/sendfile holding "<room ID> <path>" sends that file as if picked in the file dialog
+    // (more paths, one per line: one gallery).
     if (const QString grabDir = qEnvironmentVariable("KMUKS_DEV_GRAB"); !grabDir.isEmpty()) {
         auto *poll = new QTimer(&app);
         QObject::connect(poll, &QTimer::timeout, &app, [&engine, &accounts, grabDir] {
@@ -126,6 +129,30 @@ int main(int argc, char *argv[])
                         QWheelEvent event(at, window->mapToGlobal(at), QPoint(), QPoint(0, steps > 0 ? 120 : -120), Qt::NoButton, Qt::NoModifier,
                                           Qt::NoScrollPhase, false);
                         QCoreApplication::sendEvent(window, &event);
+                    }
+                }
+            }
+            // <dir>/type: its text is typed into the focused item, one key at a time; "\n" is
+            // Return, "\t" Tab, "\e" Escape, "\d" Down.
+            QFile type(grabDir + u"/type"_s);
+            if (type.open(QIODevice::ReadOnly)) {
+                const QString text = QString::fromUtf8(type.readAll());
+                type.remove();
+                // Through the window, so QML's Keys handlers see them too.
+                QObject *target = window;
+                auto key = [target](int code, const QString &chars) {
+                    QKeyEvent press(QEvent::KeyPress, code, Qt::NoModifier, chars);
+                    QCoreApplication::sendEvent(target, &press);
+                    QKeyEvent release(QEvent::KeyRelease, code, Qt::NoModifier, chars);
+                    QCoreApplication::sendEvent(target, &release);
+                };
+                for (qsizetype i = 0; i < text.size(); ++i) {
+                    if (text[i] == u'\\' && i + 1 < text.size()) {
+                        const QChar c = text[++i];
+                        key(c == u'n' ? Qt::Key_Return : c == u't' ? Qt::Key_Tab : c == u'e' ? Qt::Key_Escape : Qt::Key_Down, {});
+                    } else {
+                        const char16_t upper = text[i].toUpper().unicode();
+                        key(upper >= u'A' && upper <= u'Z' ? Qt::Key_A + (upper - u'A') : 0, text.mid(i, 1));
                     }
                 }
             }
@@ -154,8 +181,13 @@ int main(int argc, char *argv[])
                 const QString line = QString::fromUtf8(sendFile.readAll()).trimmed();
                 sendFile.remove();
                 const qsizetype space = line.indexOf(u' ');
+                // Several paths (one per line after the room ID): one gallery.
                 if (space > 0 && !accounts.accounts().isEmpty()) {
-                    accounts.accounts().first()->transfers()->sendFile(line.left(space), QUrl::fromLocalFile(line.mid(space + 1)));
+                    QList<QUrl> files;
+                    for (const QString &path : line.mid(space + 1).split(u'\n', Qt::SkipEmptyParts)) {
+                        files << QUrl::fromLocalFile(path.trimmed());
+                    }
+                    accounts.accounts().first()->transfers()->sendFiles(line.left(space), files, {}, true);
                 }
             }
             if (QFile::remove(grabDir + u"/request"_s)) {

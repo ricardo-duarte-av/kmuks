@@ -79,6 +79,8 @@ public:
         ThumbnailUrlRole,
         BlurhashUrlRole,
         DurationRole,
+        /** A gallery's pictures and videos: [{kind, url, thumbnailUrl, blurhashUrl, width, height, mxc, encrypted, fileName, duration}]. */
+        GalleryRole,
         CanEditRole,
         /** Others whose read receipt is at this message: [{ userId, name, avatar }]. */
         ReadByRole,
@@ -145,12 +147,21 @@ public:
     /** Sends a text message (markdown, handled by gomuks), optionally as a reply. */
     Q_INVOKABLE void sendText(const QString &text, const QString &replyToEventId = {}, const QStringList &mentions = {});
     /** Replaces the text of one of our own messages. */
+    /**
+     * Sends @p text as the command @p command ({source, command, arguments}, from
+     * CompletionModel::commandFor): gomuks runs its own and answers with commandReply; a bot's
+     * is a message to the bot (MSC4391).
+     */
+    Q_INVOKABLE void sendCommand(const QString &text, const QVariantMap &command, const QString &replyToEventId = {});
     Q_INVOKABLE void editMessage(const QString &eventId, const QString &text);
     /** Our newest message that can be edited: { eventId, text }, or an empty object. */
     Q_INVOKABLE QVariantMap lastEditable() const;
     /** The text to edit for @p eventId (its latest version). */
     Q_INVOKABLE QString editableText(const QString &eventId) const;
-    Q_INVOKABLE void react(const QString &eventId, const QString &key);
+    /** Reacts with @p key: an emoji, or a custom emoji's mxc URI (with its @p shortcode). */
+    Q_INVOKABLE void react(const QString &eventId, const QString &key, const QString &shortcode = {});
+    /** Sends a sticker from an image pack: {mxc, body, info} as EmojiPickerModel::choose gives. */
+    Q_INVOKABLE void sendSticker(const QVariantMap &sticker, const QString &replyToEventId = {});
     Q_INVOKABLE void redact(const QString &eventId, const QString &reason = {});
     /** Marks the newest event as read, if it isn't already. */
     Q_INVOKABLE void markRead();
@@ -172,6 +183,8 @@ Q_SIGNALS:
     void roomChanged();
     void typingChanged();
     void prefsChanged();
+    /** gomuks' answer to one of its commands, as HTML (or an error, as plain text). */
+    void commandReply(const QString &html, bool error);
 
 private:
     struct Item {

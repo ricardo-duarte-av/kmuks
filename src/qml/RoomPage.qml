@@ -29,16 +29,8 @@ Kirigami.ScrollablePage {
 
     function insertMention(userId, displayName) {
         const link = "[" + displayName.replace(/[\[\]]/g, "") + "](" + MemberListModel.permalink(userId) + ")"
-        const before = composer.text.substring(0, composer.cursorPosition)
-        const at = before.lastIndexOf("@")
-        if (mentionPopup.visible && at >= 0) {
-            composer.remove(at, composer.cursorPosition)
-            composer.insert(at, link + " ")
-        } else {
-            composer.insert(composer.cursorPosition, link + " ")
-        }
+        composer.insert(composer.cursorPosition, link + " ")
         page.mentioned = page.mentioned.concat([MemberListModel.permalink(userId)])
-        mentionPopup.close()
         composer.forceActiveFocus()
     }
 
@@ -81,6 +73,16 @@ Kirigami.ScrollablePage {
             page.editing = null
             composer.clear()
             typingNotifier.stop()
+            return
+        }
+        // A command gomuks or a bot runs (MSC4391); gomuks' formatting prefixes stay text.
+        const command = completion.commandFor(text.trim())
+        if (command.command) {
+            timeline.sendCommand(text.trim(), command, page.replyTo ? page.replyTo.eventId : "")
+            page.mentioned = []
+            composer.clear()
+            typingNotifier.stop()
+            page.replyTo = null
             return
         }
         // m.mentions wants user IDs; the text has them as permalinks.
@@ -199,6 +201,7 @@ Kirigami.ScrollablePage {
             timeline: timeline
             onReplyRequested: (eventId, senderName, text) => page.startReply(eventId, senderName, text)
             onEditRequested: eventId => page.startEdit(eventId)
+            onReactionPickerRequested: (eventId, anchor) => page.openPicker(false, anchor, eventId)
             onUserRequested: (userId, displayName, avatar) => page.openUser(userId, displayName, avatar)
             onThreadRequested: rootEventId => page.openSidePanel(threadComponent, {
                 account: page.account,
@@ -310,73 +313,62 @@ Kirigami.ScrollablePage {
         user.mentionRequested.connect(page.insertMention)
     }
 
-    // @-mention completion: the members matching the word being typed after an @.
-    QQC2.Popup {
-        id: mentionPopup
-        parent: composer
-        y: -height - Kirigami.Units.smallSpacing
-        width: Math.min(Kirigami.Units.gridUnit * 20, page.width - Kirigami.Units.gridUnit * 2)
-        height: Math.min(mentionList.contentHeight, Kirigami.Units.gridUnit * 12) + topPadding + bottomPadding
-        padding: Kirigami.Units.smallSpacing
-        closePolicy: QQC2.Popup.CloseOnEscape | QQC2.Popup.CloseOnPressOutside
-        visible: false
-
-        ListView {
-            id: mentionList
-            anchors.fill: parent
-            clip: true
-            currentIndex: 0
-            model: MemberListModel {
-                id: mentionCandidates
-                account: page.account
-                roomId: page.roomId
-            }
-            delegate: QQC2.ItemDelegate {
-                id: candidate
-                required property int index
-                required property string userId
-                required property string displayName
-                required property url avatar
-                width: ListView.view.width
-                highlighted: ListView.isCurrentItem
-                onClicked: page.insertMention(userId, displayName)
-                contentItem: RowLayout {
-                    Components.Avatar {
-                        Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
-                        Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
-                        name: candidate.displayName
-                        source: candidate.avatar
-                    }
-                    QQC2.Label {
-                        Layout.fillWidth: true
-                        text: candidate.displayName
-                        textFormat: Text.PlainText
-                        elide: Text.ElideRight
-                    }
-                    QQC2.Label {
-                        text: candidate.userId
-                        textFormat: Text.PlainText
-                        font: Kirigami.Theme.smallFont
-                        opacity: 0.6
-                    }
+    // One picker for the composer (emoji, stickers) and for reactions.
+    EmojiPicker {
+        id: picker
+        account: page.account
+        roomId: page.roomId
+        roomPacks: timeline.prefs.show_room_emoji_packs !== false
+        /** The message to react to; empty when picking for the composer. */
+        property string reactTo: ""
+        onChosen: choice => {
+            if (picker.reactTo.length > 0) {
+                if (choice.emoji !== undefined) {
+                    timeline.react(picker.reactTo, choice.emoji)
+                } else {
+                    timeline.react(picker.reactTo, choice.mxc, choice.shortcode)
                 }
+            } else if (picker.stickers) {
+                timeline.sendSticker(choice, page.replyTo ? page.replyTo.eventId : "")
+                page.replyTo = null
+                list.scrollToBottom()
+            } else {
+                composer.insert(composer.cursorPosition, choice.emoji !== undefined ? choice.emoji : choice.markdown + " ")
+                composer.forceActiveFocus()
             }
         }
     }
 
-    function updateMentionCompletion() {
-        const before = composer.text.substring(0, composer.cursorPosition)
-        const match = before.match(/(^|\s)@([^\s@]*)$/)
-        if (!match) {
-            mentionPopup.close()
-            return
-        }
-        mentionCandidates.filterText = match[2]
-        mentionList.currentIndex = 0
-        if (mentionList.count > 0) {
-            mentionPopup.open()
-        } else {
-            mentionPopup.close()
+    /** Opens the picker over @p anchor: for the composer, or to react to @p eventId. */
+    function openPicker(stickers, anchor, eventId) {
+        picker.stickers = stickers
+        picker.reactTo = eventId || ""
+        picker.parent = anchor
+        picker.x = Math.min(0, anchor.width - picker.width)
+        picker.y = eventId ? anchor.height : -picker.height - Kirigami.Units.smallSpacing
+        picker.open()
+    }
+
+    CompletionModel {
+        id: completion
+        account: page.account
+        roomId: page.roomId
+        roomPacks: timeline.prefs.show_room_emoji_packs !== false
+    }
+
+    CompletionPopup {
+        id: completionPopup
+        textArea: composer
+        model: completion
+        onMentioned: userId => page.mentioned = page.mentioned.concat([MemberListModel.permalink(userId)])
+    }
+
+    Connections {
+        target: timeline
+        function onCommandReply(html, error) {
+            commandReplyMessage.text = html
+            commandReplyMessage.type = error ? Kirigami.MessageType.Error : Kirigami.MessageType.Information
+            commandReplyMessage.visible = true
         }
     }
 
@@ -408,11 +400,19 @@ Kirigami.ScrollablePage {
         onTriggered: typingNotifier.stop()
     }
 
+    /** Asks about @p urls (caption, gallery) before sending them. */
     function sendFiles(urls) {
-        for (const url of urls) {
-            page.account.transfers.sendFile(page.roomId, url)
+        sendDialog.openWith(urls, page.replyTo ? page.replyTo.eventId : "")
+    }
+
+    SendFilesDialog {
+        id: sendDialog
+        account: page.account
+        roomId: page.roomId
+        onSent: {
+            page.replyTo = null
+            list.stickToBottom = true
         }
-        list.stickToBottom = true
     }
 
     Dialogs.FileDialog {
@@ -476,6 +476,16 @@ Kirigami.ScrollablePage {
 
         contentItem: ColumnLayout {
             spacing: Kirigami.Units.smallSpacing
+
+            // gomuks' answer to one of its commands.
+            Kirigami.InlineMessage {
+                id: commandReplyMessage
+                Layout.fillWidth: true
+                visible: false
+                showCloseButton: true
+                icon.name: "dialog-scripts"
+                onLinkActivated: link => Qt.openUrlExternally(link)
+            }
 
             QQC2.Label {
                 Layout.fillWidth: true
@@ -586,27 +596,15 @@ Kirigami.ScrollablePage {
                         textFormat: TextEdit.PlainText
                         Accessible.name: i18nc("@label", "Message")
 
-                        onCursorPositionChanged: page.updateMentionCompletion()
-
                         Keys.onPressed: event => {
-                            if (mentionPopup.visible) {
-                                if (event.key === Qt.Key_Down) {
-                                    mentionList.incrementCurrentIndex()
-                                    event.accepted = true
-                                    return
-                                } else if (event.key === Qt.Key_Up) {
-                                    mentionList.decrementCurrentIndex()
-                                    event.accepted = true
-                                    return
-                                } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Tab) {
-                                    const item = mentionList.currentItem
-                                    if (item) {
-                                        page.insertMention(item.userId, item.displayName)
-                                    }
-                                    event.accepted = true
-                                    return
-                                } else if (event.key === Qt.Key_Escape) {
-                                    mentionPopup.close()
+                            if (completionPopup.handleKey(event)) {
+                                return
+                            }
+                            // Pasted files or a copied picture: to the send dialog.
+                            if (event.matches(StandardKey.Paste)) {
+                                const files = page.account.transfers.clipboardFiles()
+                                if (files.length > 0) {
+                                    page.sendFiles(files)
                                     event.accepted = true
                                     return
                                 }
@@ -634,7 +632,6 @@ Kirigami.ScrollablePage {
                             }
                         }
                         onTextChanged: {
-                            page.updateMentionCompletion()
                             if (page.editing) {
                                 return
                             }
@@ -645,6 +642,26 @@ Kirigami.ScrollablePage {
                             }
                         }
                     }
+                }
+
+                QQC2.ToolButton {
+                    id: emojiButton
+                    icon.name: "smiley"
+                    text: i18nc("@action:button", "Emoji")
+                    display: QQC2.AbstractButton.IconOnly
+                    onClicked: page.openPicker(false, emojiButton)
+                    QQC2.ToolTip.text: text
+                    QQC2.ToolTip.visible: hovered
+                }
+
+                QQC2.ToolButton {
+                    id: stickerButton
+                    icon.name: "image-x-generic"
+                    text: i18nc("@action:button", "Stickers")
+                    display: QQC2.AbstractButton.IconOnly
+                    onClicked: page.openPicker(true, stickerButton)
+                    QQC2.ToolTip.text: text
+                    QQC2.ToolTip.visible: hovered
                 }
 
                 QQC2.ToolButton {

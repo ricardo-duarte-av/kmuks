@@ -55,6 +55,8 @@ QString kindName(ItemKind kind)
         return u"file"_s;
     case ItemKind::Location:
         return u"location"_s;
+    case ItemKind::Gallery:
+        return u"gallery"_s;
     case ItemKind::Poll:
         return u"poll"_s;
     case ItemKind::State:
@@ -1004,6 +1006,53 @@ void TimelineModel::sendText(const QString &text, const QString &replyToEventId,
     m_account->outbox()->enqueue(m_roomId, u"send_message"_s, params);
 }
 
+void TimelineModel::sendCommand(const QString &text, const QVariantMap &command, const QString &replyToEventId)
+{
+    if (!m_account) {
+        return;
+    }
+    const QString source = command.value(u"source"_s).toString();
+    QJsonObject params{
+        {u"room_id"_s, m_roomId},
+        {u"text"_s, QString()},
+        {u"base_content"_s,
+         QJsonObject{
+             {u"msgtype"_s, u"m.text"_s},
+             {u"body"_s, text},
+             {u"org.matrix.msc4391.command"_s,
+              QJsonObject{{u"command"_s, command.value(u"command"_s).toString()},
+                          {u"arguments"_s, QJsonObject::fromVariantMap(command.value(u"arguments"_s).toMap())}}},
+         }},
+        // The command goes to its bot alone.
+        {u"mentions"_s, QJsonObject{{u"user_ids"_s, QJsonArray{source}}, {u"room"_s, false}}},
+    };
+    if (!replyToEventId.isEmpty()) {
+        params.insert(u"relates_to"_s, QJsonObject{{u"m.in_reply_to"_s, QJsonObject{{u"event_id"_s, replyToEventId}}}});
+    } else if (isThreadMode()) {
+        params.insert(u"relates_to"_s,
+                      QJsonObject{{u"rel_type"_s, u"m.thread"_s},
+                                  {u"event_id"_s, m_threadRootId},
+                                  {u"is_falling_back"_s, true},
+                                  {u"m.in_reply_to"_s, QJsonObject{{u"event_id"_s, m_threadRootId}}}});
+    }
+    if (source != u"@gomuks"_s) {
+        m_account->outbox()->enqueue(m_roomId, u"send_message"_s, params);
+        return;
+    }
+    // gomuks runs it and answers with a made-up event that only exists in this answer.
+    m_account->exec()->exec(u"send_message"_s, params, ExecMode::Write, this, [this](const ExecResult &result) {
+        if (!result.ok()) {
+            Q_EMIT commandReply(result.message.isEmpty() ? result.errcode : result.message, true);
+            return;
+        }
+        const QJsonObject event = result.data.toObject();
+        const QString html = event.value(u"local_content"_s).toObject().value(u"sanitized_html"_s).toString();
+        if (!html.isEmpty()) {
+            Q_EMIT commandReply(html, false);
+        }
+    });
+}
+
 void TimelineModel::editMessage(const QString &eventId, const QString &text)
 {
     const QString trimmed = text.trimmed();
@@ -1061,7 +1110,7 @@ QString TimelineModel::ownReaction(const QString &eventId, const QString &key) c
     return {};
 }
 
-void TimelineModel::react(const QString &eventId, const QString &key)
+void TimelineModel::react(const QString &eventId, const QString &key, const QString &shortcode)
 {
     if (!m_account || eventId.isEmpty() || key.isEmpty()) {
         return;
@@ -1073,10 +1122,39 @@ void TimelineModel::react(const QString &eventId, const QString &key)
         }
         return;
     }
-    const QJsonObject content{
+    QJsonObject content{
         {u"m.relates_to"_s, QJsonObject{{u"rel_type"_s, u"m.annotation"_s}, {u"event_id"_s, eventId}, {u"key"_s, key}}},
     };
+    if (key.startsWith(u"mxc://"_s) && !shortcode.isEmpty()) {
+        content.insert(u"com.beeper.reaction.shortcode"_s, QString(u':' + shortcode + u':'));
+    }
     m_account->outbox()->enqueue(m_roomId, u"send_event"_s, QJsonObject{{u"room_id"_s, m_roomId}, {u"type"_s, u"m.reaction"_s}, {u"content"_s, content}});
+}
+
+void TimelineModel::sendSticker(const QVariantMap &sticker, const QString &replyToEventId)
+{
+    const QString mxc = sticker.value(u"mxc"_s).toString();
+    if (!m_account || !mxc.startsWith(u"mxc://"_s)) {
+        return;
+    }
+    QJsonObject content{
+        {u"body"_s, sticker.value(u"body"_s).toString()},
+        {u"url"_s, mxc},
+        {u"info"_s, QJsonObject::fromVariantMap(sticker.value(u"info"_s).toMap())},
+    };
+    QJsonObject relatesTo;
+    if (isThreadMode()) {
+        relatesTo = QJsonObject{{u"rel_type"_s, u"m.thread"_s},
+                                {u"event_id"_s, m_threadRootId},
+                                {u"is_falling_back"_s, replyToEventId.isEmpty()},
+                                {u"m.in_reply_to"_s, QJsonObject{{u"event_id"_s, replyToEventId.isEmpty() ? m_threadRootId : replyToEventId}}}};
+    } else if (!replyToEventId.isEmpty()) {
+        relatesTo = QJsonObject{{u"m.in_reply_to"_s, QJsonObject{{u"event_id"_s, replyToEventId}}}};
+    }
+    if (!relatesTo.isEmpty()) {
+        content.insert(u"m.relates_to"_s, relatesTo);
+    }
+    m_account->outbox()->enqueue(m_roomId, u"send_event"_s, QJsonObject{{u"room_id"_s, m_roomId}, {u"type"_s, u"m.sticker"_s}, {u"content"_s, content}});
 }
 
 void TimelineModel::redact(const QString &eventId, const QString &reason)
@@ -1275,6 +1353,8 @@ QString TimelineModel::replyText(const QString &eventId) const
         return i18nc("@info", "Audio");
     case ItemKind::File:
         return i18nc("@info", "File: %1", display.media.fileName);
+    case ItemKind::Gallery:
+        return display.caption.isEmpty() ? i18ncp("@info", "%1 picture", "%1 pictures", display.galleryItems.size()) : display.caption;
     case ItemKind::Encrypted:
         return i18nc("@info", "Encrypted message");
     default:
@@ -1455,6 +1535,7 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
         case ItemKind::Video:
         case ItemKind::Audio:
         case ItemKind::File:
+        case ItemKind::Gallery:
             // Only a caption; the file name is shown with the attachment.
             if (display.caption.isEmpty()) {
                 return QString();
@@ -1647,6 +1728,28 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
         const qint64 seconds = content(item).media.durationMs / 1000;
         return seconds > 0 ? QStringLiteral("%1:%2").arg(seconds / 60).arg(seconds % 60, 2, 10, QLatin1Char('0')) : QString();
     }
+    case GalleryRole: {
+        const DisplayContent &display = content(item);
+        QVariantList list;
+        for (qsizetype i = 0; i < display.galleryItems.size(); ++i) {
+            const MediaInfo &media = display.galleryItems[i];
+            const qint64 seconds = media.durationMs / 1000;
+            list << QVariantMap{
+                {u"kind"_s, display.galleryKinds[i] == ItemKind::Video ? u"video"_s : u"image"_s},
+                {u"url"_s, m_account->mediaUrl(media.mxc, media.encrypted)},
+                {u"thumbnailUrl"_s, media.thumbnailMxc.isEmpty() ? QUrl() : m_account->mediaUrl(media.thumbnailMxc, media.thumbnailEncrypted)},
+                {u"blurhashUrl"_s,
+                 Blurhash::isValid(media.blurhash) ? QUrl(u"image://blurhash/"_s + QString::fromLatin1(media.blurhash.toLatin1().toHex())) : QUrl()},
+                {u"width"_s, media.width},
+                {u"height"_s, media.height},
+                {u"mxc"_s, media.mxc},
+                {u"encrypted"_s, media.encrypted},
+                {u"fileName"_s, media.fileName},
+                {u"duration"_s, seconds > 0 ? QStringLiteral("%1:%2").arg(seconds / 60).arg(seconds % 60, 2, 10, QLatin1Char('0')) : QString()},
+            };
+        }
+        return list;
+    }
     }
     return {};
 }
@@ -1688,6 +1791,7 @@ QHash<int, QByteArray> TimelineModel::roleNames() const
         {ThumbnailUrlRole, "thumbnailUrl"},
         {BlurhashUrlRole, "blurhashUrl"},
         {DurationRole, "duration"},
+        {GalleryRole, "gallery"},
         {CanEditRole, "canEdit"},
         {ReadByRole, "readBy"},
         {UnreadMarkerRole, "unreadMarker"},

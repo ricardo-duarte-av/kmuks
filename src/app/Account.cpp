@@ -69,6 +69,7 @@ Account::Account(const QString &id, const QUrl &server, const QString &username,
         Q_EMIT clientStateChanged();
     });
     connect(m_store, &AccountStore::initialSyncDone, this, &Account::initialSyncDoneChanged);
+    connect(m_store, &AccountStore::initialSyncDone, this, &Account::fetchCommands);
     connect(m_store, &AccountStore::cleared, this, &Account::initialSyncDoneChanged);
     connect(m_store, &AccountStore::syncStatusChanged, this, &Account::syncStatusChanged);
     connect(m_store, &AccountStore::accountDataChanged, this, &Account::accountDataChanged);
@@ -116,6 +117,26 @@ bool Account::matrixLoggedIn() const
 bool Account::verified() const
 {
     return m_store->clientState().verified;
+}
+
+void Account::fetchCommands()
+{
+    if (!m_gomuksCommands.isEmpty()) {
+        return;
+    }
+    m_exec->exec(u"get_command_definitions"_s, QJsonObject(), ExecMode::Read, this, [this](const ExecResult &result) {
+        if (!result.ok()) {
+            return;
+        }
+        QList<BotCommand> commands;
+        for (const QJsonValue &value : result.data.toArray()) {
+            if (auto command = BotCommand::fromContent(u"@gomuks"_s, value.toObject())) {
+                commands << *command;
+            }
+        }
+        m_gomuksCommands = commands;
+        Q_EMIT gomuksCommandsChanged();
+    });
 }
 
 bool Account::initialSyncDone() const

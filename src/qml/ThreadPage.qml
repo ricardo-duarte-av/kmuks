@@ -32,12 +32,51 @@ Kirigami.ScrollablePage {
         }
     ]
 
+    /** User IDs mentioned through completion. */
+    property var mentioned: []
+
+    EmojiPicker {
+        id: reactionPicker
+        property string reactTo
+        account: page.account
+        roomId: page.roomId
+        roomPacks: thread.prefs.show_room_emoji_packs !== false
+        onChosen: choice => choice.emoji !== undefined ? thread.react(reactTo, choice.emoji) : thread.react(reactTo, choice.mxc, choice.shortcode)
+    }
+
+    CompletionModel {
+        id: completion
+        account: page.account
+        roomId: page.roomId
+        roomPacks: thread.prefs.show_room_emoji_packs !== false
+    }
+
+    CompletionPopup {
+        id: completionPopup
+        textArea: composer
+        model: completion
+        onMentioned: userId => page.mentioned = page.mentioned.concat([userId])
+    }
+
+    Connections {
+        target: thread
+        function onCommandReply(html, error) {
+            applicationWindow().showPassiveNotification(html, error ? "long" : "short")
+        }
+    }
+
     function send() {
         const text = composer.text.trim()
         if (text.length === 0) {
             return
         }
-        thread.sendText(text, page.replyTo ? page.replyTo.eventId : "")
+        const command = completion.commandFor(text)
+        if (command.command) {
+            thread.sendCommand(text, command, page.replyTo ? page.replyTo.eventId : "")
+        } else {
+            thread.sendText(text, page.replyTo ? page.replyTo.eventId : "", page.mentioned)
+        }
+        page.mentioned = []
         composer.clear()
         page.replyTo = null
         list.scrollToBottom()
@@ -64,6 +103,13 @@ Kirigami.ScrollablePage {
             width: ListView.view.width
             account: page.account
             timeline: thread
+            onReactionPickerRequested: (eventId, anchor) => {
+                reactionPicker.reactTo = eventId
+                reactionPicker.parent = anchor
+                reactionPicker.x = Math.min(0, anchor.width - reactionPicker.width)
+                reactionPicker.y = anchor.height
+                reactionPicker.open()
+            }
             onReplyRequested: (eventId, senderName, text) => {
                 page.replyTo = { eventId: eventId, senderName: senderName, text: text }
                 composer.forceActiveFocus()
@@ -147,6 +193,9 @@ Kirigami.ScrollablePage {
                         wrapMode: TextEdit.Wrap
                         Accessible.name: i18nc("@label", "Thread message")
                         Keys.onPressed: event => {
+                            if (completionPopup.handleKey(event)) {
+                                return
+                            }
                             const ctrlEnter = thread.prefs.ctrl_enter_send === true
                             if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && !(event.modifiers & Qt.ShiftModifier)
                                     && (!ctrlEnter || (event.modifiers & Qt.ControlModifier))) {

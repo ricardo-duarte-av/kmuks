@@ -91,6 +91,9 @@ ItemKind kindOf(const QString &eventType, const QString &msgtype)
     if (msgtype == u"m.location"_s) {
         return ItemKind::Location;
     }
+    if (msgtype == u"dm.filament.gallery"_s) {
+        return ItemKind::Gallery;
+    }
     return ItemKind::Text;
 }
 
@@ -183,6 +186,29 @@ DisplayContent resolveContent(const RoomData &room, const Event &event)
             out.caption = out.body;
         } else {
             out.html.clear();
+        }
+        break;
+    case ItemKind::Gallery:
+        for (const QJsonValue &value : content.value(u"items"_s).toArray()) {
+            const QJsonObject item = value.toObject();
+            const ItemKind itemKind = kindOf(u"m.room.message"_s, item.value(u"msgtype"_s).toString());
+            if (itemKind != ItemKind::Image && itemKind != ItemKind::Video) {
+                continue;
+            }
+            MediaInfo media;
+            readMedia(item, media);
+            if (media.mxc.isEmpty()) {
+                continue;
+            }
+            out.galleryItems << media;
+            out.galleryKinds << itemKind;
+        }
+        // The caption is the message's own text (gomuks sends it as the body).
+        out.caption = out.body;
+        if (out.galleryItems.isEmpty()) {
+            out.kind = ItemKind::Text;
+        } else {
+            out.media = out.galleryItems.first();
         }
         break;
     default:

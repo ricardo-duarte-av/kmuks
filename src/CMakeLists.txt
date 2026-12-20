@@ -17,7 +17,12 @@ add_library(kmukscore STATIC
     core/Thumbnail.cpp
     core/VideoFrameGrabber.cpp
     core/Preferences.cpp
+    core/MatrixUri.cpp
+    core/BotCommands.cpp
+    core/Emoji.cpp
 )
+# The emoji list (tools/generate-emoji.py).
+qt_add_resources(kmukscore kmukscore_data PREFIX /kmuks FILES data/emoji.json)
 target_include_directories(kmukscore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(kmukscore PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::Multimedia)
 
@@ -37,6 +42,8 @@ qt_add_qml_module(kmuks
         app/MediaTransfers.cpp app/MediaTransfers.h
         app/MemberListModel.cpp app/MemberListModel.h
         app/AppSettings.cpp app/AppSettings.h
+        app/CompletionModel.cpp app/CompletionModel.h
+        app/EmojiPickerModel.cpp app/EmojiPickerModel.h
         app/BlurhashImageProvider.cpp app/BlurhashImageProvider.h
         app/Notifier.cpp app/Notifier.h
         app/TrayIcon.cpp app/TrayIcon.h
@@ -55,6 +62,9 @@ qt_add_qml_module(kmuks
         qml/PaneHeader.qml
         qml/SpacesBar.qml
         qml/SettingsPage.qml
+        qml/CompletionPopup.qml
+        qml/EmojiPicker.qml
+        qml/SendFilesDialog.qml
         qml/PreferenceList.qml
         qml/RoomPreferencesPage.qml
         qml/ThreadPage.qml

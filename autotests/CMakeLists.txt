@@ -11,5 +11,6 @@ ecm_add_tests(
     ButtonsTest.cpp
     MediaPrepTest.cpp
     PreferencesTest.cpp
+    CommandsTest.cpp
     LINK_LIBRARIES kmukscore Qt6::Gui Qt6::Test
 )

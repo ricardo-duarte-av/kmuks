@@ -12,6 +12,11 @@
 #include <KLocalizedString>
 
 #include <QBuffer>
+#include <QImage>
+#include <QDateTime>
+#include <QMimeData>
+#include <QGuiApplication>
+#include <QClipboard>
 #include <QDesktopServices>
 #include <QFutureWatcher>
 #include <QtConcurrent/QtConcurrentRun>
@@ -162,11 +167,91 @@ QString MediaTransfers::download(const QString &mxc, bool encrypted, const QStri
     return id;
 }
 
-QString MediaTransfers::sendFile(const QString &roomId, const QUrl &fileUrl, const QString &caption)
+bool MediaTransfers::canBeGallery(const QList<QUrl> &files)
+{
+    return !files.isEmpty() && std::all_of(files.cbegin(), files.cend(), [](const QUrl &file) {
+        const QString mime = mimeType(file);
+        return (mime.startsWith(u"image/"_s) && mime != u"image/svg+xml"_s) || mime.startsWith(u"video/"_s);
+    });
+}
+
+QString MediaTransfers::mimeType(const QUrl &file)
+{
+    return QMimeDatabase().mimeTypeForFile(file.toLocalFile()).name();
+}
+
+QList<QUrl> MediaTransfers::clipboardFiles()
+{
+    const QMimeData *data = QGuiApplication::clipboard()->mimeData();
+    if (!data) {
+        return {};
+    }
+    QList<QUrl> files;
+    if (data->hasUrls()) {
+        for (const QUrl &url : data->urls()) {
+            if (url.isLocalFile() && QFileInfo(url.toLocalFile()).isFile()) {
+                files << url;
+            }
+        }
+        if (!files.isEmpty()) {
+            return files;
+        }
+    }
+    if (data->hasImage()) {
+        const QImage image = qvariant_cast<QImage>(data->imageData());
+        if (image.isNull()) {
+            return {};
+        }
+        const QString dir = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + u"/pasted"_s;
+        QDir().mkpath(dir);
+        const QString path = dir + u"/Pasted picture "_s + QDateTime::currentDateTime().toString(u"yyyy-MM-dd hh.mm.ss"_s) + u".png"_s;
+        if (image.save(path, "PNG")) {
+            files << QUrl::fromLocalFile(path);
+        }
+    }
+    return files;
+}
+
+void MediaTransfers::sendFiles(const QString &roomId, const QList<QUrl> &files, const QString &caption, bool gallery, const QString &replyToEventId)
+{
+    if (files.isEmpty()) {
+        return;
+    }
+    if (!gallery || files.size() == 1 || !canBeGallery(files)) {
+        for (qsizetype i = 0; i < files.size(); ++i) {
+            sendFile(roomId, files[i], i == 0 ? caption : QString(), i == 0 ? replyToEventId : QString());
+        }
+        return;
+    }
+    auto batch = std::make_shared<Gallery>();
+    batch->roomId = roomId;
+    batch->caption = caption;
+    batch->replyTo = replyToEventId;
+    batch->items.resize(files.size());
+    batch->remaining = int(files.size());
+    for (qsizetype i = 0; i < files.size(); ++i) {
+        startSend(roomId, files[i], {}, {}, batch, int(i));
+    }
+}
+
+QString MediaTransfers::sendFile(const QString &roomId, const QUrl &fileUrl, const QString &caption, const QString &replyToEventId)
+{
+    return startSend(roomId, fileUrl, caption, replyToEventId, nullptr, 0);
+}
+
+QString MediaTransfers::startSend(const QString &roomId,
+                                  const QUrl &fileUrl,
+                                  const QString &caption,
+                                  const QString &replyToEventId,
+                                  const std::shared_ptr<Gallery> &gallery,
+                                  int galleryIndex)
 {
     const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
     auto file = std::make_shared<QFile>(fileUrl.toLocalFile());
     if (!fileUrl.isLocalFile() || !file->open(QIODevice::ReadOnly)) {
+        if (gallery) {
+            gallery->failed = true;
+        }
         QMetaObject::invokeMethod(
             this,
             [this, id, error = file->errorString()] {
@@ -179,6 +264,9 @@ QString MediaTransfers::sendFile(const QString &roomId, const QUrl &fileUrl, con
     auto send = std::make_shared<PendingSend>();
     send->roomId = roomId;
     send->caption = caption;
+    send->replyTo = replyToEventId;
+    send->gallery = gallery;
+    send->galleryIndex = galleryIndex;
     send->encrypt = room && room->meta.encrypted;
     const QString path = file->fileName();
     const QString mime = QMimeDatabase().mimeTypeForFile(QFileInfo(*file)).name();
@@ -215,6 +303,11 @@ QString MediaTransfers::sendFile(const QString &roomId, const QUrl &fileUrl, con
 
     upload(id, file, mime, QFileInfo(*file).fileName(), send->encrypt, true, [this, id, send](const QJsonObject &content, const QString &error) {
         if (content.isEmpty()) {
+            if (send->gallery) {
+                // One file missing: the others still go, as a smaller gallery.
+                send->gallery->failed = true;
+                galleryItemDone(send->gallery);
+            }
             finish(id, error);
             return;
         }
@@ -318,6 +411,9 @@ void MediaTransfers::sendWhenReady(const QString &id, const std::shared_ptr<Pend
         }
         if (content.isEmpty()) {
             if (error.isEmpty()) { // Cancelled.
+                if (send->gallery) {
+                    galleryItemDone(send->gallery);
+                }
                 finish(id, {});
                 return;
             }
@@ -344,15 +440,61 @@ void MediaTransfers::sendWhenReady(const QString &id, const std::shared_ptr<Pend
 
 void MediaTransfers::enqueueSend(const QString &id, const std::shared_ptr<PendingSend> &send)
 {
+    if (send->gallery) {
+        send->gallery->items[send->galleryIndex] = send->content;
+        galleryItemDone(send->gallery);
+        finish(id, {});
+        return;
+    }
     // Uploaded: from here on it's an ordinary message, sent through the outbox.
+    sendMessage(send->roomId, send->content, send->caption, send->replyTo);
+    finish(id, {});
+}
+
+void MediaTransfers::galleryItemDone(const std::shared_ptr<Gallery> &gallery)
+{
+    if (--gallery->remaining > 0) {
+        return;
+    }
+    QJsonArray items;
+    QJsonArray itemTypes;
+    for (const QJsonObject &item : std::as_const(gallery->items)) {
+        if (item.isEmpty()) {
+            continue;
+        }
+        items << item;
+        QJsonObject typed = item;
+        typed.insert(u"itemtype"_s, item.value(u"msgtype"_s));
+        itemTypes << typed;
+    }
+    if (items.isEmpty()) {
+        return;
+    }
+    if (items.size() == 1) {
+        sendMessage(gallery->roomId, items.first().toObject(), gallery->caption, gallery->replyTo);
+        return;
+    }
+    const QJsonObject content{
+        {u"msgtype"_s, u"dm.filament.gallery"_s},
+        {u"body"_s, QString()},
+        {u"items"_s, items},
+        {u"itemtypes"_s, itemTypes},
+    };
+    sendMessage(gallery->roomId, content, gallery->caption, gallery->replyTo);
+}
+
+void MediaTransfers::sendMessage(const QString &roomId, const QJsonObject &content, const QString &caption, const QString &replyTo)
+{
     QJsonObject params{
-        {u"room_id"_s, send->roomId},
-        {u"base_content"_s, send->content},
-        {u"text"_s, send->caption.trimmed()},
+        {u"room_id"_s, roomId},
+        {u"base_content"_s, content},
+        {u"text"_s, caption.trimmed()},
         {u"mentions"_s, QJsonObject{{u"user_ids"_s, QJsonArray()}, {u"room"_s, false}}},
     };
-    m_account->outbox()->enqueue(send->roomId, u"send_message"_s, params);
-    finish(id, {});
+    if (!replyTo.isEmpty()) {
+        params.insert(u"relates_to"_s, QJsonObject{{u"m.in_reply_to"_s, QJsonObject{{u"event_id"_s, replyTo}}}});
+    }
+    m_account->outbox()->enqueue(roomId, u"send_message"_s, params);
 }
 
 void MediaTransfers::cancel(const QString &transferId)

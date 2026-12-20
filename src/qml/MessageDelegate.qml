@@ -47,6 +47,7 @@ QQC2.Control {
     required property url thumbnailUrl
     required property url blurhashUrl
     required property string duration
+    required property var gallery
 
     required property bool canEdit
     required property var readBy
@@ -58,6 +59,8 @@ QQC2.Control {
 
     signal replyRequested(string eventId, string senderName, string text)
     signal editRequested(string eventId)
+    /** The full emoji picker, to react to this message. */
+    signal reactionPickerRequested(string eventId, Item anchor)
 
     /** What pressing an MSC4604 button does: open, copy, or run its command (asking for parameters). */
     function pressButton(button) {
@@ -301,6 +304,108 @@ QQC2.Control {
                     }
                 }
 
+
+                // A gallery: its pictures and videos as tiles.
+                GridLayout {
+                    id: galleryGrid
+                    visible: root.kind === "gallery"
+                    readonly property real maxWidth: Math.min((root.timeline.prefs.max_image_width || 320) * 1.5,
+                                                              root.availableWidth - root.avatarSize - Kirigami.Units.largeSpacing)
+                    readonly property int count: visible ? root.gallery.length : 0
+                    columns: count <= 1 ? 1 : (count === 2 || count === 4 ? 2 : 3)
+                    columnSpacing: 2
+                    rowSpacing: 2
+                    readonly property real tile: (maxWidth - (columns - 1) * columnSpacing) / columns
+                    property bool revealed: root.timeline.prefs.show_media_previews !== false
+
+                    Repeater {
+                        model: galleryGrid.visible ? root.gallery : []
+                        delegate: Item {
+                            id: tile
+                            required property var modelData
+                            required property int index
+                            readonly property bool isVideo: modelData.kind === "video"
+                            readonly property url preview: modelData.thumbnailUrl.toString().length > 0 ? modelData.thumbnailUrl
+                                                         : (isVideo ? "" : modelData.url)
+                            Layout.preferredWidth: galleryGrid.tile
+                            Layout.preferredHeight: galleryGrid.tile
+                            clip: true
+
+                            Image {
+                                anchors.fill: parent
+                                source: tile.modelData.blurhashUrl
+                                fillMode: Image.PreserveAspectCrop
+                                visible: tileImage.status !== Image.Ready
+                            }
+                            Rectangle {
+                                anchors.fill: parent
+                                visible: tile.modelData.blurhashUrl.toString().length === 0 && tileImage.status !== Image.Ready
+                                color: Kirigami.Theme.alternateBackgroundColor
+                            }
+                            Image {
+                                id: tileImage
+                                anchors.fill: parent
+                                source: galleryGrid.revealed ? tile.preview : ""
+                                sourceSize.width: galleryGrid.tile * Screen.devicePixelRatio * 1.5
+                                fillMode: Image.PreserveAspectCrop
+                                asynchronous: true
+                                autoTransform: true
+                            }
+                            Kirigami.Icon {
+                                anchors.centerIn: parent
+                                width: Kirigami.Units.iconSizes.large
+                                height: width
+                                visible: tile.isVideo && galleryGrid.revealed
+                                source: "media-playback-start"
+                                color: "white"
+                            }
+                            QQC2.Button {
+                                anchors.centerIn: parent
+                                visible: !galleryGrid.revealed
+                                icon.name: "view-visible"
+                                text: i18nc("@action:button show pictures", "Show")
+                                display: galleryGrid.tile > Kirigami.Units.gridUnit * 6 ? QQC2.AbstractButton.TextBesideIcon : QQC2.AbstractButton.IconOnly
+                                onClicked: galleryGrid.revealed = true
+                            }
+                            QQC2.Label {
+                                anchors.right: parent.right
+                                anchors.bottom: parent.bottom
+                                anchors.margins: Kirigami.Units.smallSpacing
+                                visible: tile.isVideo && text.length > 0
+                                text: tile.modelData.duration
+                                color: "white"
+                                font: Kirigami.Theme.smallFont
+                                style: Text.Outline
+                                styleColor: "black"
+                            }
+                            TapHandler {
+                                onTapped: {
+                                    if (!galleryGrid.revealed) {
+                                        galleryGrid.revealed = true
+                                    } else if (tile.isVideo) {
+                                        root.account.transfers.open(tile.modelData.mxc, tile.modelData.encrypted, tile.modelData.fileName)
+                                    } else {
+                                        applicationWindow().pageStack.layers.push(Qt.resolvedUrl("ImageViewer.qml"), {
+                                            account: root.account,
+                                            source: tile.modelData.url,
+                                            mxc: tile.modelData.mxc,
+                                            encrypted: tile.modelData.encrypted,
+                                            fileName: tile.modelData.fileName,
+                                            previewSource: tileImage.status === Image.Ready ? tile.preview : tile.modelData.blurhashUrl,
+                                            mediaWidth: tile.modelData.width,
+                                            mediaHeight: tile.modelData.height
+                                        })
+                                    }
+                                }
+                            }
+                            HoverHandler {
+                                cursorShape: Qt.PointingHandCursor
+                            }
+                            Accessible.role: Accessible.Graphic
+                            Accessible.name: tile.modelData.fileName
+                        }
+                    }
+                }
 
                 // Pictures and stickers.
                 Image {
@@ -790,6 +895,12 @@ QQC2.Control {
                     text: modelData
                     onTriggered: root.timeline.react(root.eventId, modelData)
                 }
+            }
+            QQC2.MenuSeparator {}
+            QQC2.MenuItem {
+                text: i18nc("@action:inmenu", "More…")
+                icon.name: "smiley-add"
+                onTriggered: root.reactionPickerRequested(root.eventId, root)
             }
         }
         QQC2.MenuItem {
