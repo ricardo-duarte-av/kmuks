@@ -17,6 +17,23 @@ Kirigami.ScrollablePage {
     property var replyTo: null
     /** The message being edited, if any: { eventId, text }. */
     property var editing: null
+    /** People mentioned through completion: sent as m.mentions if still in the text. */
+    property var mentioned: []
+
+    function insertMention(userId, displayName) {
+        const link = "[" + displayName.replace(/[\[\]]/g, "") + "](" + MemberListModel.permalink(userId) + ")"
+        const before = composer.text.substring(0, composer.cursorPosition)
+        const at = before.lastIndexOf("@")
+        if (mentionPopup.visible && at >= 0) {
+            composer.remove(at, composer.cursorPosition)
+            composer.insert(at, link + " ")
+        } else {
+            composer.insert(composer.cursorPosition, link + " ")
+        }
+        page.mentioned = page.mentioned.concat([MemberListModel.permalink(userId)])
+        mentionPopup.close()
+        composer.forceActiveFocus()
+    }
 
     title: timeline.roomName
     // The timeline scrolls inside; the page keeps the composer fixed below it.
@@ -59,7 +76,10 @@ Kirigami.ScrollablePage {
             typingNotifier.stop()
             return
         }
-        timeline.sendText(text, page.replyTo ? page.replyTo.eventId : "")
+        // m.mentions wants user IDs; the text has them as permalinks.
+        const ids = page.mentioned.map(link => decodeURIComponent(link.substring(link.indexOf("#/") + 2)))
+        timeline.sendText(text, page.replyTo ? page.replyTo.eventId : "", ids.filter((id, i) => text.indexOf(page.mentioned[i]) >= 0))
+        page.mentioned = []
         composer.clear()
         typingNotifier.stop()
         page.replyTo = null
@@ -86,6 +106,19 @@ Kirigami.ScrollablePage {
     }
 
     actions: [
+        Kirigami.Action {
+            icon.name: "documentinfo"
+            text: i18nc("@action:intoolbar", "Room Details")
+            displayHint: Kirigami.DisplayHint.IconOnly | Kirigami.DisplayHint.KeepVisible
+            onTriggered: {
+                const stack = applicationWindow().pageStack
+                while (stack.depth > 2) {
+                    stack.pop()
+                }
+                const info = stack.push(roomInfoComponent, { account: page.account, roomId: page.roomId, timeline: timeline })
+                info.mentionRequested.connect(page.insertMention)
+            }
+        },
         Kirigami.Action {
             icon.name: "view-refresh"
             text: i18nc("@action:intoolbar", "Load Older Messages")
@@ -203,6 +236,81 @@ Kirigami.ScrollablePage {
             visible: list.count === 0 && !timeline.loading
             icon.name: "dialog-messages"
             text: i18nc("@info", "No messages yet")
+        }
+    }
+
+    Component {
+        id: roomInfoComponent
+        RoomInfoPage {}
+    }
+
+    // @-mention completion: the members matching the word being typed after an @.
+    QQC2.Popup {
+        id: mentionPopup
+        parent: composer
+        y: -height - Kirigami.Units.smallSpacing
+        width: Math.min(Kirigami.Units.gridUnit * 20, page.width - Kirigami.Units.gridUnit * 2)
+        height: Math.min(mentionList.contentHeight, Kirigami.Units.gridUnit * 12) + topPadding + bottomPadding
+        padding: Kirigami.Units.smallSpacing
+        closePolicy: QQC2.Popup.CloseOnEscape | QQC2.Popup.CloseOnPressOutside
+        visible: false
+
+        ListView {
+            id: mentionList
+            anchors.fill: parent
+            clip: true
+            currentIndex: 0
+            model: MemberListModel {
+                id: mentionCandidates
+                account: page.account
+                roomId: page.roomId
+            }
+            delegate: QQC2.ItemDelegate {
+                id: candidate
+                required property int index
+                required property string userId
+                required property string displayName
+                required property url avatar
+                width: ListView.view.width
+                highlighted: ListView.isCurrentItem
+                onClicked: page.insertMention(userId, displayName)
+                contentItem: RowLayout {
+                    Components.Avatar {
+                        Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
+                        Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
+                        name: candidate.displayName
+                        source: candidate.avatar
+                    }
+                    QQC2.Label {
+                        Layout.fillWidth: true
+                        text: candidate.displayName
+                        textFormat: Text.PlainText
+                        elide: Text.ElideRight
+                    }
+                    QQC2.Label {
+                        text: candidate.userId
+                        textFormat: Text.PlainText
+                        font: Kirigami.Theme.smallFont
+                        opacity: 0.6
+                    }
+                }
+            }
+        }
+    }
+
+    function updateMentionCompletion() {
+        const before = composer.text.substring(0, composer.cursorPosition)
+        const match = before.match(/(^|\s)@([^\s@]*)$/)
+        if (!match) {
+            mentionPopup.close()
+            return
+        }
+        mentionCandidates.filterText = match[2]
+        mentionList.currentIndex = 0
+        if (mentionList.count > 0) {
+            mentionPopup.open()
+        } else {
+            mentionPopup.close()
         }
     }
 
@@ -412,7 +520,31 @@ Kirigami.ScrollablePage {
                         textFormat: TextEdit.PlainText
                         Accessible.name: i18nc("@label", "Message")
 
+                        onCursorPositionChanged: page.updateMentionCompletion()
+
                         Keys.onPressed: event => {
+                            if (mentionPopup.visible) {
+                                if (event.key === Qt.Key_Down) {
+                                    mentionList.incrementCurrentIndex()
+                                    event.accepted = true
+                                    return
+                                } else if (event.key === Qt.Key_Up) {
+                                    mentionList.decrementCurrentIndex()
+                                    event.accepted = true
+                                    return
+                                } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Tab) {
+                                    const item = mentionList.currentItem
+                                    if (item) {
+                                        page.insertMention(item.userId, item.displayName)
+                                    }
+                                    event.accepted = true
+                                    return
+                                } else if (event.key === Qt.Key_Escape) {
+                                    mentionPopup.close()
+                                    event.accepted = true
+                                    return
+                                }
+                            }
                             if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
                                     && !(event.modifiers & Qt.ShiftModifier)) {
                                 page.send()
@@ -433,6 +565,7 @@ Kirigami.ScrollablePage {
                             }
                         }
                         onTextChanged: {
+                            page.updateMentionCompletion()
                             if (page.editing) {
                                 return
                             }

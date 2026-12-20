@@ -519,23 +519,32 @@ void TimelineModel::fetchReplyTargets(int first, int count)
     }
 }
 
-void TimelineModel::sendText(const QString &text, const QString &replyToEventId)
+void TimelineModel::sendText(const QString &text, const QString &replyToEventId, const QStringList &mentions)
 {
     const QString trimmed = text.trimmed();
     if (!m_account || trimmed.isEmpty()) {
         return;
     }
+    // Only people still mentioned in the text that is sent.
+    QJsonArray userIds;
+    for (const QString &userId : mentions) {
+        if (trimmed.contains(userId) && !userIds.contains(userId)) {
+            userIds.append(userId);
+        }
+    }
+    const bool mentionsRoom = trimmed.contains(u"@room"_s);
     QJsonObject params{
         {u"room_id"_s, m_roomId},
         {u"text"_s, trimmed},
-        {u"mentions"_s, QJsonObject{{u"user_ids"_s, QJsonArray()}, {u"room"_s, false}}},
+        {u"mentions"_s, QJsonObject{{u"user_ids"_s, userIds}, {u"room"_s, mentionsRoom}}},
     };
     if (!replyToEventId.isEmpty()) {
         params.insert(u"relates_to"_s, QJsonObject{{u"m.in_reply_to"_s, QJsonObject{{u"event_id"_s, replyToEventId}}}});
         // Mention the author of the message being replied to, as other clients do.
         if (const RoomData *data = room()) {
-            if (const EventPtr target = data->eventById(replyToEventId); target && target->sender != m_account->userId()) {
-                params.insert(u"mentions"_s, QJsonObject{{u"user_ids"_s, QJsonArray{target->sender}}, {u"room"_s, false}});
+            if (const EventPtr target = data->eventById(replyToEventId); target && target->sender != m_account->userId() && !userIds.contains(target->sender)) {
+                userIds.append(target->sender);
+                params.insert(u"mentions"_s, QJsonObject{{u"user_ids"_s, userIds}, {u"room"_s, mentionsRoom}});
             }
         }
     }

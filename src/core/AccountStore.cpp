@@ -480,6 +480,36 @@ QString AccountStore::directChatPartner(const QString &roomId) const
     return m_directPartners.value(roomId);
 }
 
+QString AccountStore::directChatWith(const QString &userId) const
+{
+    const QJsonArray rooms = m_accountData.value(u"m.direct"_s).value(userId).toArray();
+    // The most recently active one, if there are several.
+    QString best;
+    qint64 bestTs = -1;
+    for (const QJsonValue &value : rooms) {
+        const RoomData *data = room(value.toString());
+        if (data && data->meta.sortingTimestamp > bestTs) {
+            best = value.toString();
+            bestTs = data->meta.sortingTimestamp;
+        }
+    }
+    return best;
+}
+
+bool AccountStore::isRoomMuted(const QString &roomId) const
+{
+    const QJsonArray rules = m_accountData.value(u"m.push_rules"_s).value(u"global"_s).toObject().value(u"room"_s).toArray();
+    for (const QJsonValue &value : rules) {
+        const QJsonObject rule = value.toObject();
+        if (rule.value(u"rule_id"_s).toString() != roomId || !rule.value(u"enabled"_s).toBool(true)) {
+            continue;
+        }
+        const QJsonArray actions = rule.value(u"actions"_s).toArray();
+        return actions.isEmpty() || actions.contains(u"dont_notify"_s);
+    }
+    return false;
+}
+
 QString AccountStore::memberDisplayName(const QString &roomId, const QString &userId) const
 {
     if (const RoomData *data = room(roomId)) {

@@ -111,6 +111,10 @@ public:
 
     /** Rooms marked as direct chats in m.direct: room ID → the other user. */
     QString directChatPartner(const QString &roomId) const;
+    /** An existing direct chat with @p userId (from m.direct, joined), or empty. */
+    QString directChatWith(const QString &userId) const;
+    /** Whether the push rules silence @p roomId (a room rule that doesn't notify). */
+    bool isRoomMuted(const QString &roomId) const;
     /** A room's name as shown to the user, with the usual fallbacks. */
     QString roomDisplayName(const QString &roomId) const;
     /** A member's display name in a room, if its member event is known. */

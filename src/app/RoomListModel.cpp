@@ -25,6 +25,12 @@ RoomListModel::RoomListModel(Account *account, QObject *parent)
     connect(store, &AccountStore::roomsRemoved, this, &RoomListModel::onRoomsRemoved);
     connect(store, &AccountStore::invitesChanged, this, &RoomListModel::onInvitesChanged);
     connect(store, &AccountStore::spacesChanged, this, &RoomListModel::spacesChanged);
+    // Muting changes the push rules (global account data): every row may change.
+    connect(store, &AccountStore::accountDataChanged, this, [this](const QStringList &types) {
+        if (types.contains(u"m.push_rules"_s) && !m_ids.isEmpty()) {
+            Q_EMIT dataChanged(index(0), index(int(m_ids.size()) - 1), {IsMutedRole});
+        }
+    });
     connect(store, &AccountStore::cleared, this, &RoomListModel::spacesChanged);
     rebuild();
 }
@@ -228,6 +234,8 @@ QVariant RoomListModel::data(const QModelIndex &index, int role) const
         return room->accountData.value(u"m.tag"_s).value(u"tags"_s).toObject().contains(u"m.favourite"_s);
     case IsLowPriorityRole:
         return room->accountData.value(u"m.tag"_s).value(u"tags"_s).toObject().contains(u"m.lowpriority"_s);
+    case IsMutedRole:
+        return store->isRoomMuted(id);
     case FavouriteOrderRole:
         return room->accountData.value(u"m.tag"_s).value(u"tags"_s).toObject().value(u"m.favourite"_s).toObject().value(u"order"_s).toDouble();
     default:
@@ -257,6 +265,7 @@ QHash<int, QByteArray> RoomListModel::roleNames() const
         {IsFavouriteRole, "isFavourite"},
         {IsLowPriorityRole, "isLowPriority"},
         {FavouriteOrderRole, "favouriteOrder"},
+        {IsMutedRole, "isMuted"},
     };
 }
 

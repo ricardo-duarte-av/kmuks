@@ -54,6 +54,28 @@ Kirigami.Page {
 
     actions: [
         Kirigami.Action {
+            text: i18nc("@action:button", "New Direct Message…")
+            icon.name: "im-user"
+            displayHint: Kirigami.DisplayHint.AlwaysHide
+            onTriggered: newChatDialog.open()
+        },
+        Kirigami.Action {
+            text: i18nc("@action:button", "New Room…")
+            icon.name: "list-add"
+            displayHint: Kirigami.DisplayHint.AlwaysHide
+            onTriggered: createRoomDialog.open()
+        },
+        Kirigami.Action {
+            text: i18nc("@action:button", "Join Room…")
+            icon.name: "irc-join-channel"
+            displayHint: Kirigami.DisplayHint.AlwaysHide
+            onTriggered: joinRoomDialog.open()
+        },
+        Kirigami.Action {
+            separator: true
+            displayHint: Kirigami.DisplayHint.AlwaysHide
+        },
+        Kirigami.Action {
             text: i18nc("@action:button", "Switch Account…")
             icon.name: "system-users"
             displayHint: Kirigami.DisplayHint.AlwaysHide
@@ -380,6 +402,120 @@ Kirigami.Page {
                     page.currentRoomId = ""
                 }
             })
+        }
+    }
+
+    // Opens the room once it exists, or says what went wrong.
+    function openWhenReady(dialog) {
+        return (roomId, error) => {
+            dialog.busy = false
+            if (error.length > 0) {
+                dialog.error = error
+                return
+            }
+            dialog.close()
+            page.openRoom(roomId)
+        }
+    }
+
+    Kirigami.PromptDialog {
+        id: newChatDialog
+        property bool busy: false
+        property string error: ""
+        title: i18nc("@title:dialog", "New Direct Message")
+        subtitle: error.length > 0 ? error : i18n("The Matrix ID of the person, like @someone:example.org.")
+        standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
+        onOpened: { userField.text = ""; error = ""; userField.forceActiveFocus() }
+        onAccepted: {
+            busy = true
+            page.account.startDirectChat(userField.text.trim(), page.openWhenReady(newChatDialog))
+        }
+        QQC2.TextField {
+            id: userField
+            placeholderText: "@someone:example.org"
+            enabled: !newChatDialog.busy
+            Accessible.name: i18nc("@label", "Matrix ID")
+            onAccepted: newChatDialog.accept()
+        }
+    }
+
+    Kirigami.PromptDialog {
+        id: joinRoomDialog
+        property bool busy: false
+        property string error: ""
+        title: i18nc("@title:dialog", "Join Room")
+        subtitle: error.length > 0 ? error : i18n("A room address like #room:example.org, a room ID, or a matrix.to link.")
+        standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
+        onOpened: { roomField.text = ""; error = ""; roomField.forceActiveFocus() }
+        onAccepted: {
+            busy = true
+            page.account.joinRoom(roomField.text.trim(), page.openWhenReady(joinRoomDialog))
+        }
+        QQC2.TextField {
+            id: roomField
+            placeholderText: "#room:example.org"
+            enabled: !joinRoomDialog.busy
+            Accessible.name: i18nc("@label", "Room address")
+            onAccepted: joinRoomDialog.accept()
+        }
+    }
+
+    Kirigami.Dialog {
+        id: createRoomDialog
+        property bool busy: false
+        property string error: ""
+        title: i18nc("@title:dialog", "New Room")
+        preferredWidth: Kirigami.Units.gridUnit * 24
+        standardButtons: Kirigami.Dialog.Cancel
+        customFooterActions: [
+            Kirigami.Action {
+                icon.name: "list-add"
+                text: i18nc("@action:button", "Create")
+                enabled: roomNameField.text.trim().length > 0 && !createRoomDialog.busy
+                onTriggered: {
+                    createRoomDialog.busy = true
+                    page.account.createRoom(roomNameField.text.trim(), roomTopicField.text.trim(), publicSwitch.checked,
+                                            encryptedSwitch.checked, page.openWhenReady(createRoomDialog))
+                }
+            }
+        ]
+        onOpened: {
+            roomNameField.text = ""
+            roomTopicField.text = ""
+            publicSwitch.checked = false
+            encryptedSwitch.checked = true
+            error = ""
+            busy = false
+            roomNameField.forceActiveFocus()
+        }
+        ColumnLayout {
+            Kirigami.InlineMessage {
+                Layout.fillWidth: true
+                type: Kirigami.MessageType.Error
+                visible: createRoomDialog.error.length > 0
+                text: createRoomDialog.error
+            }
+            QQC2.TextField {
+                id: roomNameField
+                Layout.fillWidth: true
+                placeholderText: i18nc("@info:placeholder", "Name")
+                Accessible.name: i18nc("@label", "Room name")
+            }
+            QQC2.TextField {
+                id: roomTopicField
+                Layout.fillWidth: true
+                placeholderText: i18nc("@info:placeholder", "Topic (optional)")
+                Accessible.name: i18nc("@label", "Room topic")
+            }
+            QQC2.Switch {
+                id: publicSwitch
+                text: i18nc("@option:check", "Public (anyone can find and join it)")
+                onToggled: if (checked) encryptedSwitch.checked = false
+            }
+            QQC2.Switch {
+                id: encryptedSwitch
+                text: i18nc("@option:check", "End-to-end encrypted")
+            }
         }
     }
 }

@@ -42,6 +42,7 @@ public:
         IsLowPriorityRole,
         /** The m.favourite tag's order (0 without one). */
         FavouriteOrderRole,
+        IsMutedRole,
     };
     Q_ENUM(Roles)
 

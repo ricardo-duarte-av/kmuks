@@ -70,7 +70,7 @@ public:
     Q_INVOKABLE void clearVisibleRoom(kmuks::Account *account, const QString &roomId);
     bool isRoomVisible(const Account *account, const QString &roomId) const;
     /** Asks the window to show @p roomId of @p account (from a notification, for instance). */
-    void requestRoom(Account *account, const QString &roomId);
+    Q_INVOKABLE void requestRoom(kmuks::Account *account, const QString &roomId);
 
     /** Reads the saved accounts and their passwords, and connects them. */
     void load();

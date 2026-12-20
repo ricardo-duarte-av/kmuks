@@ -112,7 +112,7 @@ public:
     /** Loads an older page of history, unless already loading or at the start of the room. */
     Q_INVOKABLE void loadMore();
     /** Sends a text message (markdown, handled by gomuks), optionally as a reply. */
-    Q_INVOKABLE void sendText(const QString &text, const QString &replyToEventId = {});
+    Q_INVOKABLE void sendText(const QString &text, const QString &replyToEventId = {}, const QStringList &mentions = {});
     /** Replaces the text of one of our own messages. */
     Q_INVOKABLE void editMessage(const QString &eventId, const QString &text);
     /** Our newest message that can be edited: { eventId, text }, or an empty object. */

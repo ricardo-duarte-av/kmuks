@@ -9,6 +9,7 @@
 #include "core/Session.h"
 
 #include <QJsonArray>
+#include <QTimer>
 #include <QJsonObject>
 #include <QStandardPaths>
 #include <QThread>
@@ -234,6 +235,130 @@ void Account::setRoomTag(const QString &roomId, const QString &tag, bool on)
                  ExecMode::Write,
                  this,
                  [](const ExecResult &) { });
+}
+
+void Account::setMuted(const QString &roomId, bool muted)
+{
+    m_exec->exec(u"mute_room"_s, QJsonObject{{u"room_id"_s, roomId}, {u"muted"_s, muted}}, ExecMode::Write, this, [](const ExecResult &) { });
+}
+
+bool Account::isMuted(const QString &roomId) const
+{
+    return m_store->isRoomMuted(roomId);
+}
+
+namespace
+{
+/** Calls @p done(roomId, error) once @p roomId is in the store (joined rooms arrive by sync). */
+void whenRoomKnown(Account *account, const QString &roomId, QJSValue done)
+{
+    if (!done.isCallable()) {
+        return;
+    }
+    if (account->store()->room(roomId)) {
+        done.call({QJSValue(roomId), QJSValue(QString())});
+        return;
+    }
+    auto connection = std::make_shared<QMetaObject::Connection>();
+    auto timeout = new QTimer(account);
+    timeout->setSingleShot(true);
+    *connection = QObject::connect(account->store(), &AccountStore::roomsChanged, account, [account, roomId, done, connection, timeout](const QSet<QString> &ids) mutable {
+        if (ids.contains(roomId) && account->store()->room(roomId)) {
+            QObject::disconnect(*connection);
+            timeout->deleteLater();
+            done.call({QJSValue(roomId), QJSValue(QString())});
+        }
+    });
+    QObject::connect(timeout, &QTimer::timeout, account, [roomId, done, connection, timeout]() mutable {
+        QObject::disconnect(*connection);
+        timeout->deleteLater();
+        // Joined, but not synced yet: still worth opening.
+        done.call({QJSValue(roomId), QJSValue(QString())});
+    });
+    timeout->start(15000);
+}
+
+QString errorText(const ExecResult &result)
+{
+    return result.message.isEmpty() ? result.errcode : result.message;
+}
+
+/** Room ID or alias from what the user typed: an ID, an alias, or a matrix.to link. */
+QString roomTarget(QString input)
+{
+    input = input.trimmed();
+    const QString prefix = u"https://matrix.to/#/"_s;
+    if (input.startsWith(prefix)) {
+        input = QUrl::fromPercentEncoding(input.mid(prefix.size()).section(u'?', 0, 0).section(u'/', 0, 0).toUtf8());
+    }
+    return input;
+}
+}
+
+void Account::startDirectChat(const QString &userId, const QJSValue &done)
+{
+    const QString existing = m_store->directChatWith(userId);
+    if (!existing.isEmpty()) {
+        whenRoomKnown(this, existing, done);
+        return;
+    }
+    const QJsonObject params{
+        {u"is_direct"_s, true},
+        {u"invite"_s, QJsonArray{userId}},
+        {u"preset"_s, u"trusted_private_chat"_s},
+        {u"initial_state"_s,
+         QJsonArray{QJsonObject{{u"type"_s, u"m.room.encryption"_s}, {u"state_key"_s, QString()}, {u"content"_s, QJsonObject{{u"algorithm"_s, u"m.megolm.v1.aes-sha2"_s}}}}}},
+    };
+    m_exec->exec(u"create_room"_s, params, ExecMode::Write, this, [this, done](const ExecResult &result) mutable {
+        if (!result.ok()) {
+            if (done.isCallable()) {
+                done.call({QJSValue(QString()), QJSValue(errorText(result))});
+            }
+            return;
+        }
+        whenRoomKnown(this, result.data.toObject().value(u"room_id"_s).toString(), done);
+    });
+}
+
+void Account::joinRoom(const QString &roomIdOrAlias, const QJSValue &done)
+{
+    const QString target = roomTarget(roomIdOrAlias);
+    m_exec->exec(u"join_room"_s, QJsonObject{{u"room_id_or_alias"_s, target}}, ExecMode::Write, this, [this, done](const ExecResult &result) mutable {
+        if (!result.ok()) {
+            if (done.isCallable()) {
+                done.call({QJSValue(QString()), QJSValue(errorText(result))});
+            }
+            return;
+        }
+        whenRoomKnown(this, result.data.toObject().value(u"room_id"_s).toString(), done);
+    });
+}
+
+void Account::createRoom(const QString &name, const QString &topic, bool isPublic, bool encrypted, const QJSValue &done)
+{
+    QJsonObject params{
+        {u"name"_s, name},
+        {u"preset"_s, isPublic ? u"public_chat"_s : u"private_chat"_s},
+        {u"visibility"_s, isPublic ? u"public"_s : u"private"_s},
+    };
+    if (!topic.isEmpty()) {
+        params.insert(u"topic"_s, topic);
+    }
+    if (encrypted) {
+        params.insert(u"initial_state"_s,
+                      QJsonArray{QJsonObject{{u"type"_s, u"m.room.encryption"_s},
+                                             {u"state_key"_s, QString()},
+                                             {u"content"_s, QJsonObject{{u"algorithm"_s, u"m.megolm.v1.aes-sha2"_s}}}}});
+    }
+    m_exec->exec(u"create_room"_s, params, ExecMode::Write, this, [this, done](const ExecResult &result) mutable {
+        if (!result.ok()) {
+            if (done.isCallable()) {
+                done.call({QJSValue(QString()), QJSValue(errorText(result))});
+            }
+            return;
+        }
+        whenRoomKnown(this, result.data.toObject().value(u"room_id"_s).toString(), done);
+    });
 }
 
 void Account::leaveRoom(const QString &roomId, const QJSValue &done)

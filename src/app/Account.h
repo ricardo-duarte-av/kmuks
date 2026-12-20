@@ -164,6 +164,17 @@ public:
     Q_INVOKABLE void setMarkedUnread(const QString &roomId, bool unread);
     /** Adds or removes a room tag such as m.favourite or m.lowpriority. */
     Q_INVOKABLE void setRoomTag(const QString &roomId, const QString &tag, bool on);
+    Q_INVOKABLE void setMuted(const QString &roomId, bool muted);
+    Q_INVOKABLE bool isMuted(const QString &roomId) const;
+    /**
+     * Opens a direct chat with @p userId: the existing one, or a new (encrypted) room inviting them.
+     * @p done(roomId, error) runs when the room is known (it may take a moment to arrive).
+     */
+    Q_INVOKABLE void startDirectChat(const QString &userId, const QJSValue &done = {});
+    /** Joins a room by ID or alias (#room:server), or a matrix.to link to one. */
+    Q_INVOKABLE void joinRoom(const QString &roomIdOrAlias, const QJSValue &done = {});
+    /** Creates a room; @p done(roomId, error). */
+    Q_INVOKABLE void createRoom(const QString &name, const QString &topic, bool isPublic, bool encrypted, const QJSValue &done = {});
     Q_INVOKABLE void leaveRoom(const QString &roomId, const QJSValue &done = {});
     /** Tells the room we are typing (for @p timeoutMs), or that we stopped (0). */
     Q_INVOKABLE void setTyping(const QString &roomId, int timeoutMs);
