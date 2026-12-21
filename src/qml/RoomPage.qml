@@ -147,8 +147,11 @@ Kirigami.ScrollablePage {
 
     // Tell the notifier which room is on screen, so it stays quiet about it.
     function updateVisibleRoom() {
+        // Hidden too when another account's view is shown (each keeps its own).
         if (page.visible) {
             AccountManager.setVisibleRoom(page.account, page.roomId)
+        } else {
+            AccountManager.clearVisibleRoom(page.account, page.roomId)
         }
     }
     onVisibleChanged: updateVisibleRoom()
@@ -158,7 +161,7 @@ Kirigami.ScrollablePage {
     }
 
     function markReadIfVisible() {
-        if (Qt.application.state === Qt.ApplicationActive && page.isCurrentPage && list.atYEnd) {
+        if (Qt.application.state === Qt.ApplicationActive && page.visible && page.isCurrentPage && list.atYEnd) {
             timeline.markRead()
         }
     }

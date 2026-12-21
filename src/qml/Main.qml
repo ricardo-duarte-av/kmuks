@@ -91,13 +91,87 @@ Kirigami.ApplicationWindow {
         pageStack.layers.push(loginComponent, { canCancel: true })
     }
 
+    /**
+     * Each account's main view, made the first time it's shown and kept: switching back is
+     * instant, and finds the account as it was left (its sync never stops anyway).
+     */
+    property var mainViews: ({})
+    Item {
+        id: viewCache
+        visible: false
+    }
+
+    function mainViewFor(account) {
+        let view = mainViews[account.id]
+        if (!view) {
+            view = mainViewComponent.createObject(viewCache, { account: account })
+            mainViews[account.id] = view
+        }
+        return view
+    }
+
+    // The other accounts' views are made in the background a little after start, a piece at a
+    // time between frames: the first switch to them is instant too.
+    Instantiator {
+        id: accountList
+        model: AccountManager
+        delegate: QtObject {
+            required property var account
+        }
+    }
+    property var incubating: ({})
+    Timer {
+        id: prepareViews
+        interval: 3000
+        onTriggered: {
+            for (let i = 0; i < accountList.count; ++i) {
+                const account = accountList.objectAt(i).account
+                if (root.mainViews[account.id] || root.incubating[account.id]) {
+                    continue
+                }
+                const incubator = mainViewComponent.incubateObject(viewCache, { account: account })
+                root.incubating[account.id] = incubator
+                const done = () => {
+                    delete root.incubating[account.id]
+                    if (incubator.status !== Component.Ready) {
+                        return
+                    }
+                    // Shown meanwhile (made then directly), or removed: not needed.
+                    if (root.mainViews[account.id] || !root.hasAccount(account.id)) {
+                        incubator.object.destroy()
+                    } else {
+                        root.mainViews[account.id] = incubator.object
+                    }
+                    prepareViews.restart()
+                }
+                if (incubator.status === Component.Loading) {
+                    incubator.onStatusChanged = done
+                } else {
+                    done()
+                }
+                return // one at a time; the timer comes back for the next
+            }
+        }
+    }
+
+    function hasAccount(id) {
+        for (let i = 0; i < accountList.count; ++i) {
+            const entry = accountList.objectAt(i)
+            if (entry && entry.account && entry.account.id === id) {
+                return true
+            }
+        }
+        return false
+    }
+
     function showMainView() {
         while (pageStack.layers.depth > 1) {
             pageStack.layers.pop()
         }
         pageStack.clear()
         if (AccountManager.activeAccount) {
-            pageStack.push(mainViewComponent, { account: AccountManager.activeAccount })
+            pageStack.push(mainViewFor(AccountManager.activeAccount))
+            prepareViews.restart()
         } else {
             pageStack.push(loginComponent, { canCancel: false })
         }
@@ -132,6 +206,16 @@ Kirigami.ApplicationWindow {
         target: AccountManager
         function onActiveAccountChanged() {
             root.showMainView()
+        }
+        function onAccountRemoved(account) {
+            const view = root.mainViews[account.id]
+            if (view) {
+                delete root.mainViews[account.id]
+                if (root.pageStack.items.indexOf(view) >= 0) {
+                    root.pageStack.clear()
+                }
+                view.destroy()
+            }
         }
         function onLinkRequested(link) {
             root.followPendingLink()
