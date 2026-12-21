@@ -669,9 +669,27 @@ Kirigami.ScrollablePage {
         }
 
         header: Item {
-            // With BottomToTop the header sits at the bottom, under the newest message.
+            // With BottomToTop the header sits at the bottom, under the newest message: who is
+            // typing shows there, on a line always kept for it, so nothing moves or is covered.
             width: ListView.view.width
-            height: Kirigami.Units.smallSpacing
+            height: typingLabel.implicitHeight + Kirigami.Units.smallSpacing * 2
+            QQC2.Label {
+                id: typingLabel
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.leftMargin: Kirigami.Units.largeSpacing
+                anchors.rightMargin: Kirigami.Units.largeSpacing
+                text: timeline.typingText.length > 0 ? timeline.typingText : " "
+                font: Kirigami.Theme.smallFont
+                opacity: timeline.typingText.length > 0 ? 0.7 : 0
+                elide: Text.ElideRight
+                Behavior on opacity {
+                    NumberAnimation {
+                        duration: Kirigami.Units.shortDuration
+                    }
+                }
+            }
         }
 
         footer: Item {
@@ -1027,16 +1045,6 @@ Kirigami.ScrollablePage {
                 showCloseButton: true
                 icon.name: "dialog-scripts"
                 onLinkActivated: link => applicationWindow().openLink(link)
-            }
-
-            QQC2.Label {
-                Layout.fillWidth: true
-                Layout.leftMargin: Kirigami.Units.smallSpacing
-                visible: timeline.typingText.length > 0
-                text: timeline.typingText
-                font: Kirigami.Theme.smallFont
-                opacity: 0.7
-                elide: Text.ElideRight
             }
 
             RowLayout {
