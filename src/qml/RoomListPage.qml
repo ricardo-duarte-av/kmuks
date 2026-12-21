@@ -85,6 +85,35 @@ Kirigami.Page {
 
     padding: 0
 
+    /** Now, a minute at most out of date: what the room list's times are relative to. */
+    property date now: new Date()
+    Timer {
+        interval: 60000
+        running: true
+        repeat: true
+        onTriggered: page.now = new Date()
+    }
+
+    /** A room's last activity: the time today, "Yesterday", the weekday this week, else the date. */
+    function listTime(ms) {
+        if (!ms || ms <= 0) {
+            return ""
+        }
+        const when = new Date(ms)
+        const startOfDay = d => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+        const days = Math.round((startOfDay(page.now) - startOfDay(when)) / 86400000)
+        if (days <= 0) {
+            return Qt.formatTime(when, Qt.locale().timeFormat(Locale.ShortFormat))
+        }
+        if (days === 1) {
+            return i18nc("@info room list time", "Yesterday")
+        }
+        if (days < 7) {
+            return Qt.locale().dayName(when.getDay(), Locale.ShortFormat)
+        }
+        return Qt.formatDate(when, Qt.locale().dateFormat(Locale.ShortFormat))
+    }
+
     function openRoom(roomId) {
         page.mainView.openRoom(roomId)
     }
@@ -256,6 +285,7 @@ Kirigami.Page {
                     required property bool isMuted
                     required property url bridgeAvatar
                     required property string bridgeName
+                    required property double timestamp
                     // gomuks' "No unreads in low priority": mentions and notifications still count.
                     readonly property bool quiet: isLowPriority && page.pref("mute_low_priority")
 
@@ -321,40 +351,59 @@ Kirigami.Page {
                             Layout.fillWidth: true
                             spacing: 0
 
-                            QQC2.Label {
+                            RowLayout {
                                 Layout.fillWidth: true
-                                text: delegate.displayName
-                                elide: Text.ElideRight
-                                font.bold: (delegate.unreadMessages > 0 && !delegate.quiet) || delegate.unreadNotifications > 0
-                                           || delegate.markedUnread || delegate.isInvite
-                                textFormat: Text.PlainText
+                                spacing: Kirigami.Units.smallSpacing
+                                QQC2.Label {
+                                    Layout.fillWidth: true
+                                    text: delegate.displayName
+                                    elide: Text.ElideRight
+                                    font.bold: (delegate.unreadMessages > 0 && !delegate.quiet) || delegate.unreadNotifications > 0
+                                               || delegate.markedUnread || delegate.isInvite
+                                    textFormat: Text.PlainText
+                                }
+                                // When the last message came.
+                                QQC2.Label {
+                                    visible: text.length > 0
+                                    text: page.listTime(delegate.timestamp)
+                                    font: Kirigami.Theme.smallFont
+                                    opacity: 0.7
+                                }
                             }
 
-                            QQC2.Label {
+                            RowLayout {
                                 Layout.fillWidth: true
-                                visible: delegate.isInvite || page.pref("room_list_preview")
-                                text: delegate.isInvite ? i18n("Invited by %1", delegate.preview)
-                                                        : (delegate.previewSender.length > 0 ? delegate.previewSender + ": " : "") + delegate.preview
-                                elide: Text.ElideRight
-                                maximumLineCount: 1
-                                textFormat: Text.PlainText
-                                opacity: 0.7
-                                font: Kirigami.Theme.smallFont
-                            }
-                        }
-
-                        QQC2.Label {
-                            readonly property int count: delegate.unreadNotifications > 0 ? delegate.unreadNotifications : 0
-                            visible: count > 0 || delegate.markedUnread
-                            text: count > 0 ? count : ""
-                            color: Kirigami.Theme.highlightedTextColor
-                            horizontalAlignment: Text.AlignHCenter
-                            leftPadding: Kirigami.Units.smallSpacing
-                            rightPadding: Kirigami.Units.smallSpacing
-                            Layout.minimumWidth: Kirigami.Units.gridUnit
-                            background: Rectangle {
-                                radius: height / 2
-                                color: delegate.unreadHighlights > 0 ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.highlightColor
+                                spacing: Kirigami.Units.smallSpacing
+                                QQC2.Label {
+                                    Layout.fillWidth: true
+                                    visible: delegate.isInvite || page.pref("room_list_preview")
+                                    text: delegate.isInvite ? i18n("Invited by %1", delegate.preview)
+                                                            : (delegate.previewSender.length > 0 ? delegate.previewSender + ": " : "") + delegate.preview
+                                    elide: Text.ElideRight
+                                    maximumLineCount: 1
+                                    textFormat: Text.PlainText
+                                    opacity: 0.7
+                                    font: Kirigami.Theme.smallFont
+                                }
+                                Item {
+                                    // Keeps the badge right when there's no preview.
+                                    Layout.fillWidth: true
+                                    visible: !(delegate.isInvite || page.pref("room_list_preview"))
+                                }
+                                QQC2.Label {
+                                    readonly property int count: delegate.unreadNotifications > 0 ? delegate.unreadNotifications : 0
+                                    visible: count > 0 || delegate.markedUnread
+                                    text: count > 0 ? count : ""
+                                    color: Kirigami.Theme.highlightedTextColor
+                                    horizontalAlignment: Text.AlignHCenter
+                                    leftPadding: Kirigami.Units.smallSpacing
+                                    rightPadding: Kirigami.Units.smallSpacing
+                                    Layout.minimumWidth: Kirigami.Units.gridUnit
+                                    background: Rectangle {
+                                        radius: height / 2
+                                        color: delegate.unreadHighlights > 0 ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.highlightColor
+                                    }
+                                }
                             }
                         }
                     }
