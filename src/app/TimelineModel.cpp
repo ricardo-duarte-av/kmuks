@@ -741,6 +741,7 @@ void TimelineModel::reload()
     }
     countThreads();
     m_readBy.clear();
+    m_readAt.clear();
     m_unreadMarkerRowId = 0;
     m_unreadAtOpen = room() && !isThreadMode() && !isListMode() ? room()->meta.unreadMessages : 0;
     m_unreadCount = qMax(0, m_unreadAtOpen);
@@ -968,6 +969,7 @@ void TimelineModel::updateReceipts()
         }
     }
     QHash<qint64, QStringList> readBy;
+    QHash<QString, qint64> readAt;
     QSet<QString> seenUsers;
     for (const Receipt &receipt : data->receipts) {
         if (receipt.userId == m_account->userId() || (receipt.receiptType != u"m.read"_s && receipt.receiptType != u"m.read.private"_s)
@@ -985,6 +987,7 @@ void TimelineModel::updateReceipts()
                 if (!seenUsers.contains(receipt.userId)) {
                     readBy[candidate].append(receipt.userId);
                     seenUsers.insert(receipt.userId);
+                    readAt.insert(receipt.userId, receipt.timestamp);
                 }
                 break;
             }
@@ -994,6 +997,13 @@ void TimelineModel::updateReceipts()
     for (auto it = readBy.cbegin(); it != readBy.cend(); ++it) {
         if (m_readBy.value(it.key()) != it.value()) {
             changed.insert(it.key());
+        } else {
+            for (const QString &userId : it.value()) {
+                if (m_readAt.value(userId) != readAt.value(userId)) {
+                    changed.insert(it.key());
+                    break;
+                }
+            }
         }
     }
     for (auto it = m_readBy.cbegin(); it != m_readBy.cend(); ++it) {
@@ -1002,6 +1012,7 @@ void TimelineModel::updateReceipts()
         }
     }
     m_readBy = readBy;
+    m_readAt = readAt;
     QStringList readers;
     for (const QStringList &users : std::as_const(readBy)) {
         readers += users;
@@ -2030,7 +2041,10 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
             return users;
         }
         for (const QString &userId : m_readBy.value(item.rowId)) {
-            users.append(QVariantMap{{u"userId"_s, userId}, {u"name"_s, senderName(userId)}, {u"avatar"_s, senderAvatar(userId)}});
+            users.append(QVariantMap{{u"userId"_s, userId},
+                                     {u"name"_s, senderName(userId)},
+                                     {u"avatar"_s, senderAvatar(userId)},
+                                     {u"timestamp"_s, m_readAt.value(userId)}});
         }
         return users;
     }

@@ -332,6 +332,8 @@ private:
     QSet<QString> m_requestedEvents;
     /** Shown event row → users whose newest read receipt is there (or on a hidden event after it). */
     QHash<qint64, QStringList> m_readBy;
+    /** When each reader read up to where they are shown (ms since the epoch). */
+    QHash<QString, qint64> m_readAt;
     qint64 m_unreadMarkerRowId = 0;
     QString m_threadRootId;
     QStringList m_eventIds;

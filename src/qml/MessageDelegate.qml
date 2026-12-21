@@ -272,9 +272,95 @@ QQC2.Control {
         }
         HoverHandler {
             id: readByHover
+            cursorShape: Qt.PointingHandCursor
         }
-        QQC2.ToolTip.visible: readByHover.hovered
+        TapHandler {
+            onTapped: readersPopup.open()
+        }
+        QQC2.ToolTip.visible: readByHover.hovered && !readersPopup.opened
         QQC2.ToolTip.text: i18nc("@info:tooltip", "Read by %1", root.readBy.map(user => user.name).join(", "))
+        Accessible.role: Accessible.Button
+        Accessible.name: i18nc("@action:button", "Read by %1", root.readBy.map(user => user.name).join(", "))
+        Accessible.onPressAction: readersPopup.open()
+    }
+
+    /** "21:05" today, else the date too. */
+    function readTime(ms) {
+        if (!ms) {
+            return ""
+        }
+        const when = new Date(ms)
+        const today = new Date()
+        const sameDay = when.toDateString() === today.toDateString()
+        return sameDay ? Qt.formatTime(when, Qt.locale().timeFormat(Locale.ShortFormat))
+                       : Qt.formatDateTime(when, Qt.locale().dateTimeFormat(Locale.ShortFormat))
+    }
+
+    // Who has read up to here, and when: opened from the read avatars.
+    QQC2.Popup {
+        id: readersPopup
+        parent: readByRow
+        x: readByRow.width - width
+        y: readByRow.height + Kirigami.Units.smallSpacing
+        margins: Kirigami.Units.smallSpacing
+        padding: Kirigami.Units.smallSpacing
+        width: Kirigami.Units.gridUnit * 16
+        height: Math.min(readersList.contentHeight + topPadding + bottomPadding, Kirigami.Units.gridUnit * 18)
+        contentItem: ListView {
+            id: readersList
+            clip: true
+            interactive: contentHeight > height
+            model: readersPopup.opened ? root.readBy.slice().sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0)) : []
+            header: Kirigami.Heading {
+                width: ListView.view.width
+                level: 5
+                padding: Kirigami.Units.smallSpacing
+                text: i18ncp("@title", "Read by %1 person", "Read by %1 people", root.readBy.length)
+            }
+            delegate: QQC2.ItemDelegate {
+                id: reader
+                required property var modelData
+                width: ListView.view.width
+                text: modelData.name
+                Accessible.name: modelData.name + " " + root.readTime(modelData.timestamp)
+                onClicked: {
+                    readersPopup.close()
+                    root.userRequested(modelData.userId, modelData.name, modelData.avatar)
+                }
+                contentItem: RowLayout {
+                    spacing: Kirigami.Units.largeSpacing
+                    RoundAvatar {
+                        Layout.preferredWidth: Kirigami.Units.iconSizes.medium
+                        Layout.preferredHeight: Kirigami.Units.iconSizes.medium
+                        name: reader.modelData.name
+                        source: reader.modelData.avatar
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 0
+                        QQC2.Label {
+                            Layout.fillWidth: true
+                            text: reader.modelData.name
+                            textFormat: Text.PlainText
+                            elide: Text.ElideRight
+                        }
+                        QQC2.Label {
+                            Layout.fillWidth: true
+                            text: reader.modelData.userId
+                            textFormat: Text.PlainText
+                            font: Kirigami.Theme.smallFont
+                            opacity: 0.7
+                            elide: Text.ElideRight
+                        }
+                    }
+                    QQC2.Label {
+                        text: root.readTime(reader.modelData.timestamp)
+                        font: Kirigami.Theme.smallFont
+                        opacity: 0.7
+                    }
+                }
+            }
+        }
     }
 
     contentItem: ColumnLayout {
