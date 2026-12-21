@@ -89,6 +89,8 @@ copy_plugin styles/breeze6.so
 copy_plugin kf6/kirigami/platform/org.kde.desktop.so
 copy_plugin kiconthemes6/iconengines/KIconEnginePlugin.so
 copy_plugin iconengines/libqsvgicon.so
+# KWindowSystem: without its Wayland plugin, activating the window (from a notification) does nothing.
+copy_plugin kf6/kwindowsystem
 
 # Notification sounds: libcanberra loads its output driver from a path fixed at build time
 # (Debian's), which a host like Fedora doesn't have. Bundle the PulseAudio one (PipeWire speaks
