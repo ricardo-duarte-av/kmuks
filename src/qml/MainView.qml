@@ -16,10 +16,32 @@ Kirigami.Page {
     id: view
 
     required property Account account
-    /** The room open in the middle column. */
-    property string currentRoomId: ""
-    readonly property RoomPage roomPage: roomLoader.item as RoomPage
+    /** The room open in the selected pane. */
+    readonly property string currentRoomId: view.activePane < view.paneCount ? (view.paneRooms[view.activePane] || "") : ""
+    /** The selected pane's room page, if it has one. */
+    property RoomPage roomPage: null
     readonly property bool sidePanelOpen: sideStack.depth > 0
+
+    /** Rooms side by side: the grid asked for in the settings, as far as the room area fits it. */
+    readonly property int gridSize: {
+        const minWidth = Kirigami.Units.gridUnit * 18
+        const minHeight = Kirigami.Units.gridUnit * 14
+        let size = AppSettings.roomGrid
+        while (size > 1 && (roomArea.width / size < minWidth || roomArea.height / size < minHeight)) {
+            --size
+        }
+        return size
+    }
+    readonly property int paneCount: gridSize * gridSize
+    /** The room in each pane, all 16 kept: panes a smaller window hides come back as they were. */
+    property var paneRooms: []
+    /** The pane a room picked from the list opens in. */
+    property int activePane: 0
+    onPaneCountChanged: {
+        if (view.activePane >= view.paneCount) {
+            view.selectPane(0)
+        }
+    }
 
     globalToolBarStyle: Kirigami.ApplicationHeaderStyle.None
     padding: 0
@@ -33,22 +55,65 @@ Kirigami.Page {
         property real sidePanelWidth: Kirigami.Units.gridUnit * 22
     }
 
-    /** Opens @p roomId in the middle; the side panel closes, unless @p keepSidePanel (search results). */
+    /** The pane showing @p roomId, of those on screen, or -1. */
+    function paneOf(roomId) {
+        for (let i = 0; i < view.paneCount; ++i) {
+            if (view.paneRooms[i] === roomId) {
+                return i
+            }
+        }
+        return -1
+    }
+
+    function setPaneRoom(index, roomId) {
+        const rooms = view.paneRooms.slice()
+        while (rooms.length <= index) {
+            rooms.push("")
+        }
+        rooms[index] = roomId
+        view.paneRooms = rooms
+        view.updateRoomPage()
+    }
+
+    function selectPane(index) {
+        if (index === view.activePane) {
+            return
+        }
+        view.activePane = index
+        view.updateRoomPage()
+    }
+
+    function updateRoomPage() {
+        const pane = panes.itemAt(view.activePane)
+        view.roomPage = pane ? pane.page : null
+    }
+
+    /**
+     * Opens @p roomId in the selected pane (or selects the pane already showing it); the side
+     * panel closes, unless @p keepSidePanel (search results).
+     */
     function openRoom(roomId, keepSidePanel) {
-        if (roomId === view.currentRoomId && roomLoader.item) {
+        const shown = view.paneOf(roomId)
+        if (shown >= 0) {
+            view.selectPane(shown)
             return
         }
         if (!keepSidePanel) {
             view.closeSidePanel()
         }
-        view.currentRoomId = roomId
-        roomLoader.setSource(Qt.resolvedUrl("RoomPage.qml"), { account: view.account, roomId: roomId })
+        view.setPaneRoom(view.activePane, roomId)
     }
 
-    function closeRoom() {
-        view.closeSidePanel()
-        view.currentRoomId = ""
-        roomLoader.source = ""
+    /** Closes @p roomId's pane, or the selected one's room. */
+    function closeRoom(roomId) {
+        const index = roomId ? view.paneOf(roomId) : view.activePane
+        if (index < 0) {
+            return
+        }
+        if (index === view.activePane) {
+            view.closeSidePanel()
+        }
+        view.setPaneRoom(index, "")
     }
 
     /** Opens a room, or the invitation dialog for an invited room. */
@@ -170,17 +235,119 @@ Kirigami.Page {
             QQC2.SplitView.fillWidth: true
             QQC2.SplitView.minimumWidth: Kirigami.Units.gridUnit * 16
 
-            Loader {
-                id: roomLoader
+            // Shows through between the panes as a thin line.
+            Rectangle {
                 anchors.fill: parent
+                visible: view.paneCount > 1
+                color: Kirigami.ColorUtils.linearInterpolation(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, Kirigami.Theme.frameContrast)
             }
-            Kirigami.PlaceholderMessage {
-                anchors.centerIn: parent
-                width: parent.width - Kirigami.Units.gridUnit * 4
-                visible: !roomLoader.item
-                icon.name: "dialog-messages"
-                text: i18nc("@info:placeholder", "No room open")
-                explanation: i18nc("@info:placeholder", "Pick a room from the list.")
+            GridLayout {
+                anchors.fill: parent
+                columns: view.gridSize
+                rowSpacing: 1
+                columnSpacing: 1
+
+                Repeater {
+                    id: panes
+                    model: 16
+
+                    // One room, or an empty pane waiting for one.
+                    delegate: Item {
+                        id: pane
+
+                        required property int index
+                        readonly property string roomId: view.paneRooms[index] || ""
+                        readonly property RoomPage page: loader.item as RoomPage
+                        readonly property bool selected: index === view.activePane
+
+                        visible: index < view.paneCount
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        // Equal shares, whatever the content would like.
+                        Layout.preferredWidth: 1
+                        Layout.preferredHeight: 1
+
+                        function load() {
+                            if (pane.visible && pane.roomId.length > 0) {
+                                loader.setSource(Qt.resolvedUrl("RoomPage.qml"), { account: view.account, roomId: pane.roomId })
+                            } else {
+                                loader.source = ""
+                            }
+                        }
+                        onRoomIdChanged: load()
+                        onVisibleChanged: load()
+                        Component.onCompleted: load()
+
+                        Rectangle {
+                            anchors.fill: parent
+                            color: Kirigami.Theme.backgroundColor
+                        }
+                        Loader {
+                            id: loader
+                            anchors.fill: parent
+                            onItemChanged: {
+                                if (pane.selected) {
+                                    view.updateRoomPage()
+                                    // Straight to typing, once loading has settled who has the focus.
+                                    const page = loader.item as RoomPage
+                                    if (page) {
+                                        Qt.callLater(() => page.focusComposer())
+                                    }
+                                }
+                            }
+                            Binding {
+                                target: loader.item
+                                property: "selected"
+                                value: pane.selected || view.paneCount === 1
+                                when: loader.item !== null
+                            }
+                            Binding {
+                                target: loader.item
+                                property: "closable"
+                                value: view.paneCount > 1
+                                when: loader.item !== null
+                            }
+                            Connections {
+                                target: loader.item
+                                function onCloseRequested() {
+                                    view.closeRoom(pane.roomId)
+                                }
+                            }
+                            // Typing into a pane (Tab, a click into its composer) selects it.
+                            onActiveFocusChanged: if (activeFocus) view.selectPane(pane.index)
+                        }
+
+                        Kirigami.PlaceholderMessage {
+                            anchors.centerIn: parent
+                            width: parent.width - Kirigami.Units.gridUnit * 2
+                            visible: !loader.item
+                            icon.name: "dialog-messages"
+                            text: i18nc("@info:placeholder", "No room open")
+                            explanation: view.paneCount > 1 ? i18nc("@info:placeholder", "Select this pane, then pick a room from the list.")
+                                                            : i18nc("@info:placeholder", "Pick a room from the list.")
+                        }
+
+                        // A click anywhere in the pane selects it; the click still goes through.
+                        Item {
+                            anchors.fill: parent
+                            z: 10
+                            // Only watches: the press still reaches the buttons and lists below.
+                            PointHandler {
+                                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                onActiveChanged: if (active) view.selectPane(pane.index)
+                            }
+                        }
+                        // The selected pane, outlined when there are several.
+                        Rectangle {
+                            anchors.fill: parent
+                            z: 11
+                            visible: view.paneCount > 1 && pane.selected
+                            color: "transparent"
+                            border.width: 2
+                            border.color: Kirigami.Theme.highlightColor
+                        }
+                    }
+                }
             }
         }
 

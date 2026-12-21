@@ -65,9 +65,10 @@ public:
         return m_accounts;
     }
 
-    /** The room shown in the window, so its messages don't notify while the user looks at it. */
+    /** A room shown in the window (there can be several, side by side), so its messages don't
+     * notify while the user looks at it. */
     Q_INVOKABLE void setVisibleRoom(kmuks::Account *account, const QString &roomId);
-    /** Forgets the visible room if it is still @p roomId (a page closing). */
+    /** @p roomId is no longer shown (its page closed or hidden). */
     Q_INVOKABLE void clearVisibleRoom(kmuks::Account *account, const QString &roomId);
     bool isRoomVisible(const Account *account, const QString &roomId) const;
     /** Asks the window to show @p roomId of @p account (from a notification, for instance), and
@@ -122,8 +123,8 @@ private:
 
     QList<Account *> m_accounts;
     Account *m_active = nullptr;
-    QPointer<Account> m_visibleAccount;
-    QString m_visibleRoom;
+    /** Rooms on screen: account (by address, only compared) and room ID. */
+    QSet<std::pair<const Account *, QString>> m_visibleRooms;
     bool m_loaded = false;
     bool m_busy = false;
     QString m_pendingLink;

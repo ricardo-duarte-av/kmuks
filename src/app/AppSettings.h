@@ -22,6 +22,8 @@ class AppSettings : public QObject
     Q_PROPERTY(int mediaCacheMiB READ mediaCacheMiB WRITE setMediaCacheMiB NOTIFY mediaCacheMiBChanged)
     /** How large avatars are drawn, in percent of the usual size (timeline, room list, spaces). */
     Q_PROPERTY(int avatarScale READ avatarScale WRITE setAvatarScale NOTIFY avatarScaleChanged)
+    /** Rooms side by side: a grid of this many rows and columns (1 to 4), as far as the window allows. */
+    Q_PROPERTY(int roomGrid READ roomGrid WRITE setRoomGrid NOTIFY roomGridChanged)
 
 public:
     static AppSettings *instance();
@@ -37,11 +39,14 @@ public:
     void setMediaCacheMiB(int mib);
     int avatarScale() const;
     void setAvatarScale(int percent);
+    int roomGrid() const;
+    void setRoomGrid(int size);
 
 Q_SIGNALS:
     void closeToTrayChanged();
     void mediaCacheMiBChanged();
     void avatarScaleChanged();
+    void roomGridChanged();
 
 private:
     AppSettings() = default;

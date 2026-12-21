@@ -323,21 +323,17 @@ void AccountManager::setActiveAccount(Account *account)
 
 void AccountManager::setVisibleRoom(Account *account, const QString &roomId)
 {
-    m_visibleAccount = account;
-    m_visibleRoom = roomId;
+    m_visibleRooms.insert({account, roomId});
 }
 
 void AccountManager::clearVisibleRoom(Account *account, const QString &roomId)
 {
-    if (m_visibleAccount == account && m_visibleRoom == roomId) {
-        m_visibleAccount = nullptr;
-        m_visibleRoom.clear();
-    }
+    m_visibleRooms.remove({account, roomId});
 }
 
 bool AccountManager::isRoomVisible(const Account *account, const QString &roomId) const
 {
-    return m_visibleAccount == account && m_visibleRoom == roomId && QGuiApplication::applicationState() == Qt::ApplicationActive;
+    return m_visibleRooms.contains({account, roomId}) && QGuiApplication::applicationState() == Qt::ApplicationActive;
 }
 
 void AccountManager::requestLink(const QString &link)

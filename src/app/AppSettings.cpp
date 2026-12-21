@@ -73,4 +73,21 @@ void AppSettings::setAvatarScale(int percent)
     group.sync();
     Q_EMIT avatarScaleChanged();
 }
+
+int AppSettings::roomGrid() const
+{
+    return std::clamp(general().readEntry("RoomGrid", 1), 1, 4);
+}
+
+void AppSettings::setRoomGrid(int size)
+{
+    size = std::clamp(size, 1, 4);
+    if (size == roomGrid()) {
+        return;
+    }
+    KConfigGroup group = general();
+    group.writeEntry("RoomGrid", size);
+    group.sync();
+    Q_EMIT roomGridChanged();
+}
 }

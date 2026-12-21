@@ -66,6 +66,31 @@ FormCard.FormCardPage {
     }
 
     FormCard.FormHeader {
+        title: i18nc("@title:group", "Rooms side by side")
+    }
+    FormCard.FormCard {
+        Repeater {
+            model: [
+                { size: 1, text: i18nc("@option:radio", "One room") },
+                { size: 2, text: i18nc("@option:radio", "Up to 4 rooms (2 × 2)") },
+                { size: 3, text: i18nc("@option:radio", "Up to 9 rooms (3 × 3)") },
+                { size: 4, text: i18nc("@option:radio", "Up to 16 rooms (4 × 4)") }
+            ]
+            delegate: FormCard.FormRadioDelegate {
+                required property var modelData
+                text: modelData.text
+                checked: AppSettings.roomGrid === modelData.size
+                onToggled: if (checked) AppSettings.roomGrid = modelData.size
+            }
+        }
+        FormCard.FormTextDelegate {
+            text: i18nc("@info", "A room from the list opens in the selected pane (outlined); click a pane to select it. A small window shows fewer panes.")
+            textItem.wrapMode: Text.WordWrap
+            textItem.font: Kirigami.Theme.smallFont
+        }
+    }
+
+    FormCard.FormHeader {
         title: i18nc("@title:group", "Behaviour")
     }
     FormCard.FormCard {

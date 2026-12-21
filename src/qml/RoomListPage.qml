@@ -603,8 +603,8 @@ Kirigami.Page {
             page.account.leaveRoom(roomId, error => {
                 if (error.length > 0) {
                     applicationWindow().showPassiveNotification(i18n("Could not leave the room: %1", error))
-                } else if (page.currentRoomId === roomId) {
-                    page.mainView.closeRoom()
+                } else {
+                    page.mainView.closeRoom(roomId)
                 }
             })
         }

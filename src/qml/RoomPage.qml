@@ -12,6 +12,11 @@ Kirigami.ScrollablePage {
 
     required property Account account
     required property string roomId
+    /** The pane keyboard shortcuts go to, when rooms are side by side. */
+    property bool selected: true
+    /** Side by side with other rooms: offers to close this one. */
+    property bool closable: false
+    signal closeRequested()
 
     globalToolBarStyle: Kirigami.ApplicationHeaderStyle.None
 
@@ -26,6 +31,10 @@ Kirigami.ScrollablePage {
     property var editing: null
     /** People mentioned through completion: sent as m.mentions if still in the text. */
     property var mentioned: []
+
+    function focusComposer() {
+        composer.forceActiveFocus()
+    }
 
     function insertMention(userId, displayName) {
         const link = "[" + displayName.replace(/[\[\]]/g, "") + "](" + page.account.permalink(userId) + ")"
@@ -180,7 +189,8 @@ Kirigami.ScrollablePage {
             text: i18nc("@action:inmenu", "Search in This Room…")
             icon.name: "search"
             displayHint: Kirigami.DisplayHint.AlwaysHide
-            shortcut: StandardKey.Find
+            // Several rooms side by side: only the selected one's, or none would work.
+            shortcut: page.selected ? StandardKey.Find : ""
             onTriggered: applicationWindow().mainView.openSearch(page.roomId)
         },
         Kirigami.Action {
@@ -260,6 +270,13 @@ Kirigami.ScrollablePage {
             text: i18nc("@action:inmenu", "Leave Room…")
             displayHint: Kirigami.DisplayHint.AlwaysHide
             onTriggered: leavePrompt.open()
+        },
+        Kirigami.Action {
+            icon.name: "window-close"
+            text: i18nc("@action:intoolbar", "Close Pane")
+            visible: page.closable
+            displayHint: Kirigami.DisplayHint.IconOnly | Kirigami.DisplayHint.KeepVisible
+            onTriggered: page.closeRequested()
         }
     ]
 
