@@ -445,9 +445,11 @@ Kirigami.ScrollablePage {
                 list.pendingJump = ""
                 if (list.jumpGentle) {
                     // Only as far as needed: a recent message leaves the view at the bottom.
+                    list.pendingFollow = false
                     list.positionViewAtIndex(row, ListView.Contain)
                     list.stickToBottom = list.distanceFromBottom < Kirigami.Units.gridUnit
                 } else {
+                    list.pendingFollow = false
                     list.stickToBottom = false
                     list.positionViewAtIndex(row, ListView.Center)
                 }
@@ -457,6 +459,7 @@ Kirigami.ScrollablePage {
                 return
             }
             if (!list.jumpGentle) {
+                list.pendingFollow = false
                 list.stickToBottom = false
             }
             if (!timeline.hasMoreHistory || list.jumpPages >= 50) {
@@ -502,6 +505,7 @@ Kirigami.ScrollablePage {
             }
         }
         function jumpToUnread() {
+            pendingFollow = false
             stickToBottom = false
             const row = timeline.unreadMarkerRow()
             if (row >= 0) {
@@ -625,9 +629,23 @@ Kirigami.ScrollablePage {
         property bool repositioning: false
         readonly property real distanceFromBottom: originY + contentHeight - (contentY + height)
 
+        /**
+         * At the bottom when the view or its rows changed size, and to be put back there: until
+         * then, the moves Qt makes for the change itself don't count as the user scrolling away.
+         */
+        property bool pendingFollow: false
+        function keepAtBottom() {
+            if (stickToBottom || pendingFollow) {
+                pendingFollow = true
+                Qt.callLater(list.followBottom)
+            }
+        }
+
         /** Queued after growth: still at the bottom only if nothing (a jump) moved away meanwhile. */
         function followBottom() {
-            if (stickToBottom) {
+            const follow = stickToBottom || pendingFollow
+            pendingFollow = false
+            if (follow) {
                 scrollToBottom()
             }
         }
@@ -640,7 +658,7 @@ Kirigami.ScrollablePage {
         }
 
         onContentYChanged: {
-            if (!repositioning) {
+            if (!repositioning && !pendingFollow) {
                 stickToBottom = distanceFromBottom < Kirigami.Units.gridUnit
             }
             unreadCheck.restart()
@@ -649,22 +667,12 @@ Kirigami.ScrollablePage {
             }
         }
         // The window shown again, the composer growing, a banner coming or going…
-        onHeightChanged: {
-            if (stickToBottom) {
-                Qt.callLater(list.followBottom)
-            }
-        }
+        onHeightChanged: keepAtBottom()
         // Rows growing above the view (newest at the bottom) leave contentY alone.
-        onContentHeightChanged: {
-            if (stickToBottom) {
-                Qt.callLater(list.followBottom)
-            }
-        }
+        onContentHeightChanged: keepAtBottom()
         onAtYEndChanged: page.markReadIfVisible()
         onCountChanged: {
-            if (stickToBottom) {
-                Qt.callLater(list.followBottom)
-            }
+            keepAtBottom()
             page.markReadIfVisible()
         }
 

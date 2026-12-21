@@ -223,4 +223,7 @@ Kirigami.ScrollablePage {
             }
         }
     }
+
+    // Opened to reply in it: straight to its message box.
+    Component.onCompleted: Qt.callLater(() => composer.forceActiveFocus())
 }

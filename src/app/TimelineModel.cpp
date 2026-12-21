@@ -331,6 +331,7 @@ void TimelineModel::refreshThread()
         // Newer messages.
         const int added = int(fresh.size() - current.size());
         if (added > 0) {
+            markFresh(fresh.mid(0, added));
             beginInsertRows({}, m_frontCount, m_frontCount + added - 1);
             for (int i = 0; i < added; ++i) {
                 m_items.insert(m_frontCount + i, fresh[i]);
@@ -742,6 +743,7 @@ void TimelineModel::reload()
     countThreads();
     m_readBy.clear();
     m_readAt.clear();
+    m_freshRowIds.clear();
     m_unreadMarkerRowId = 0;
     m_unreadAtOpen = room() && !isThreadMode() && !isListMode() ? room()->meta.unreadMessages : 0;
     m_unreadCount = qMax(0, m_unreadAtOpen);
@@ -841,6 +843,24 @@ void TimelineModel::refreshFront()
     }
 }
 
+bool TimelineModel::takeFresh(int row)
+{
+    if (row < 0 || row >= m_items.size()) {
+        return false;
+    }
+    return m_freshRowIds.remove(m_items[row].rowId);
+}
+
+void TimelineModel::markFresh(const QList<Item> &items)
+{
+    for (const Item &item : items) {
+        const EventPtr event = eventFor(item);
+        if (event && m_account && event->sender != m_account->userId()) {
+            m_freshRowIds.insert(item.rowId);
+        }
+    }
+}
+
 void TimelineModel::appendNewer(const QList<TimelineRow> &rows)
 {
     if (isListMode()) {
@@ -875,6 +895,7 @@ void TimelineModel::appendNewer(const QList<TimelineRow> &rows)
         return;
     }
     std::reverse(items.begin(), items.end());
+    markFresh(items);
     const int at = m_frontCount;
     beginInsertRows({}, at, at + int(items.size()) - 1);
     for (qsizetype i = 0; i < items.size(); ++i) {

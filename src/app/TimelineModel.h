@@ -228,6 +228,9 @@ public:
     Q_INVOKABLE void discard(const QString &localId);
     /** Index of the row showing @p eventId, or -1 if it isn't loaded. */
     Q_INVOKABLE int indexOfEvent(const QString &eventId) const;
+    /** Whether the row at @p row arrived from someone else while the room was open and hasn't been
+     * shown arriving yet; asking marks it shown. */
+    Q_INVOKABLE bool takeFresh(int row);
     /** Presses a command button of @p eventId; @p arguments are its parameters' values. */
     Q_INVOKABLE void pressButton(const QString &eventId, const QString &buttonId, const QVariantMap &arguments = {});
 
@@ -277,6 +280,8 @@ private:
     QList<Item> frontItems() const;
     void refreshFront();
     void appendNewer(const QList<TimelineRow> &rows);
+    /** Notes which of @p items came from others, as they arrive. */
+    void markFresh(const QList<Item> &items);
     void prependOlder(const QList<TimelineRow> &rows);
     void eventsUpdated(const QList<qint64> &rowIds);
     void loadRoomState();
@@ -334,6 +339,8 @@ private:
     QHash<qint64, QStringList> m_readBy;
     /** When each reader read up to where they are shown (ms since the epoch). */
     QHash<QString, qint64> m_readAt;
+    /** Rows that arrived from others while the room was open, not yet shown arriving. */
+    QSet<qint64> m_freshRowIds;
     qint64 m_unreadMarkerRowId = 0;
     QString m_threadRootId;
     QStringList m_eventIds;

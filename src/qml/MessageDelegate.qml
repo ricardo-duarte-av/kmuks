@@ -242,6 +242,39 @@ QQC2.Control {
         }
     }
 
+    // A message from someone else arriving while the room is open fades in, rising a little;
+    // the first time its row is made only (scrolling back to it doesn't play it again).
+    function playArrival() {
+        arrival.complete()
+        if (root.timeline && root.timeline.takeFresh(root.index)) {
+            arrival.restart()
+        }
+    }
+    Component.onCompleted: playArrival()
+    ListView.onReused: playArrival()
+    transform: Translate {
+        id: arrivalShift
+    }
+    ParallelAnimation {
+        id: arrival
+        NumberAnimation {
+            target: root
+            property: "opacity"
+            from: 0
+            to: 1
+            duration: Kirigami.Units.longDuration
+            easing.type: Easing.OutCubic
+        }
+        NumberAnimation {
+            target: arrivalShift
+            property: "y"
+            from: Kirigami.Units.gridUnit
+            to: 0
+            duration: Kirigami.Units.longDuration
+            easing.type: Easing.OutCubic
+        }
+    }
+
     /** Kept free right of every message for who has read up to it: nothing reflows as they read. */
     readonly property real receiptsWidth: Kirigami.Units.iconSizes.small * 3 + Kirigami.Units.gridUnit
     // Who has read up to here: at the right, level with the message's last line.
@@ -1305,7 +1338,14 @@ QQC2.Control {
     function openMenu() {
         // State changes and hidden events: only what applies to them.
         const menu = (root.isState ? stateMenuComponent : menuComponent).createObject(root)
-        menu.closed.connect(() => menu.destroy())
+        menu.closed.connect(() => {
+            // Run once the menu has given the focus back, so what it opens (the composer) keeps it.
+            const after = menu.afterClose
+            menu.destroy()
+            if (after) {
+                after()
+            }
+        })
         menu.popup()
     }
 
@@ -1330,13 +1370,15 @@ QQC2.Control {
         id: menuComponent
         QQC2.Menu {
             id: menu
+            /** Done after the menu has closed (see openMenu). */
+            property var afterClose: null
 
             QQC2.MenuItem {
                 icon.name: "dialog-messages"
                 text: root.threadRoot.length > 0 ? i18nc("@action:inmenu", "Open Thread") : i18nc("@action:inmenu", "Reply in Thread")
                 visible: root.timeline.threadRootId.length === 0
                 height: visible ? implicitHeight : 0
-                onTriggered: root.threadRequested(root.threadRoot.length > 0 ? root.threadRoot : root.eventId)
+                onTriggered: menu.afterClose = () => root.threadRequested(root.threadRoot.length > 0 ? root.threadRoot : root.eventId)
             }
             QQC2.MenuItem {
                 visible: root.offerContext
@@ -1348,7 +1390,7 @@ QQC2.Control {
             QQC2.MenuItem {
                 icon.name: "mail-reply-sender"
                 text: i18nc("@action:inmenu", "Reply")
-                onTriggered: root.replyRequested(root.eventId, root.senderName, root.plainText)
+                onTriggered: menu.afterClose = () => root.replyRequested(root.eventId, root.senderName, root.plainText)
             }
             QQC2.MenuItem {
                 visible: root.canEdit
