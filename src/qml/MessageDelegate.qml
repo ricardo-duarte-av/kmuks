@@ -242,6 +242,41 @@ QQC2.Control {
         }
     }
 
+    /** Kept free right of every message for who has read up to it: nothing reflows as they read. */
+    readonly property real receiptsWidth: Kirigami.Units.iconSizes.small * 3 + Kirigami.Units.gridUnit
+    // Who has read up to here: at the right, level with the message's last line.
+    Row {
+        id: readByRow
+        readonly property Item line: root.isState ? stateLine : messageRow
+        x: root.width - root.rightPadding - width
+        y: root.contentItem.y + line.y + line.height - height
+        visible: root.readBy.length > 0 && line.visible
+        spacing: -Kirigami.Units.smallSpacing
+        Repeater {
+            model: root.readBy.slice(0, 3)
+            delegate: RoundAvatar {
+                required property var modelData
+                width: Kirigami.Units.iconSizes.small
+                height: width
+                name: modelData.name
+                source: modelData.avatar
+            }
+        }
+        QQC2.Label {
+            visible: root.readBy.length > 3
+            leftPadding: Kirigami.Units.smallSpacing
+            anchors.verticalCenter: parent.verticalCenter
+            text: "+" + (root.readBy.length - 3)
+            font: Kirigami.Theme.smallFont
+            opacity: 0.7
+        }
+        HoverHandler {
+            id: readByHover
+        }
+        QQC2.ToolTip.visible: readByHover.hovered
+        QQC2.ToolTip.text: i18nc("@info:tooltip", "Read by %1", root.readBy.map(user => user.name).join(", "))
+    }
+
     contentItem: ColumnLayout {
         spacing: Kirigami.Units.smallSpacing
 
@@ -261,8 +296,10 @@ QQC2.Control {
 
         // State changes: one centred line.
         QQC2.Label {
+            id: stateLine
             Layout.fillWidth: true
             Layout.leftMargin: root.avatarSize + Kirigami.Units.largeSpacing
+            Layout.rightMargin: root.receiptsWidth
             visible: root.isState
             text: root.plainText
             textFormat: Text.PlainText
@@ -272,7 +309,9 @@ QQC2.Control {
         }
 
         RowLayout {
+            id: messageRow
             Layout.fillWidth: true
+            Layout.rightMargin: root.receiptsWidth
             visible: !root.isState
             spacing: Kirigami.Units.largeSpacing
 
@@ -1146,35 +1185,6 @@ QQC2.Control {
                     }
                 }
             }
-        }
-
-        // Who has read up to here.
-        Row {
-            Layout.alignment: Qt.AlignRight
-            visible: root.readBy.length > 0
-            spacing: -Kirigami.Units.smallSpacing
-            Repeater {
-                model: root.readBy.slice(0, 5)
-                delegate: RoundAvatar {
-                    required property var modelData
-                    width: Kirigami.Units.iconSizes.small
-                    height: width
-                    name: modelData.name
-                    source: modelData.avatar
-                }
-            }
-            QQC2.Label {
-                visible: root.readBy.length > 5
-                leftPadding: Kirigami.Units.smallSpacing
-                text: "+" + (root.readBy.length - 5)
-                font: Kirigami.Theme.smallFont
-                opacity: 0.7
-            }
-            HoverHandler {
-                id: readByHover
-            }
-            QQC2.ToolTip.visible: readByHover.hovered
-            QQC2.ToolTip.text: i18nc("@info:tooltip", "Read by %1", root.readBy.map(user => user.name).join(", "))
         }
 
         // New messages start below the last one read before the room was opened.
