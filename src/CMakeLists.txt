@@ -74,6 +74,10 @@ qt_add_qml_module(kmuks
         qml/EmojiPicker.qml
         qml/SendFilesDialog.qml
         qml/ShareDialog.qml
+        qml/NotificationRulesPage.qml
+        qml/IgnoredUsersPage.qml
+        qml/RoomPermissionsPage.qml
+        qml/RoomStatePage.qml
         qml/VideoPlayer.qml
         qml/AudioPlayer.qml
         qml/PollView.qml

@@ -60,6 +60,16 @@ Kirigami.Page {
             icon.name: "view-list-details"
             onTriggered: applicationWindow().showSettings()
         }
+        QQC2.MenuItem {
+            text: i18nc("@action:inmenu", "Notifications…")
+            icon.name: "preferences-desktop-notification"
+            onTriggered: applicationWindow().showNotificationRules()
+        }
+        QQC2.MenuItem {
+            text: i18nc("@action:inmenu", "Ignored Users…")
+            icon.name: "im-user-ignore"
+            onTriggered: applicationWindow().showIgnoredUsers()
+        }
         QQC2.MenuSeparator {}
         QQC2.MenuItem {
             text: i18nc("@action:inmenu", "About kmuks")

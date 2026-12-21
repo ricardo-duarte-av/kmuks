@@ -233,6 +233,18 @@ Kirigami.ApplicationWindow {
         }
     }
 
+    function showNotificationRules() {
+        if (AccountManager.activeAccount) {
+            pageStack.layers.push(Qt.resolvedUrl("NotificationRulesPage.qml"), { account: AccountManager.activeAccount })
+        }
+    }
+
+    function showIgnoredUsers() {
+        if (AccountManager.activeAccount) {
+            pageStack.layers.push(Qt.resolvedUrl("IgnoredUsersPage.qml"), { account: AccountManager.activeAccount })
+        }
+    }
+
     function showAppSettings() {
         pageStack.layers.push(appSettingsComponent)
     }

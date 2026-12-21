@@ -56,6 +56,8 @@ class RoomSettings : public QObject
     Q_PROPERTY(bool canEnableEncryption READ canEnableEncryption NOTIFY changed)
     Q_PROPERTY(bool canSetAliases READ canSetAliases NOTIFY changed)
     Q_PROPERTY(bool canSetPowerLevels READ canSetPowerLevels NOTIFY changed)
+    /** The m.room.power_levels content as it is. */
+    Q_PROPERTY(QVariantMap powerLevels READ powerLevels NOTIFY changed)
     Q_PROPERTY(bool canInvite READ canInvite NOTIFY changed)
     /** For a space: whether the user may add and remove its rooms. */
     Q_PROPERTY(bool canManageChildren READ canManageChildren NOTIFY changed)
@@ -100,6 +102,7 @@ public:
     bool canEnableEncryption() const;
     bool canSetAliases() const;
     bool canSetPowerLevels() const;
+    QVariantMap powerLevels() const;
     bool canInvite() const;
     bool canManageChildren() const;
     /** The space's rooms as its state lists them: [{roomId, suggested, order}]. */
@@ -128,6 +131,12 @@ public:
     Q_INVOKABLE void setNotificationLevel(const QString &level, const QJSValue &done = {});
     /** Gives @p userId the power level @p level (100 admin, 50 moderator, 0 member). */
     Q_INVOKABLE void setUserPowerLevel(const QString &userId, int level, const QJSValue &done = {});
+    /** Replaces the whole m.room.power_levels content. */
+    Q_INVOKABLE void setPowerLevels(const QVariantMap &content, const QJSValue &done = {});
+    /** A member's display name in this room (the ID if none is known). */
+    Q_INVOKABLE QString memberName(const QString &userId) const;
+    /** The room's state events, by type then state key: [{type, stateKey, eventId, sender, timestamp}]. */
+    Q_INVOKABLE QVariantList stateEvents() const;
     Q_INVOKABLE void invite(const QString &userId, const QJSValue &done = {});
 
 Q_SIGNALS:

@@ -548,6 +548,53 @@ void RoomSettings::setUserPowerLevel(const QString &userId, int level, const QJS
     setState(u"m.room.power_levels"_s, content, done);
 }
 
+void RoomSettings::setPowerLevels(const QVariantMap &content, const QJSValue &done)
+{
+    setState(u"m.room.power_levels"_s, QJsonObject::fromVariantMap(content), done);
+}
+
+QVariantMap RoomSettings::powerLevels() const
+{
+    return stateContent(u"m.room.power_levels"_s).toVariantMap();
+}
+
+QString RoomSettings::memberName(const QString &userId) const
+{
+    if (!m_account) {
+        return userId;
+    }
+    const QString name = m_account->store()->memberDisplayName(m_roomId, userId);
+    return name.isEmpty() ? userId : name;
+}
+
+QVariantList RoomSettings::stateEvents() const
+{
+    const RoomData *data = room();
+    QVariantList out;
+    if (!data) {
+        return out;
+    }
+    QStringList types = data->state.keys();
+    std::sort(types.begin(), types.end());
+    for (const QString &type : std::as_const(types)) {
+        const QHash<QString, qint64> &byKey = data->state.value(type);
+        QStringList keys = byKey.keys();
+        std::sort(keys.begin(), keys.end());
+        for (const QString &key : std::as_const(keys)) {
+            const EventPtr event = data->events.value(byKey.value(key));
+            if (!event) {
+                continue;
+            }
+            out << QVariantMap{{u"type"_s, type},
+                               {u"stateKey"_s, key},
+                               {u"eventId"_s, event->eventId},
+                               {u"sender"_s, event->sender},
+                               {u"timestamp"_s, event->timestamp}};
+        }
+    }
+    return out;
+}
+
 void RoomSettings::invite(const QString &userId, const QJSValue &done)
 {
     if (!m_account) {

@@ -359,5 +359,19 @@ FormCard.FormCardPage {
             text: i18nc("@label", "Room version")
             description: page.settings.roomVersion
         }
+        FormCard.FormDelegateSeparator {}
+        FormCard.FormButtonDelegate {
+            icon.name: "security-high"
+            text: i18nc("@action:button", "Permissions")
+            description: page.settings.canSetPowerLevels ? i18nc("@info", "Who can do what") : i18nc("@info", "Who can do what (you can only look)")
+            onClicked: page.QQC2.StackView.view.push(Qt.resolvedUrl("RoomPermissionsPage.qml"), { account: page.account, roomId: page.roomId })
+        }
+        FormCard.FormDelegateSeparator {}
+        FormCard.FormButtonDelegate {
+            icon.name: "code-context"
+            text: i18nc("@action:button", "Room State")
+            description: i18nc("@info", "The room's state events, as they are")
+            onClicked: page.QQC2.StackView.view.push(Qt.resolvedUrl("RoomStatePage.qml"), { account: page.account, roomId: page.roomId })
+        }
     }
 }
