@@ -52,8 +52,12 @@ Kirigami.Page {
     }
 
     /** Opens a room, or the invitation dialog for an invited room. */
-    function showRoom(roomId) {
+    /** Opens @p roomId (or offers to join it); shows @p eventId there if given. */
+    function showRoom(roomId, eventId) {
         roomList.showRoom(roomId)
+        if (eventId && view.roomPage && view.currentRoomId === roomId) {
+            view.roomPage.showEvent(eventId)
+        }
     }
 
     /** Someone's page in the side panel: with what they are in the open room, if one is. */

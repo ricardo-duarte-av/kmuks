@@ -351,13 +351,13 @@ QString AccountManager::takePendingLink()
     return std::exchange(m_pendingLink, QString());
 }
 
-void AccountManager::requestRoom(Account *account, const QString &roomId)
+void AccountManager::requestRoom(Account *account, const QString &roomId, const QString &eventId)
 {
     if (!m_accounts.contains(account)) {
         return;
     }
     setActiveAccount(account);
-    Q_EMIT roomRequested(account, roomId);
+    Q_EMIT roomRequested(account, roomId, eventId);
 }
 
 void AccountManager::reconnectAll(bool force)

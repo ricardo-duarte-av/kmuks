@@ -69,8 +69,9 @@ public:
     /** Forgets the visible room if it is still @p roomId (a page closing). */
     Q_INVOKABLE void clearVisibleRoom(kmuks::Account *account, const QString &roomId);
     bool isRoomVisible(const Account *account, const QString &roomId) const;
-    /** Asks the window to show @p roomId of @p account (from a notification, for instance). */
-    Q_INVOKABLE void requestRoom(kmuks::Account *account, const QString &roomId);
+    /** Asks the window to show @p roomId of @p account (from a notification, for instance), and
+     * in it @p eventId if given. */
+    Q_INVOKABLE void requestRoom(kmuks::Account *account, const QString &roomId, const QString &eventId = {});
     /** Asks the window to follow a link (matrix: from the command line or the desktop). */
     void requestLink(const QString &link);
     /** A link asked for before the window was ready; taken once. */
@@ -96,7 +97,7 @@ Q_SIGNALS:
     void loginSucceeded();
     void accountAdded(kmuks::Account *account);
     void accountRemoved(kmuks::Account *account);
-    void roomRequested(kmuks::Account *account, const QString &roomId);
+    void roomRequested(kmuks::Account *account, const QString &roomId, const QString &eventId);
     void linkRequested(const QString &link);
     void passwordUpdateFailed(kmuks::Account *account, const QString &message);
 

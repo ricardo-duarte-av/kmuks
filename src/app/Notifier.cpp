@@ -10,7 +10,6 @@
 #include <KLocalizedString>
 #include <KNotification>
 #include <KNotificationReplyAction>
-#include <KWindowSystem>
 
 #include <QAbstractNetworkCache>
 #include <QGuiApplication>
@@ -18,7 +17,6 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QPixmap>
-#include <QWindow>
 
 using namespace Qt::StringLiterals;
 
@@ -180,9 +178,9 @@ void Notifier::show(Account *account, const QString &roomId, const QList<SyncNot
     QPointer<Account> guard(account);
     const QString eventId = shown.lastEventId;
     KNotificationAction *open = notification->addDefaultAction(i18nc("@action:button", "Open"));
-    connect(open, &KNotificationAction::activated, this, [this, notification, guard, roomId] {
+    connect(open, &KNotificationAction::activated, this, [this, notification, guard, roomId, eventId] {
         if (guard) {
-            activate(notification, guard, roomId);
+            this->open(guard, roomId, eventId, notification->xdgActivationToken());
         }
     });
     KNotificationAction *markRead = notification->addAction(i18nc("@action:button", "Mark as Read"));
@@ -244,7 +242,7 @@ void Notifier::showInvites(Account *account)
         KNotificationAction *open = notification->addDefaultAction(i18nc("@action:button", "Open"));
         connect(open, &KNotificationAction::activated, this, [this, notification, guard, roomId] {
             if (guard) {
-                activate(notification, guard, roomId);
+                this->open(guard, roomId, {}, notification->xdgActivationToken());
             }
         });
         notification->sendEvent();
@@ -305,18 +303,10 @@ QPixmap Notifier::cachedAvatar(Account *account, const QString &mxc) const
     return QPixmap::fromImage(image);
 }
 
-void Notifier::activate(KNotification *notification, Account *account, const QString &roomId)
+void Notifier::open(Account *account, const QString &roomId, const QString &eventId, const QString &xdgActivationToken)
 {
-    KWindowSystem::setCurrentXdgActivationToken(notification->xdgActivationToken());
-    const QWindowList windows = QGuiApplication::topLevelWindows();
-    for (QWindow *window : windows) {
-        if (window->isTopLevel() && window->objectName() != u"QMenuClassWindow"_s && window->flags().testFlag(Qt::Window)) {
-            window->show();
-            KWindowSystem::activateWindow(window);
-            break;
-        }
-    }
-    m_accounts->requestRoom(account, roomId);
+    Q_EMIT raiseRequested(xdgActivationToken);
+    m_accounts->requestRoom(account, roomId, eventId);
     dismiss(account, roomId);
 }
 }

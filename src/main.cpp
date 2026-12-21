@@ -37,7 +37,7 @@ using namespace Qt::StringLiterals;
 
 namespace
 {
-void raiseWindow(QQmlApplicationEngine &engine)
+void raiseWindow(QQmlApplicationEngine &engine, const QString &xdgActivationToken = {})
 {
     const auto roots = engine.rootObjects();
     if (roots.isEmpty()) {
@@ -47,12 +47,28 @@ void raiseWindow(QQmlApplicationEngine &engine)
     if (!window) {
         return;
     }
+    if (!xdgActivationToken.isEmpty()) {
+        // From a notification. A hidden window (closed to the tray) takes the token from the
+        // environment as it is shown; a shown one through KWindowSystem.
+        qputenv("XDG_ACTIVATION_TOKEN", xdgActivationToken.toUtf8());
+    }
     // On Wayland KDBusService has put the caller's XDG activation token into the environment;
     // updateStartupId() hands it to the compositor so it lets us take focus.
-    KWindowSystem::updateStartupId(window);
-    window->show();
+    const bool wasVisible = window->isVisible();
+    if (wasVisible) {
+        KWindowSystem::updateStartupId(window);
+    }
+    if (window->visibility() == QWindow::Minimized) {
+        window->showNormal();
+    } else {
+        window->show();
+    }
     window->raise();
-    KWindowSystem::activateWindow(window);
+    if (wasVisible) {
+        KWindowSystem::activateWindow(window);
+    } else {
+        window->requestActivate();
+    }
 }
 } // namespace
 
@@ -105,13 +121,18 @@ int main(int argc, char *argv[])
     }, Qt::QueuedConnection);
     engine.loadFromModule("pt.aguiarvieira.kmuks", "Main");
 
+    kmuks::Notifier notifier(&accounts);
+    QObject::connect(&notifier, &kmuks::Notifier::raiseRequested, &app, [&engine](const QString &token) {
+        raiseWindow(engine, token);
+    });
+
     // Development aid: with KMUKS_DEV_GRAB=<dir>, creating <dir>/request makes kmuks render its
     // window to <dir>/window.png, even when the window is covered by others; <dir>/wheel scrolls;
     // <dir>/drag drags the mouse; <dir>/sendfile holding "<room ID> <path>" sends that file as if picked in the file dialog
     // (more paths, one per line: one gallery).
     if (const QString grabDir = qEnvironmentVariable("KMUKS_DEV_GRAB"); !grabDir.isEmpty()) {
         auto *poll = new QTimer(&app);
-        QObject::connect(poll, &QTimer::timeout, &app, [&engine, &accounts, grabDir] {
+        QObject::connect(poll, &QTimer::timeout, &app, [&engine, &accounts, &notifier, grabDir] {
             if (engine.rootObjects().isEmpty()) {
                 return;
             }
@@ -194,6 +215,20 @@ int main(int argc, char *argv[])
                     }
                 }
             }
+            // <dir>/open holding "<account index> <room ID> [event ID]": what opening a notification does.
+            QFile openFile(grabDir + u"/open"_s);
+            if (openFile.open(QIODevice::ReadOnly)) {
+                const QStringList p = QString::fromUtf8(openFile.readAll()).simplified().split(u' ');
+                openFile.remove();
+                const int index = p.value(0).toInt();
+                if (p.size() >= 2 && index >= 0 && index < accounts.accounts().size()) {
+                    notifier.open(accounts.accounts().at(index), p[1], p.value(2), {});
+                }
+            }
+            // <dir>/hide hides the window (as closing it to the tray does).
+            if (QFile::remove(grabDir + u"/hide"_s)) {
+                window->hide();
+            }
             QFile sendFile(grabDir + u"/sendfile"_s);
             if (sendFile.open(QIODevice::ReadOnly)) {
                 const QString line = QString::fromUtf8(sendFile.readAll()).trimmed();
@@ -225,8 +260,6 @@ int main(int argc, char *argv[])
         });
         poll->start(250);
     }
-
-    kmuks::Notifier notifier(&accounts);
 
     // With a tray icon, closing the window keeps kmuks running, and notifying. Follows the
     // setting as it changes.

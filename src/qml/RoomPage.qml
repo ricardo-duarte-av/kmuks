@@ -424,27 +424,40 @@ Kirigami.ScrollablePage {
         /** The message briefly highlighted after jumping to it. */
         property string flashEventId: ""
         property string pendingJump: ""
+        /** The pending jump moves only as far as needed (see jumpToEvent). */
+        property bool jumpGentle: false
         property int jumpPages: 0
 
         /**
          * Shows @p eventId, loading older messages until it turns up (at most 50 pages); gives
          * up quietly if it isn't in the room's history.
          */
-        function jumpToEvent(eventId) {
+        function jumpToEvent(eventId, gentle) {
             if (eventId.length === 0) {
                 return
             }
             if (eventId !== list.pendingJump) {
                 list.jumpPages = 0
+                list.jumpGentle = !!gentle
             }
-            list.stickToBottom = false
             const row = timeline.indexOfEvent(eventId)
             if (row >= 0) {
                 list.pendingJump = ""
-                list.positionViewAtIndex(row, ListView.Center)
+                if (list.jumpGentle) {
+                    // Only as far as needed: a recent message leaves the view at the bottom.
+                    list.positionViewAtIndex(row, ListView.Contain)
+                    list.stickToBottom = list.distanceFromBottom < Kirigami.Units.gridUnit
+                } else {
+                    list.stickToBottom = false
+                    list.positionViewAtIndex(row, ListView.Center)
+                }
                 list.flashEventId = eventId
+                flashTimer.interval = list.jumpGentle ? 4000 : 1500
                 flashTimer.restart()
                 return
+            }
+            if (!list.jumpGentle) {
+                list.stickToBottom = false
             }
             if (!timeline.hasMoreHistory || list.jumpPages >= 50) {
                 list.pendingJump = ""
@@ -575,7 +588,7 @@ Kirigami.ScrollablePage {
                     list.jumpToUnread()
                 }
                 if (!timeline.loading && list.pendingJump.length > 0) {
-                    list.jumpToEvent(list.pendingJump)
+                    list.jumpToEvent(list.pendingJump, list.jumpGentle)
                 }
             }
         }
@@ -633,6 +646,12 @@ Kirigami.ScrollablePage {
             unreadCheck.restart()
             if (contentHeight > 0 && contentY - originY < height && timeline.hasMoreHistory && !timeline.loading) {
                 timeline.loadMore()
+            }
+        }
+        // The window shown again, the composer growing, a banner coming or going…
+        onHeightChanged: {
+            if (stickToBottom) {
+                Qt.callLater(list.followBottom)
             }
         }
         // Rows growing above the view (newest at the bottom) leave contentY alone.
@@ -706,6 +725,12 @@ Kirigami.ScrollablePage {
     /** Goes to @p eventId in the timeline (loading older messages as needed). */
     function jumpToEvent(eventId) {
         list.jumpToEvent(eventId)
+    }
+
+    /** Shows @p eventId (opened from a notification): highlighted a while, moving only as far as needed. */
+    function showEvent(eventId) {
+        // Once the page has its size.
+        Qt.callLater(list.jumpToEvent, eventId, true)
     }
 
     function openThread(rootEventId) {

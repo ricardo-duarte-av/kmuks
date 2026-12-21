@@ -27,6 +27,14 @@ public:
     explicit Notifier(AccountManager *accounts, QObject *parent = nullptr);
     ~Notifier() override;
 
+    /** Brings the window up (with @p xdgActivationToken, so the compositor lets it take focus) and
+     * shows @p eventId in @p roomId of @p account; @p eventId may be empty. */
+    void open(Account *account, const QString &roomId, const QString &eventId, const QString &xdgActivationToken);
+
+Q_SIGNALS:
+    /** The window should come to the front, using @p xdgActivationToken. */
+    void raiseRequested(const QString &xdgActivationToken);
+
 private:
     struct Shown {
         QPointer<KNotification> notification;
@@ -43,7 +51,6 @@ private:
     void dismiss(Account *account, const QString &roomId);
     void roomsChanged(Account *account, const QSet<QString> &roomIds);
     QPixmap cachedAvatar(Account *account, const QString &mxc) const;
-    void activate(KNotification *notification, Account *account, const QString &roomId);
 
     static QString key(const Account *account, const QString &roomId);
 

@@ -220,9 +220,9 @@ Kirigami.ApplicationWindow {
         function onLinkRequested(link) {
             root.followPendingLink()
         }
-        function onRoomRequested(account, roomId) {
+        function onRoomRequested(account, roomId, eventId) {
             if (root.mainView && root.mainView.account === account) {
-                root.mainView.showRoom(roomId)
+                root.mainView.showRoom(roomId, eventId)
             }
         }
     }
