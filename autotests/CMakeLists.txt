@@ -16,3 +16,10 @@ ecm_add_tests(
     SpaceOrderTest.cpp
     LINK_LIBRARIES kmukscore Qt6::Gui Qt6::Test
 )
+
+# An app class with no dependency on the rest: built into its test directly.
+ecm_add_test(MovingListModelTest.cpp ${CMAKE_SOURCE_DIR}/src/app/MovingListModel.cpp
+    TEST_NAME MovingListModelTest
+    LINK_LIBRARIES Qt6::Gui Qt6::Qml Qt6::Test
+)
+target_include_directories(MovingListModelTest PRIVATE ${CMAKE_SOURCE_DIR}/src/app)

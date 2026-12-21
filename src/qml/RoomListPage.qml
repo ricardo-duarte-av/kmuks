@@ -184,15 +184,58 @@ Kirigami.Page {
             ListView {
                 id: list
 
-                model: RoomListProxy {
+                RoomListProxy {
                     id: roomsProxy
                     sourceModel: page.account.rooms
                     pinFavorites: page.pref("pin_favorites")
                     pinLowPriority: page.pref("pin_low_priority")
                     alphabetical: page.pref("alphabetical_order")
                 }
+                // The same rows, but each re-sort announced as rows moving, so they slide into place.
+                model: MovingListModel {
+                    sourceModel: roomsProxy
+                    keyRole: "roomId"
+                }
 
                 reuseItems: true
+
+                // A room getting a message slides up to its place; the others make way.
+                move: Transition {
+                    NumberAnimation {
+                        properties: "y"
+                        duration: Kirigami.Units.longDuration
+                        easing.type: Easing.OutCubic
+                    }
+                }
+                moveDisplaced: Transition {
+                    NumberAnimation {
+                        properties: "y"
+                        duration: Kirigami.Units.longDuration
+                        easing.type: Easing.OutCubic
+                    }
+                }
+                add: Transition {
+                    NumberAnimation {
+                        property: "opacity"
+                        from: 0
+                        to: 1
+                        duration: Kirigami.Units.longDuration
+                    }
+                }
+                addDisplaced: Transition {
+                    NumberAnimation {
+                        properties: "y"
+                        duration: Kirigami.Units.longDuration
+                        easing.type: Easing.OutCubic
+                    }
+                }
+                removeDisplaced: Transition {
+                    NumberAnimation {
+                        properties: "y"
+                        duration: Kirigami.Units.longDuration
+                        easing.type: Easing.OutCubic
+                    }
+                }
 
                 delegate: QQC2.ItemDelegate {
                     id: delegate

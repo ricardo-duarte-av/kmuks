@@ -45,6 +45,7 @@ qt_add_qml_module(kmuks
         app/RoomListModel.cpp app/RoomListModel.h
         app/TimelineModel.cpp app/TimelineModel.h
         app/EventListModel.cpp app/EventListModel.h
+        app/MovingListModel.cpp app/MovingListModel.h
         app/MediaTransfers.cpp app/MediaTransfers.h
         app/MemberListModel.cpp app/MemberListModel.h
         app/AppSettings.cpp app/AppSettings.h
