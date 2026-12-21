@@ -17,6 +17,7 @@
 #include "core/ExecClient.h"
 #include "core/GomuksHttp.h"
 #include "core/Outbox.h"
+#include "core/PowerLevels.h"
 #include "core/ServerUrl.h"
 #include "core/Session.h"
 
@@ -434,6 +435,7 @@ QVariantMap Account::resolveLink(const QString &link) const
         {u"identifier"_s, uri->identifier},
         {u"eventId"_s, uri->eventId},
         {u"via"_s, uri->via},
+        {u"action"_s, uri->action},
     };
     if (!uri->isUser()) {
         for (const QString &roomId : m_store->roomIds()) {
@@ -506,6 +508,89 @@ QVariantList Account::joinedRooms() const
         out << QVariantMap{{u"roomId"_s, entry.id}, {u"name"_s, entry.name}, {u"avatar"_s, mediaImageUrl(m_store->room(entry.id)->meta.avatar)}};
     }
     return out;
+}
+
+QVariantList Account::shareTargets() const
+{
+    struct Entry {
+        QString id;
+        qint64 sortTs;
+    };
+    QList<Entry> entries;
+    for (const QString &id : m_store->roomIds()) {
+        const RoomData *room = m_store->room(id);
+        if (!room || room->meta.isSpace() || !room->meta.tombstone.isEmpty()) {
+            continue;
+        }
+        if (userPowerLevel(*room, userId()) < requiredLevel(*room, u"m.room.message"_s, false)) {
+            continue;
+        }
+        entries.append({id, room->meta.sortingTimestamp});
+    }
+    std::sort(entries.begin(), entries.end(), [](const Entry &a, const Entry &b) {
+        return a.sortTs > b.sortTs;
+    });
+    QVariantList out;
+    for (const Entry &entry : std::as_const(entries)) {
+        const RoomData *room = m_store->room(entry.id);
+        out << QVariantMap{{u"roomId"_s, entry.id},
+                           {u"name"_s, m_store->roomDisplayName(entry.id)},
+                           {u"avatar"_s, mediaImageUrl(room->meta.avatar)},
+                           {u"direct"_s, !room->meta.dmUserId.isEmpty()}};
+    }
+    return out;
+}
+
+namespace
+{
+/** The content a forwarded copy of @p event would have, or nothing if it can't be forwarded. */
+QJsonObject forwardedContent(const RoomData &room, const Event &event)
+{
+    const QString type = event.effectiveType();
+    if (!event.redactedBy.isEmpty() || (type != u"m.room.message"_s && type != u"m.sticker"_s)) {
+        return {};
+    }
+    QJsonObject content = event.effectiveContent();
+    if (event.lastEditRowId != 0) {
+        if (const EventPtr edit = room.event(event.lastEditRowId)) {
+            const QJsonObject newContent = edit->effectiveContent().value(u"m.new_content"_s).toObject();
+            if (!newContent.isEmpty()) {
+                content = newContent;
+            }
+        }
+    }
+    if (content.isEmpty() || !content.contains(u"body"_s)) {
+        return {};
+    }
+    // A copy: not a reply, not in a thread, and pinging nobody again.
+    content.remove(u"m.relates_to"_s);
+    content.remove(u"m.new_content"_s);
+    content.insert(u"m.mentions"_s, QJsonObject());
+    return content;
+}
+}
+
+bool Account::canForward(const QString &roomId, const QString &eventId) const
+{
+    const RoomData *room = m_store->room(roomId);
+    const EventPtr event = room ? room->eventById(eventId) : nullptr;
+    return event && !event->pending && !forwardedContent(*room, *event).isEmpty();
+}
+
+bool Account::forwardEvent(const QString &roomId, const QString &eventId, Account *target, const QString &targetRoomId) const
+{
+    const RoomData *room = m_store->room(roomId);
+    const EventPtr event = room ? room->eventById(eventId) : nullptr;
+    if (!event || !target || targetRoomId.isEmpty()) {
+        return false;
+    }
+    const QJsonObject content = forwardedContent(*room, *event);
+    if (content.isEmpty()) {
+        return false;
+    }
+    target->outbox()->enqueue(targetRoomId, u"send_event"_s,
+                              QJsonObject{{u"room_id"_s, targetRoomId}, {u"type"_s, event->effectiveType()}, {u"content"_s, content}});
+    return true;
 }
 
 void Account::requestMembers(const QString &roomId, const QStringList &userIds)

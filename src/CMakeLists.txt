@@ -73,6 +73,7 @@ qt_add_qml_module(kmuks
         qml/CompletionPopup.qml
         qml/EmojiPicker.qml
         qml/SendFilesDialog.qml
+        qml/ShareDialog.qml
         qml/VideoPlayer.qml
         qml/AudioPlayer.qml
         qml/PollView.qml

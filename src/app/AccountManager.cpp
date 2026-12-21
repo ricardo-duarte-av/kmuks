@@ -351,6 +351,41 @@ QString AccountManager::takePendingLink()
     return std::exchange(m_pendingLink, QString());
 }
 
+void AccountManager::requestShare(const QList<QUrl> &files, const QString &text)
+{
+    m_pendingShareFiles = files;
+    m_pendingShareText = text;
+    Q_EMIT shareRequested();
+}
+
+QVariantMap AccountManager::takePendingShare()
+{
+    if (m_pendingShareFiles.isEmpty() && m_pendingShareText.isEmpty()) {
+        return {};
+    }
+    QVariantList files;
+    for (const QUrl &file : std::exchange(m_pendingShareFiles, {})) {
+        files << file;
+    }
+    return {{u"files"_s, files}, {u"text"_s, std::exchange(m_pendingShareText, QString())}};
+}
+
+Account *AccountManager::accountInRoom(const QString &roomIdOrAlias) const
+{
+    QList<Account *> order = m_accounts;
+    if (m_active) {
+        order.removeOne(m_active);
+        order.prepend(m_active);
+    }
+    for (Account *account : std::as_const(order)) {
+        const QVariantMap target = account->resolveLink(roomIdOrAlias);
+        if (!target.value(u"joinedRoomId"_s).toString().isEmpty()) {
+            return account;
+        }
+    }
+    return nullptr;
+}
+
 void AccountManager::requestRoom(Account *account, const QString &roomId, const QString &eventId)
 {
     if (!m_accounts.contains(account)) {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
 import QtQuick.Controls as QQC2
+import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import pt.aguiarvieira.kmuks
 
@@ -29,42 +30,83 @@ Kirigami.ApplicationWindow {
      * Follows a link: Matrix links (matrix:, matrix.to) open here (the person, the room, or an
      * offer to join it); others in the browser.
      */
+    /**
+     * Follows a link: matrix: URIs, matrix.to links and bare IDs open here, with the account that
+     * is in the room (the active one first); anything else goes to the browser.
+     */
     function openLink(link) {
-        const account = AccountManager.activeAccount
-        const target = account ? account.resolveLink(link) : ({})
+        const active = AccountManager.activeAccount
+        const target = active ? active.resolveLink(link) : ({})
         if (!target.kind || !root.mainView) {
             Qt.openUrlExternally(link)
-        } else if (target.kind === "user") {
-            root.mainView.openUser(target.identifier)
-        } else if (target.joinedRoomId) {
-            root.mainView.showRoom(target.joinedRoomId)
+            return
+        }
+        if (target.kind === "user") {
+            const dm = target.action === "chat" ? active.directChatWith(target.identifier) : ""
+            if (dm.length > 0) {
+                root.mainView.showRoom(dm)
+            } else {
+                root.mainView.openUser(target.identifier)
+            }
+            return
+        }
+        const account = AccountManager.accountInRoom(target.identifier) || active
+        const resolved = account === active ? target : account.resolveLink(link)
+        if (resolved.joinedRoomId) {
+            AccountManager.requestRoom(account, resolved.joinedRoomId, resolved.eventId || "")
         } else {
-            joinPrompt.target = target
-            joinPrompt.open()
+            joinPrompt.show(resolved)
         }
     }
 
-    Kirigami.PromptDialog {
+    /** A room the user isn't in: what the server says about it, and joining. */
+    Kirigami.Dialog {
         id: joinPrompt
         property var target: ({})
+        property var summary: ({})
         property string error: ""
+        property bool busy: false
+
+        property int request: 0
+
+        function show(target) {
+            const request = ++joinPrompt.request
+            joinPrompt.target = target
+            joinPrompt.summary = ({})
+            joinPrompt.error = ""
+            joinPrompt.busy = true
+            joinPrompt.open()
+            const account = AccountManager.activeAccount
+            account.exec("get_room_summary", { room_id_or_alias: target.identifier, via: target.via || [] }, false, (error, data) => {
+                if (request !== joinPrompt.request) {
+                    return
+                }
+                joinPrompt.busy = false
+                if (!error && data) {
+                    joinPrompt.summary = data
+                }
+            })
+        }
+
         title: i18nc("@title:dialog", "Join Room?")
-        subtitle: error.length > 0 ? error : i18nc("@info", "You are not in %1. Join it?", target.identifier || "")
+        preferredWidth: Kirigami.Units.gridUnit * 24
+        padding: Kirigami.Units.largeSpacing
         standardButtons: Kirigami.Dialog.NoButton
         customFooterActions: [
             Kirigami.Action {
-                text: i18nc("@action:button", "Join")
+                text: joinPrompt.summary.room_type === "m.space" ? i18nc("@action:button", "Join Space") : i18nc("@action:button", "Join")
                 icon.name: "irc-join-channel"
                 onTriggered: {
                     const account = AccountManager.activeAccount
+                    const target = joinPrompt.target
                     joinPrompt.error = ""
-                    account.joinRoomVia(joinPrompt.target.identifier, joinPrompt.target.via || [], (roomId, error) => {
+                    account.joinRoomVia(target.identifier, target.via || [], (roomId, error) => {
                         if (error) {
                             joinPrompt.error = error
                             return
                         }
                         joinPrompt.close()
-                        root.mainView.showRoom(roomId)
+                        root.mainView.showRoom(roomId, target.eventId || "")
                     })
                 }
             },
@@ -74,7 +116,115 @@ Kirigami.ApplicationWindow {
                 onTriggered: joinPrompt.close()
             }
         ]
-        onClosed: error = ""
+
+        ColumnLayout {
+            spacing: Kirigami.Units.largeSpacing
+            RowLayout {
+                spacing: Kirigami.Units.largeSpacing
+                RoundAvatar {
+                    Layout.preferredWidth: Kirigami.Units.iconSizes.large
+                    Layout.preferredHeight: Kirigami.Units.iconSizes.large
+                    Layout.alignment: Qt.AlignTop
+                    name: joinPrompt.summary.name || joinPrompt.target.identifier || ""
+                    source: joinPrompt.summary.avatar_url && AccountManager.activeAccount
+                            ? AccountManager.activeAccount.mediaImageUrl(joinPrompt.summary.avatar_url) : ""
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 0
+                    Kirigami.Heading {
+                        Layout.fillWidth: true
+                        level: 3
+                        text: joinPrompt.summary.name || joinPrompt.summary.canonical_alias || joinPrompt.target.identifier || ""
+                        textFormat: Text.PlainText
+                        wrapMode: Text.Wrap
+                    }
+                    QQC2.Label {
+                        Layout.fillWidth: true
+                        visible: text.length > 0
+                        text: joinPrompt.summary.canonical_alias && joinPrompt.summary.name ? joinPrompt.summary.canonical_alias : ""
+                        textFormat: Text.PlainText
+                        opacity: 0.7
+                        elide: Text.ElideRight
+                    }
+                    QQC2.Label {
+                        Layout.fillWidth: true
+                        visible: joinPrompt.summary.num_joined_members !== undefined
+                        text: i18ncp("@info", "%1 member", "%1 members", joinPrompt.summary.num_joined_members || 0)
+                        opacity: 0.7
+                    }
+                }
+            }
+            QQC2.Label {
+                Layout.fillWidth: true
+                visible: text.length > 0
+                text: joinPrompt.summary.topic || ""
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+                maximumLineCount: 6
+                elide: Text.ElideRight
+            }
+            QQC2.BusyIndicator {
+                Layout.alignment: Qt.AlignHCenter
+                visible: joinPrompt.busy
+                running: visible
+            }
+            QQC2.Label {
+                Layout.fillWidth: true
+                visible: !joinPrompt.busy && !joinPrompt.summary.room_id && joinPrompt.error.length === 0
+                text: i18nc("@info", "You are not in this room, and the server could not tell more about it.")
+                wrapMode: Text.Wrap
+                opacity: 0.7
+            }
+            Kirigami.InlineMessage {
+                Layout.fillWidth: true
+                type: Kirigami.MessageType.Error
+                visible: joinPrompt.error.length > 0
+                text: joinPrompt.error
+            }
+        }
+    }
+
+    /** Sharing to a room, and forwarding messages. */
+    ShareDialog {
+        id: shareDialog
+        onShareTo: (account, roomId, files, text) => {
+            if (shareDialog.forwarding) {
+                if (shareDialog.forwardAccount.forwardEvent(shareDialog.forwardRoomId, shareDialog.forwardEventId, account, roomId)) {
+                    root.showPassiveNotification(i18nc("@info", "Forwarded to %1", account.roomDisplayName(roomId)))
+                } else {
+                    root.showPassiveNotification(i18nc("@info", "That message can't be forwarded"))
+                }
+                return
+            }
+            AccountManager.requestRoom(account, roomId)
+            const page = root.mainView ? root.mainView.roomPage : null
+            if (page && page.roomId === roomId) {
+                page.receiveShare(files, text)
+            }
+        }
+    }
+
+    /** Offers to send @p files and/or @p text to a room to pick. */
+    function openShare(files, text) {
+        shareDialog.forwardEventId = ""
+        shareDialog.forwardAccount = null
+        shareDialog.files = files || []
+        shareDialog.text = text || ""
+        shareDialog.account = AccountManager.activeAccount
+        shareDialog.open()
+    }
+
+    /** Offers to forward @p eventId of @p roomId (in @p account) to a room to pick. */
+    function openForward(account, roomId, eventId, preview) {
+        shareDialog.files = []
+        shareDialog.text = ""
+        shareDialog.forwardAccount = account
+        shareDialog.forwardRoomId = roomId
+        shareDialog.forwardEventId = eventId
+        shareDialog.forwardPreview = preview || ""
+        shareDialog.account = account
+        shareDialog.open()
     }
 
     function showSettings() {
@@ -220,6 +370,9 @@ Kirigami.ApplicationWindow {
         function onLinkRequested(link) {
             root.followPendingLink()
         }
+        function onShareRequested() {
+            root.followPendingLink()
+        }
         function onRoomRequested(account, roomId, eventId) {
             if (root.mainView && root.mainView.account === account) {
                 root.mainView.showRoom(roomId, eventId)
@@ -227,13 +380,17 @@ Kirigami.ApplicationWindow {
         }
     }
 
-    /** Follows a link from the command line once the account has its rooms. */
+    /** Follows a link, or offers a share, from the command line once the account has its rooms. */
     function followPendingLink() {
         const account = AccountManager.activeAccount
         if (root.mainView && account && account.initialSyncDone) {
             const link = AccountManager.takePendingLink()
             if (link.length > 0) {
                 root.openLink(link)
+            }
+            const share = AccountManager.takePendingShare()
+            if (share.files || share.text) {
+                root.openShare(share.files, share.text)
             }
         }
     }

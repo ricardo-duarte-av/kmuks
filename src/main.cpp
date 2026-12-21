@@ -9,6 +9,8 @@
 #include <QWheelEvent>
 #include <QIcon>
 #include <QQmlApplicationEngine>
+#include <QFileInfo>
+#include <QDir>
 #include <QQuickStyle>
 #include <QQuickWindow>
 
@@ -282,19 +284,36 @@ int main(int argc, char *argv[])
     applyTray();
     QObject::connect(kmuks::AppSettings::instance(), &kmuks::AppSettings::closeToTrayChanged, &app, applyTray);
 
-    // Links given as arguments (matrix: URIs, matrix.to links): to this launch, or to a later
-    // one that only passes them on.
-    auto followLinks = [&accounts](const QStringList &arguments) {
-        for (const QString &argument : arguments.mid(1)) {
-            if (argument.startsWith(u"matrix:"_s) || argument.contains(u"matrix.to/#/"_s)) {
+    // Arguments, to this launch or to a later one that only passes them on: matrix: URIs and
+    // matrix.to links are followed; files (paths or file: URLs, as "Open With" gives them), other
+    // URLs and --share-text <text> are shared, after picking a room.
+    auto handleArguments = [&accounts](const QStringList &arguments, const QString &workingDirectory) {
+        QList<QUrl> files;
+        QStringList texts;
+        for (qsizetype i = 1; i < arguments.size(); ++i) {
+            const QString &argument = arguments[i];
+            if (argument == u"--share-text"_s && i + 1 < arguments.size()) {
+                texts << arguments[++i];
+            } else if (argument.startsWith(u"-"_s)) {
+                continue; // --share, and Qt's own options
+            } else if (argument.startsWith(u"matrix:"_s) || argument.contains(u"matrix.to/#/"_s)) {
                 accounts.requestLink(argument);
+            } else if (const QUrl url(argument); url.isLocalFile()) {
+                files << url;
+            } else if (url.scheme().size() > 1 && !QFileInfo(argument).isAbsolute()) {
+                texts << argument; // a web link, shared as text
+            } else if (const QFileInfo file(QDir(workingDirectory).absoluteFilePath(argument)); file.isFile()) {
+                files << QUrl::fromLocalFile(file.absoluteFilePath());
             }
         }
+        if (!files.isEmpty() || !texts.isEmpty()) {
+            accounts.requestShare(files, texts.join(u'\n'));
+        }
     };
-    followLinks(app.arguments());
-    QObject::connect(&service, &KDBusService::activateRequested, &app, [&engine, followLinks](const QStringList &arguments, const QString &) {
+    handleArguments(app.arguments(), QDir::currentPath());
+    QObject::connect(&service, &KDBusService::activateRequested, &app, [&engine, handleArguments](const QStringList &arguments, const QString &workingDirectory) {
         raiseWindow(engine);
-        followLinks(arguments);
+        handleArguments(arguments, workingDirectory);
     });
 
     return app.exec();

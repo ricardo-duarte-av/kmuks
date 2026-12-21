@@ -1261,6 +1261,14 @@ QQC2.Control {
                 text: i18nc("@action:inmenu", "Edit")
                 onTriggered: root.editRequested(root.eventId)
             }
+            QQC2.MenuItem {
+                visible: menu.visible && root.eventId.startsWith("$") && root.account.canForward(root.timeline.roomId, root.eventId)
+                height: visible ? implicitHeight : 0
+                icon.name: "mail-forward"
+                text: i18nc("@action:inmenu", "Forward…")
+                onTriggered: applicationWindow().openForward(root.account, root.timeline.roomId, root.eventId,
+                                                             root.senderName + ": " + root.plainText)
+            }
             QQC2.Menu {
                 title: i18nc("@action:inmenu", "React")
                 icon.name: "smiley"

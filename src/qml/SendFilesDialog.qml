@@ -21,10 +21,10 @@ Kirigami.Dialog {
 
     readonly property bool galleryPossible: files.length > 1 && dialog.account.transfers.canBeGallery(files)
 
-    function openWith(urls, replyToEventId) {
+    function openWith(urls, replyToEventId, captionText) {
         dialog.files = Array.from(urls)
         dialog.replyTo = replyToEventId || ""
-        caption.text = ""
+        caption.text = captionText || ""
         gallerySwitch.checked = true
         dialog.open()
         caption.forceActiveFocus()

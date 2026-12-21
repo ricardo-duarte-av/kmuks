@@ -867,6 +867,18 @@ Kirigami.ScrollablePage {
     }
 
     /** Asks about @p urls (caption, gallery) before sending them. */
+    /** Something shared to this room: @p files to the sending dialog, with @p text as their caption;
+     * text alone into the composer. */
+    function receiveShare(files, text) {
+        if (files && files.length > 0) {
+            sendDialogLoader.active = true
+            sendDialogLoader.item.openWith(files, page.replyTo ? page.replyTo.eventId : "", text || "")
+        } else if (text && text.length > 0) {
+            composer.insert(composer.cursorPosition, text)
+            composer.forceActiveFocus()
+        }
+    }
+
     function sendFiles(urls) {
         sendDialogLoader.active = true
         sendDialogLoader.item.openWith(urls, page.replyTo ? page.replyTo.eventId : "")

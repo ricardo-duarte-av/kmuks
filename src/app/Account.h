@@ -213,6 +213,14 @@ public:
     Q_INVOKABLE bool isJoined(const QString &roomId) const;
     /** The rooms (not spaces) the user is in, by name: [{roomId, name, avatar}]. */
     Q_INVOKABLE QVariantList joinedRooms() const;
+    /** Rooms something can be shared or forwarded to (not spaces, not replaced ones, and where the
+     * user may post), most recent first: [{roomId, name, avatar, direct}]. */
+    Q_INVOKABLE QVariantList shareTargets() const;
+    /** Whether @p eventId of @p roomId is a message that can be forwarded (known, not redacted). */
+    Q_INVOKABLE bool canForward(const QString &roomId, const QString &eventId) const;
+    /** Sends a copy of message @p eventId of @p roomId (latest edit, without its reply, thread or
+     * mentions) to @p targetRoomId as @p target, which may be another account. */
+    Q_INVOKABLE bool forwardEvent(const QString &roomId, const QString &eventId, kmuks::Account *target, const QString &targetRoomId) const;
     /**
      * Fetches the member events of @p userIds in @p roomId that aren't known yet (for their
      * names and avatars there). Requests made in the same turn of the event loop go to gomuks
