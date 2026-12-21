@@ -52,7 +52,8 @@ host: build and test in the container.
   The same hook takes `<dir>/wheel` ("x y steps", scrolls), `<dir>/drag` ("x1 y1 x2 y2", also a click), `<dir>/rightclick` ("x y"),
   `<dir>/type` (types into the focused item; `\n` Return, `\t` Tab, `\e` Escape, `\d` Down) and
   `<dir>/sendfile` ("<room ID> <path>", sends a file without the file dialog; more paths, one per line,
-  send one gallery; `voice:<path>` sends a voice message). Dev runs (`KMUKS_DEV_GRAB` set) don't take the single-instance lock.
+  send one gallery; `voice:<path>` sends a voice message), `<dir>/open` ("<account index> <room ID> [event ID]", what opening a
+  notification does) and `<dir>/hide` (hides the window, as closing it to the tray does). Dev runs (`KMUKS_DEV_GRAB` set) don't take the single-instance lock.
 - `QT_LOGGING_RULES=kmuks.exec.debug=true` logs every gomuks command with its time and answer size:
   the quickest way to see what an action costs.
 - The AppImage's process is named `AppRun.wrapped`; kmuks is single-instance (a second launch
