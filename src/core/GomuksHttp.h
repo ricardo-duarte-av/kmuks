@@ -71,6 +71,8 @@ public:
     /** Calls @p done with no failure once a token is available (fetching one if needed). */
     void ensureToken(std::function<void(const AuthResult &)> done);
 
+    /** A request to gomuks (or its media), with the connection settings all of them use. */
+    static QNetworkRequest request(const QUrl &url);
     /** A request to @p url carrying the current token, if @p url is on the account's server. */
     QNetworkRequest authorizedRequest(const QUrl &url) const;
 

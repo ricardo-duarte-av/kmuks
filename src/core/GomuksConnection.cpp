@@ -22,9 +22,11 @@ namespace
 {
 constexpr qint64 InitialBackoffMs = 1'000;
 constexpr qint64 MaxBackoffMs = 30'000;
-/** gomuks pings every ~15 s; three missed pings means the stream is dead. */
+/** Waiting this long for the stream to start (gomuks answering at all) means it won't. Once it
+ * has started, a quiet stream is normal: gomuks pings only once, and TCP keepalive (see
+ * GomuksHttp::request()) tells a dead connection from a quiet one. */
 constexpr int WatchdogMs = 45'000;
-/** More than one missed ping: on reconnectNow(), treat the stream as stale. */
+/** On reconnectNow() (the network changed), a stream quiet this long may have died with it. */
 constexpr qint64 StaleMs = 20'000;
 /** gomuks' docs recommend acking about once a minute. */
 constexpr int AckIntervalMs = 30'000;
@@ -51,20 +53,20 @@ void GomuksConnection::start()
         m_watchdog->setSingleShot(true);
         m_watchdog->setInterval(WatchdogMs);
         connect(m_watchdog, &QTimer::timeout, this, [this] {
-            qCWarning(lcConnection) << "No data from gomuks for" << WatchdogMs / 1000 << "s, reconnecting";
+            qCWarning(lcConnection) << "gomuks did not start the stream in" << WatchdogMs / 1000 << "s, reconnecting";
             if (m_reply) {
                 m_reply->disconnect(this);
                 m_reply->abort();
                 m_reply->deleteLater();
             }
-            // gomuks pings a quiet stream only once (and a proxy may cut it): a stream that was live
-            // is resumed straight away and quietly, and the user only hears of it if that fails.
+            // A stream that was live is resumed straight away and quietly, and the user only hears
+            // of it if that fails.
             if (m_status.state == ConnectionStatus::Live) {
                 m_quietReconnect = true;
                 connectStream();
                 return;
             }
-            scheduleRetry(u"No data from gomuks for %1 s"_s.arg(WatchdogMs / 1000));
+            scheduleRetry(u"gomuks did not answer for %1 s"_s.arg(WatchdogMs / 1000));
         });
         m_ackTimer = new QTimer(this);
         m_ackTimer->setInterval(AckIntervalMs);
@@ -195,7 +197,8 @@ void GomuksConnection::onReadyRead()
     if (!reply) {
         return;
     }
-    m_watchdog->start();
+    // It started: from here on silence is fine (see WatchdogMs).
+    m_watchdog->stop();
     m_lastData.restart();
     if (!m_statusChecked) {
         const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
