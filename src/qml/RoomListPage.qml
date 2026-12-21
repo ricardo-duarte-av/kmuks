@@ -101,6 +101,19 @@ Kirigami.Page {
 
     actions: [
         Kirigami.Action {
+            text: i18nc("@action:button", "Mentions")
+            icon.name: "notifications"
+            displayHint: Kirigami.DisplayHint.IconOnly
+            onTriggered: page.mainView.openMentions(page.mainView.currentRoomId)
+        },
+        Kirigami.Action {
+            text: i18nc("@action:button", "Search Messages")
+            icon.name: "search"
+            displayHint: Kirigami.DisplayHint.IconOnly
+            shortcut: "Ctrl+Shift+F"
+            onTriggered: page.mainView.openSearch("")
+        },
+        Kirigami.Action {
             text: i18nc("@action:button", "New Direct Message…")
             icon.name: "im-user"
             displayHint: Kirigami.DisplayHint.AlwaysHide

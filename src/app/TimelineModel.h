@@ -32,6 +32,8 @@ class TimelineModel : public QAbstractListModel, public QQmlParserStatus
      * (paginate_manual); live ones from the room's timeline, which has thread messages too.
      */
     Q_PROPERTY(QString threadRootId READ threadRootId WRITE setThreadRootId NOTIFY threadRootIdChanged)
+    /** Messages that were unread when the room was opened (0: none); the marker sits above them. */
+    Q_PROPERTY(int unreadCount READ unreadCount NOTIFY unreadMarkerChanged)
     /** List mode: only these events (pinned messages, say), newest first, fetched if needed. */
     Q_PROPERTY(QStringList eventIds READ eventIds WRITE setEventIds NOTIFY eventIdsChanged)
     /** Context mode: the messages around this event (get_event_context). */
@@ -155,6 +157,12 @@ public:
         return m_threadRootId;
     }
     void setThreadRootId(const QString &rootId);
+    int unreadCount() const
+    {
+        return m_unreadCount;
+    }
+    /** The row of the unread marker, or -1 while older messages must still load to place it. */
+    Q_INVOKABLE int unreadMarkerRow() const;
     QStringList eventIds() const
     {
         return m_eventIds;
@@ -230,6 +238,7 @@ Q_SIGNALS:
     void buttonPressFailed(const QString &error);
     void threadRootIdChanged();
     void eventIdsChanged();
+    void unreadMarkerChanged();
     void contextEventIdChanged();
     void loadingChanged();
     void errorChanged();
@@ -337,6 +346,7 @@ private:
     QHash<QString, int> m_threadCounts;
     /** Unread messages when the room was opened; the marker goes above that many. -1 once placed. */
     int m_unreadAtOpen = 0;
+    int m_unreadCount = 0;
     QList<QMetaObject::Connection> m_connections;
     mutable QHash<qint64, DisplayContent> m_contentCache;
     mutable DisplayContent m_scratchContent;

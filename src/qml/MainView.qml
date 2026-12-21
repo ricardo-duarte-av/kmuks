@@ -33,11 +33,14 @@ Kirigami.Page {
         property real sidePanelWidth: Kirigami.Units.gridUnit * 22
     }
 
-    function openRoom(roomId) {
+    /** Opens @p roomId in the middle; the side panel closes, unless @p keepSidePanel (search results). */
+    function openRoom(roomId, keepSidePanel) {
         if (roomId === view.currentRoomId && roomLoader.item) {
             return
         }
-        view.closeSidePanel()
+        if (!keepSidePanel) {
+            view.closeSidePanel()
+        }
         view.currentRoomId = roomId
         roomLoader.setSource(Qt.resolvedUrl("RoomPage.qml"), { account: view.account, roomId: roomId })
     }
@@ -60,6 +63,16 @@ Kirigami.Page {
         } else {
             view.openSidePanel(Qt.resolvedUrl("UserPage.qml"), { account: view.account, userId: userId, displayName: userId })
         }
+    }
+
+    /** Searching messages (in @p roomId, if given) in the side panel. */
+    function openSearch(roomId) {
+        view.openSidePanel(Qt.resolvedUrl("MessageSearchPage.qml"), { account: view.account, mode: EventListModel.Search, roomId: roomId || "" })
+    }
+
+    /** Past mentions and notifications in the side panel. */
+    function openMentions(roomId) {
+        view.openSidePanel(Qt.resolvedUrl("MessageSearchPage.qml"), { account: view.account, mode: EventListModel.Mentions, roomId: roomId || "" })
     }
 
     /** Shows @p component alone in the side panel, replacing what was there. */

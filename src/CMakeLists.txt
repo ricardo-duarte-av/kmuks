@@ -44,6 +44,7 @@ qt_add_qml_module(kmuks
         app/MediaImageProvider.cpp app/MediaImageProvider.h
         app/RoomListModel.cpp app/RoomListModel.h
         app/TimelineModel.cpp app/TimelineModel.h
+        app/EventListModel.cpp app/EventListModel.h
         app/MediaTransfers.cpp app/MediaTransfers.h
         app/MemberListModel.cpp app/MemberListModel.h
         app/AppSettings.cpp app/AppSettings.h
@@ -89,6 +90,9 @@ qt_add_qml_module(kmuks
         qml/EventSourceWindow.qml
         qml/PinnedMessagesPage.qml
         qml/RoundAvatar.qml
+        qml/MessageListView.qml
+        qml/EventContextView.qml
+        qml/MessageSearchPage.qml
         qml/PreferenceList.qml
         qml/RoomPreferencesPage.qml
         qml/ThreadPage.qml

@@ -743,7 +743,9 @@ void TimelineModel::reload()
     m_readBy.clear();
     m_unreadMarkerRowId = 0;
     m_unreadAtOpen = room() && !isThreadMode() && !isListMode() ? room()->meta.unreadMessages : 0;
+    m_unreadCount = qMax(0, m_unreadAtOpen);
     endResetModel();
+    Q_EMIT unreadMarkerChanged();
     updateReceipts();
     updateUnreadMarker();
     Q_EMIT roomChanged();
@@ -1031,6 +1033,7 @@ void TimelineModel::updateUnreadMarker()
             m_unreadMarkerRowId = m_items[i].rowId;
             m_unreadAtOpen = -1;
             Q_EMIT dataChanged(index(i), index(i), {UnreadMarkerRole});
+            Q_EMIT unreadMarkerChanged();
             return;
         }
         if (event->sender != m_account->userId()) {
@@ -1038,6 +1041,19 @@ void TimelineModel::updateUnreadMarker()
         }
     }
     // Not enough history loaded yet: placed when older messages arrive.
+}
+
+int TimelineModel::unreadMarkerRow() const
+{
+    if (m_unreadMarkerRowId == 0) {
+        return -1;
+    }
+    for (int i = m_frontCount; i < m_items.size(); ++i) {
+        if (m_items[i].source == Item::Timeline && m_items[i].rowId == m_unreadMarkerRowId) {
+            return i;
+        }
+    }
+    return -1;
 }
 
 void TimelineModel::loadMore()

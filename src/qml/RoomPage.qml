@@ -177,6 +177,13 @@ Kirigami.ScrollablePage {
             }
         },
         Kirigami.Action {
+            text: i18nc("@action:inmenu", "Search in This Room…")
+            icon.name: "search"
+            displayHint: Kirigami.DisplayHint.AlwaysHide
+            shortcut: StandardKey.Find
+            onTriggered: applicationWindow().mainView.openSearch(page.roomId)
+        },
+        Kirigami.Action {
             text: i18nc("@action:inmenu", "Pinned Messages…")
             icon.name: "pin"
             displayHint: Kirigami.DisplayHint.AlwaysHide
@@ -430,6 +437,7 @@ Kirigami.ScrollablePage {
             if (eventId !== list.pendingJump) {
                 list.jumpPages = 0
             }
+            list.stickToBottom = false
             const row = timeline.indexOfEvent(eventId)
             if (row >= 0) {
                 list.pendingJump = ""
@@ -455,9 +463,117 @@ Kirigami.ScrollablePage {
             interval: 1500
             onTriggered: list.flashEventId = ""
         }
+
+        // Jumping to the first unread message: loads older pages until the marker is placed.
+        property bool pendingUnread: false
+        property int unreadPages: 0
+        /** The unread marker is above the view (or not loaded yet). */
+        property bool unreadAbove: false
+        property bool unreadDismissed: false
+        function updateUnreadAbove() {
+            if (timeline.unreadCount === 0) {
+                unreadAbove = false
+                return
+            }
+            const row = timeline.unreadMarkerRow()
+            if (row < 0) {
+                unreadAbove = true
+                return
+            }
+            const item = list.itemAtIndex(row)
+            // Newest at the bottom: an item not made yet is far above, one made may be just above.
+            unreadAbove = !item || item.y + item.height < list.contentY
+            if (!unreadAbove) {
+                // Seen: no need to offer it any more.
+                unreadDismissed = true
+            }
+        }
+        function jumpToUnread() {
+            stickToBottom = false
+            const row = timeline.unreadMarkerRow()
+            if (row >= 0) {
+                pendingUnread = false
+                positionViewAtIndex(row, ListView.Center)
+                stickToBottom = false
+                unreadDismissed = true
+                return
+            }
+            if (!timeline.hasMoreHistory || unreadPages >= 50) {
+                pendingUnread = false
+                applicationWindow().showPassiveNotification(i18nc("@info", "The first unread message could not be found"))
+                return
+            }
+            pendingUnread = true
+            ++unreadPages
+            if (!timeline.loading) {
+                timeline.loadMore()
+            }
+        }
+        Timer {
+            id: unreadCheck
+            interval: 100
+            onTriggered: list.updateUnreadAbove()
+        }
+
+        Connections {
+            target: timeline
+            function onUnreadMarkerChanged() {
+                if (list.pendingUnread) {
+                    list.jumpToUnread()
+                }
+                unreadCheck.restart()
+            }
+        }
+
+        // The way to the first unread message, over the top of the timeline.
+        QQC2.Control {
+            parent: list
+            anchors.top: parent.top
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.topMargin: Kirigami.Units.smallSpacing
+            z: 2
+            visible: timeline.unreadCount > 0 && list.unreadAbove && !list.unreadDismissed
+            padding: Kirigami.Units.smallSpacing
+            leftPadding: Kirigami.Units.largeSpacing
+            background: Rectangle {
+                radius: height / 2
+                color: Kirigami.Theme.highlightColor
+            }
+            contentItem: RowLayout {
+                spacing: Kirigami.Units.smallSpacing
+                QQC2.Label {
+                    text: i18ncp("@info", "%1 unread message", "%1 unread messages", timeline.unreadCount)
+                    color: Kirigami.Theme.highlightedTextColor
+                }
+                QQC2.ToolButton {
+                    icon.name: "go-up"
+                    icon.color: Kirigami.Theme.highlightedTextColor
+                    text: i18nc("@action:button", "Jump to First Unread")
+                    display: QQC2.AbstractButton.TextBesideIcon
+                    Kirigami.Theme.colorSet: Kirigami.Theme.Selection
+                    Kirigami.Theme.inherit: false
+                    enabled: !list.pendingUnread
+                    onClicked: {
+                        list.unreadPages = 0
+                        list.jumpToUnread()
+                    }
+                }
+                QQC2.ToolButton {
+                    icon.name: "dialog-close"
+                    icon.color: Kirigami.Theme.highlightedTextColor
+                    text: i18nc("@action:button", "Dismiss")
+                    display: QQC2.AbstractButton.IconOnly
+                    onClicked: list.unreadDismissed = true
+                }
+            }
+        }
+
         Connections {
             target: timeline
             function onLoadingChanged() {
+                if (!timeline.loading && list.pendingUnread) {
+                    list.jumpToUnread()
+                }
                 if (!timeline.loading && list.pendingJump.length > 0) {
                     list.jumpToEvent(list.pendingJump)
                 }
@@ -496,6 +612,13 @@ Kirigami.ScrollablePage {
         property bool repositioning: false
         readonly property real distanceFromBottom: originY + contentHeight - (contentY + height)
 
+        /** Queued after growth: still at the bottom only if nothing (a jump) moved away meanwhile. */
+        function followBottom() {
+            if (stickToBottom) {
+                scrollToBottom()
+            }
+        }
+
         function scrollToBottom() {
             repositioning = true
             positionViewAtBeginning()
@@ -507,6 +630,7 @@ Kirigami.ScrollablePage {
             if (!repositioning) {
                 stickToBottom = distanceFromBottom < Kirigami.Units.gridUnit
             }
+            unreadCheck.restart()
             if (contentHeight > 0 && contentY - originY < height && timeline.hasMoreHistory && !timeline.loading) {
                 timeline.loadMore()
             }
@@ -514,13 +638,13 @@ Kirigami.ScrollablePage {
         // Rows growing above the view (newest at the bottom) leave contentY alone.
         onContentHeightChanged: {
             if (stickToBottom) {
-                Qt.callLater(list.scrollToBottom)
+                Qt.callLater(list.followBottom)
             }
         }
         onAtYEndChanged: page.markReadIfVisible()
         onCountChanged: {
             if (stickToBottom) {
-                Qt.callLater(list.scrollToBottom)
+                Qt.callLater(list.followBottom)
             }
             page.markReadIfVisible()
         }
@@ -579,6 +703,15 @@ Kirigami.ScrollablePage {
     }
 
     /** Shows a person in the side panel. */
+    /** Goes to @p eventId in the timeline (loading older messages as needed). */
+    function jumpToEvent(eventId) {
+        list.jumpToEvent(eventId)
+    }
+
+    function openThread(rootEventId) {
+        page.openSidePanel(threadComponent, { account: page.account, roomId: page.roomId, rootEventId: rootEventId })
+    }
+
     function openPinned() {
         const pinned = page.openSidePanel(pinnedComponent, {
             account: page.account,

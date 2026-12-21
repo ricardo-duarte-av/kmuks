@@ -57,61 +57,12 @@ Kirigami.Page {
         }
     ]
 
-    EmojiPicker {
-        id: reactionPicker
-        property string reactTo
-        property TimelineModel model
-        account: page.account
-        roomId: page.roomId
-        roomPacks: page.timeline.prefs.show_room_emoji_packs !== false
-        onChosen: choice => choice.emoji !== undefined ? model.react(reactTo, choice.emoji) : model.react(reactTo, choice.mxc, choice.shortcode)
-    }
-
-    component MessageList: ListView {
-        id: messageList
-        required property TimelineModel messages
-        property string flashEventId: ""
-        model: messages
-        clip: true
-        verticalLayoutDirection: ListView.BottomToTop
-        reuseItems: true
-        currentIndex: -1
-        QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
-
-        function jumpToEvent(eventId) {
-            const row = messages.indexOfEvent(eventId)
-            if (row >= 0) {
-                positionViewAtIndex(row, ListView.Center)
-            } else {
-                page.contextEventId = eventId
-            }
-        }
-
-        delegate: MessageDelegate {
-            width: ListView.view.width
-            account: page.account
-            timeline: messageList.messages
-            offerContext: page.contextEventId.length === 0
-            onContextRequested: eventId => page.contextEventId = eventId
-            onReplyRequested: (eventId, senderName, text) => page.replyRequested(eventId, senderName, text)
-            onMentionRequested: (userId, displayName) => page.mentionRequested(userId, displayName)
-            onUserRequested: (userId, displayName, avatar) => page.userRequested(userId, displayName, avatar)
-            onThreadRequested: rootEventId => page.threadRequested(rootEventId)
-            onReactionPickerRequested: (eventId, anchor) => {
-                reactionPicker.reactTo = eventId
-                reactionPicker.model = messageList.messages
-                reactionPicker.parent = anchor
-                reactionPicker.x = Math.min(0, anchor.width - reactionPicker.width)
-                reactionPicker.y = anchor.height
-                reactionPicker.open()
-            }
-        }
-    }
-
-    MessageList {
+    MessageListView {
         id: pinnedList
         anchors.fill: parent
         visible: page.contextEventId.length === 0
+        account: page.account
+        offerContext: true
         messages: TimelineModel {
             id: pins
             account: page.account
@@ -120,6 +71,11 @@ Kirigami.Page {
             eventIds: page.timeline.pinnedEventIds
         }
         onCountChanged: Qt.callLater(positionViewAtBeginning)
+        onContextRequested: eventId => page.contextEventId = eventId
+        onReplyRequested: (eventId, senderName, text) => page.replyRequested(eventId, senderName, text)
+        onMentionRequested: (userId, displayName) => page.mentionRequested(userId, displayName)
+        onUserRequested: (userId, displayName, avatar) => page.userRequested(userId, displayName, avatar)
+        onThreadRequested: rootEventId => page.threadRequested(rootEventId)
 
         Kirigami.PlaceholderMessage {
             anchors.centerIn: parent
@@ -133,29 +89,15 @@ Kirigami.Page {
     Loader {
         anchors.fill: parent
         active: page.contextEventId.length > 0
-        sourceComponent: MessageList {
-            id: contextList
-            flashEventId: page.contextEventId
-            messages: TimelineModel {
-                id: around
-                account: page.account
-                roomId: page.roomId
-                contextEventId: page.contextEventId
-            }
-            // The message itself in the middle, once its surroundings are in.
-            onCountChanged: Qt.callLater(() => {
-                const row = around.indexOfEvent(page.contextEventId)
-                if (row >= 0) {
-                    contextList.positionViewAtIndex(row, ListView.Center)
-                }
-            })
-
-            Kirigami.PlaceholderMessage {
-                anchors.centerIn: parent
-                width: parent.width - Kirigami.Units.gridUnit * 4
-                visible: contextList.count === 0
-                text: around.error.length > 0 ? around.error : i18nc("@info", "Loading the messages around it…")
-            }
+        sourceComponent: EventContextView {
+            account: page.account
+            roomId: page.roomId
+            eventId: page.contextEventId
+            onContextRequested: eventId => page.contextEventId = eventId
+            onReplyRequested: (eventId, senderName, text) => page.replyRequested(eventId, senderName, text)
+            onMentionRequested: (userId, displayName) => page.mentionRequested(userId, displayName)
+            onUserRequested: (userId, displayName, avatar) => page.userRequested(userId, displayName, avatar)
+            onThreadRequested: rootEventId => page.threadRequested(rootEventId)
         }
     }
 }
