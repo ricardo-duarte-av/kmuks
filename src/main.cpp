@@ -56,7 +56,12 @@ void raiseWindow(QQmlApplicationEngine &engine, const QString &xdgActivationToke
     // updateStartupId() hands it to the compositor so it lets us take focus.
     const bool wasVisible = window->isVisible();
     if (wasVisible) {
-        KWindowSystem::updateStartupId(window);
+        if (xdgActivationToken.isEmpty()) {
+            KWindowSystem::updateStartupId(window);
+        } else {
+            qunsetenv("XDG_ACTIVATION_TOKEN");
+            KWindowSystem::setCurrentXdgActivationToken(xdgActivationToken);
+        }
     }
     if (window->visibility() == QWindow::Minimized) {
         window->showNormal();

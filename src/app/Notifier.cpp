@@ -12,6 +12,7 @@
 #include <KNotificationReplyAction>
 
 #include <QAbstractNetworkCache>
+#include <QLoggingCategory>
 #include <QGuiApplication>
 #include <QImage>
 #include <QNetworkAccessManager>
@@ -19,6 +20,8 @@
 #include <QPixmap>
 
 using namespace Qt::StringLiterals;
+
+Q_LOGGING_CATEGORY(lcNotify, "kmuks.notify", QtInfoMsg)
 
 namespace kmuks
 {
@@ -305,6 +308,7 @@ QPixmap Notifier::cachedAvatar(Account *account, const QString &mxc) const
 
 void Notifier::open(Account *account, const QString &roomId, const QString &eventId, const QString &xdgActivationToken)
 {
+    qCInfo(lcNotify) << "Opening" << roomId << "activation token" << (xdgActivationToken.isEmpty() ? "missing" : "received");
     Q_EMIT raiseRequested(xdgActivationToken);
     m_accounts->requestRoom(account, roomId, eventId);
     dismiss(account, roomId);
