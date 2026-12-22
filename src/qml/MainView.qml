@@ -20,14 +20,19 @@ Kirigami.Page {
     readonly property string currentRoomId: view.activePane < view.paneCount ? (view.paneRooms[view.activePane] || "") : ""
     /** The selected pane's room page, if it has one. */
     property RoomPage roomPage: null
-    readonly property bool sidePanelOpen: sideStack.depth > 0
+    /** The selected pane's side panel pages: each pane keeps its own, shown while it is selected. */
+    property QQC2.StackView sideStack: null
+    readonly property bool sidePanelOpen: view.sideStack !== null && view.sideStack.depth > 0
 
     /** Rooms side by side: the grid asked for in the settings, as far as the room area fits it. */
     readonly property int gridSize: {
         const minWidth = Kirigami.Units.gridUnit * 18
         const minHeight = Kirigami.Units.gridUnit * 14
+        // Room always kept for the side panel, open or not: opening it then neither squeezes the
+        // panes nor changes the grid (which could change the selected pane, and the panel shown).
+        const width = split.width - spaces.width - roomList.width - layout.sidePanelWidth
         let size = AppSettings.roomGrid
-        while (size > 1 && (roomArea.width / size < minWidth || roomArea.height / size < minHeight)) {
+        while (size > 1 && (width / size < minWidth || roomArea.height / size < minHeight)) {
             --size
         }
         return size
@@ -80,6 +85,7 @@ Kirigami.Page {
             return
         }
         view.activePane = index
+        view.sideStack = stacks.itemAt(index) as QQC2.StackView
         view.updateRoomPage()
     }
 
@@ -89,8 +95,8 @@ Kirigami.Page {
     }
 
     /**
-     * Opens @p roomId in the selected pane (or selects the pane already showing it); the side
-     * panel closes, unless @p keepSidePanel (search results).
+     * Opens @p roomId in the selected pane (or selects the pane already showing it). The pane's
+     * side panel, about the room it showed, closes, unless @p keepSidePanel (search results).
      */
     function openRoom(roomId, keepSidePanel) {
         const shown = view.paneOf(roomId)
@@ -98,31 +104,51 @@ Kirigami.Page {
             view.selectPane(shown)
             return
         }
-        if (!keepSidePanel) {
-            view.closeSidePanel()
-        }
-        view.setPaneRoom(view.activePane, roomId)
+        view.openRoomInPane(view.activePane, roomId, keepSidePanel)
     }
 
-    /** Closes @p roomId's pane, or the selected one's room. */
+    function openRoomInPane(index, roomId, keepSidePanel) {
+        if (!keepSidePanel) {
+            view.stackAt(index).clear(QQC2.StackView.Immediate)
+        }
+        view.setPaneRoom(index, roomId)
+    }
+
+    /** Closes @p roomId's pane, or the selected one's room, and its side panel. */
     function closeRoom(roomId) {
         const index = roomId ? view.paneOf(roomId) : view.activePane
         if (index < 0) {
             return
         }
-        if (index === view.activePane) {
-            view.closeSidePanel()
-        }
+        view.stackAt(index).clear(QQC2.StackView.Immediate)
         view.setPaneRoom(index, "")
     }
 
-    /** Opens a room, or the invitation dialog for an invited room. */
     /** Opens @p roomId (or offers to join it); shows @p eventId there if given. */
     function showRoom(roomId, eventId) {
         roomList.showRoom(roomId)
         if (eventId && view.roomPage && view.currentRoomId === roomId) {
             view.roomPage.showEvent(eventId)
         }
+    }
+
+    /**
+     * Goes to @p eventId in @p roomId for a side panel (search results, mentions) without taking
+     * the panel away: in the pane already showing the room, else in the panel's own pane.
+     * Returns the room's page.
+     */
+    function showInRoomFor(panelItem, roomId, eventId) {
+        let index = view.paneOf(roomId)
+        if (index < 0) {
+            index = Math.max(0, view.paneOfPanel(panelItem))
+            view.openRoomInPane(index, roomId, true)
+        }
+        const pane = panes.itemAt(index)
+        const page = pane ? pane.page : null
+        if (page && eventId.length > 0) {
+            page.jumpToEvent(eventId)
+        }
+        return page
     }
 
     /** Someone's page in the side panel: with what they are in the open room, if one is. */
@@ -134,9 +160,9 @@ Kirigami.Page {
         }
     }
 
-    /** Searching messages (in @p roomId, if given) in the side panel. */
+    /** Searching messages (in @p roomId, if given) in the side panel: that room's pane's, if shown. */
     function openSearch(roomId) {
-        view.openSidePanel(Qt.resolvedUrl("MessageSearchPage.qml"), { account: view.account, mode: EventListModel.Search, roomId: roomId || "" })
+        view.openSidePanelFor(roomId || "", Qt.resolvedUrl("MessageSearchPage.qml"), { account: view.account, mode: EventListModel.Search, roomId: roomId || "" })
     }
 
     /** Past mentions and notifications in the side panel. */
@@ -144,19 +170,54 @@ Kirigami.Page {
         view.openSidePanel(Qt.resolvedUrl("MessageSearchPage.qml"), { account: view.account, mode: EventListModel.Mentions, roomId: roomId || "" })
     }
 
-    /** Shows @p component alone in the side panel, replacing what was there. */
+    function stackAt(index) {
+        return stacks.itemAt(index) as QQC2.StackView
+    }
+
+    /** The pane whose side panel holds @p item, or -1. */
+    function paneOfPanel(item) {
+        const stack = item ? item.QQC2.StackView.view : null
+        for (let i = 0; i < stacks.count; ++i) {
+            if (stacks.itemAt(i) === stack) {
+                return i
+            }
+        }
+        return -1
+    }
+
+    /** Shows @p component alone in the selected pane's side panel, replacing what was there. */
     function openSidePanel(component, properties) {
-        sideStack.clear(QQC2.StackView.Immediate)
-        return sideStack.push(component, properties, QQC2.StackView.Immediate)
+        return view.openSidePanelIn(view.activePane, component, properties)
+    }
+
+    /**
+     * Shows @p component alone in the side panel of the pane showing @p roomId (selecting it, so
+     * the panel is the one on screen), or of the selected pane if none does.
+     */
+    function openSidePanelFor(roomId, component, properties) {
+        const index = roomId.length > 0 ? view.paneOf(roomId) : -1
+        if (index >= 0) {
+            view.selectPane(index)
+        }
+        return view.openSidePanel(component, properties)
+    }
+
+    function openSidePanelIn(index, component, properties) {
+        const stack = view.stackAt(index)
+        stack.clear(QQC2.StackView.Immediate)
+        return stack.push(component, properties, QQC2.StackView.Immediate)
     }
 
     /** Shows @p component in the side panel on top of what's there, with a way back. */
     function pushSidePanel(component, properties) {
-        return sideStack.push(component, properties)
+        return view.sideStack.push(component, properties)
     }
 
+    /** Closes the side panel on screen (the selected pane's). */
     function closeSidePanel() {
-        sideStack.clear(QQC2.StackView.Immediate)
+        if (view.sideStack) {
+            view.sideStack.clear(QQC2.StackView.Immediate)
+        }
     }
 
     QQC2.SplitView {
@@ -275,7 +336,13 @@ Kirigami.Page {
                             }
                         }
                         onRoomIdChanged: load()
-                        onVisibleChanged: load()
+                        onVisibleChanged: {
+                            // Its panel's pages may hold on to the room page going away.
+                            if (!visible) {
+                                view.stackAt(pane.index)?.clear(QQC2.StackView.Immediate)
+                            }
+                            load()
+                        }
                         Component.onCompleted: load()
 
                         Rectangle {
@@ -354,15 +421,68 @@ Kirigami.Page {
         // Room details, a person, a thread: one at a time, pages pushed on top of each other.
         QQC2.Control {
             id: sidePanel
-            visible: sideStack.depth > 0
+            visible: view.sidePanelOpen
             padding: 0
             QQC2.SplitView.minimumWidth: Kirigami.Units.gridUnit * 14
             QQC2.SplitView.maximumWidth: Kirigami.Units.gridUnit * 45
             QQC2.SplitView.preferredWidth: layout.sidePanelWidth
-            contentItem: QQC2.StackView {
-                id: sideStack
-                clip: true
+            contentItem: ColumnLayout {
+                spacing: 0
+
+                // Rooms side by side: which one this panel is about, marked as its pane is.
+                QQC2.Control {
+                    id: owner
+                    readonly property var pane: panes.itemAt(view.activePane)
+                    readonly property RoomPage page: owner.pane ? owner.pane.page : null
+                    Layout.fillWidth: true
+                    visible: view.paneCount > 1 && owner.page !== null
+                    leftPadding: Kirigami.Units.largeSpacing
+                    rightPadding: Kirigami.Units.largeSpacing
+                    topPadding: Kirigami.Units.smallSpacing
+                    bottomPadding: Kirigami.Units.smallSpacing
+                    background: Rectangle {
+                        color: Qt.alpha(Kirigami.Theme.highlightColor, 0.2)
+                        Rectangle {
+                            width: 3
+                            height: parent.height
+                            color: Kirigami.Theme.highlightColor
+                        }
+                    }
+                    contentItem: RowLayout {
+                        spacing: Kirigami.Units.smallSpacing
+                        RoundAvatar {
+                            Layout.preferredWidth: Kirigami.Units.iconSizes.small
+                            Layout.preferredHeight: Kirigami.Units.iconSizes.small
+                            name: owner.page ? owner.page.title : ""
+                            source: owner.page ? owner.page.avatar : ""
+                        }
+                        QQC2.Label {
+                            Layout.fillWidth: true
+                            text: owner.page ? owner.page.title : ""
+                            elide: Text.ElideRight
+                            textFormat: Text.PlainText
+                            font.bold: true
+                        }
+                    }
+                }
+
+                Item {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    Repeater {
+                        id: stacks
+                        model: 16
+                        delegate: QQC2.StackView {
+                            required property int index
+                            anchors.fill: parent
+                            clip: true
+                            visible: index === view.activePane
+                        }
+                    }
+                }
             }
         }
     }
+
+    Component.onCompleted: view.sideStack = stacks.itemAt(view.activePane) as QQC2.StackView
 }

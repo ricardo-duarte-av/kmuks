@@ -17,12 +17,13 @@ Kirigami.ScrollablePage {
     /** Side by side with other rooms: offers to close this one. */
     property bool closable: false
     signal closeRequested()
+    readonly property url avatar: timeline.roomAvatar
 
     globalToolBarStyle: Kirigami.ApplicationHeaderStyle.None
 
-    /** Shows @p component in the side panel column to the right, replacing what was there. */
+    /** Shows @p component in this room's side panel (in the column to the right), replacing what was there. */
     function openSidePanel(component, properties) {
-        return applicationWindow().mainView.openSidePanel(component, properties)
+        return applicationWindow().mainView.openSidePanelFor(page.roomId, component, properties)
     }
 
     /** The message being replied to, if any: { eventId, senderName, text }. */

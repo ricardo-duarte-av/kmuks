@@ -60,12 +60,7 @@ Kirigami.Page {
 
     /** Opens @p roomId in the middle (this panel stays) and goes to @p eventId there. */
     function showInRoom(roomId, eventId) {
-        const view = applicationWindow().mainView
-        view.openRoom(roomId, true)
-        if (view.roomPage && eventId.length > 0) {
-            view.roomPage.jumpToEvent(eventId)
-        }
-        return view.roomPage
+        return applicationWindow().mainView.showInRoomFor(page, roomId, eventId)
     }
 
     EventListModel {
