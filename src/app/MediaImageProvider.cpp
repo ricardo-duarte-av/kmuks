@@ -5,6 +5,7 @@
 #include "AccountManager.h"
 #include "core/GomuksHttp.h"
 #include "core/ServerUrl.h"
+#include "core/SvgHtml.h"
 
 #include <QImageReader>
 #include <QBuffer>
@@ -107,8 +108,18 @@ private:
                         reader.setScaledSize(reader.size().scaled(requestedSize, Qt::KeepAspectRatioByExpanding).boundedTo(reader.size()));
                     }
                     QImage image = reader.read();
+                    QString error = reader.errorString();
+                    if (reader.format() == "svg") {
+                        // HTML in the SVG (Qt SVG draws none); and nothing at all drawn is a
+                        // failure, shown as such rather than as an empty box.
+                        image = drawSvgForeignObjects(bytes, std::move(image));
+                        if (isBlankImage(image)) {
+                            image = QImage();
+                            error = u"Nothing in this SVG can be drawn"_s;
+                        }
+                    }
                     // Back on the GUI thread, where the response lives (and may have been deleted).
-                    QMetaObject::invokeMethod(qApp, [image = std::move(image), error = reader.errorString(), guard] {
+                    QMetaObject::invokeMethod(qApp, [image = std::move(image), error, guard] {
                         if (!guard) {
                             return;
                         }

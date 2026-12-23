@@ -23,6 +23,7 @@ add_library(kmukscore STATIC
     core/AudioWaveform.cpp
     core/PowerLevels.cpp
     core/SpaceOrder.cpp
+    core/SvgHtml.cpp
     core/BridgeScanner.cpp
 )
 # The emoji list (tools/generate-emoji.py).

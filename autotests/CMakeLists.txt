@@ -14,6 +14,7 @@ ecm_add_tests(
     CommandsTest.cpp
     PowerLevelsTest.cpp
     SpaceOrderTest.cpp
+    SvgHtmlTest.cpp
     LINK_LIBRARIES kmukscore Qt6::Gui Qt6::Test
 )
 
