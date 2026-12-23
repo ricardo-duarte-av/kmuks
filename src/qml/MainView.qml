@@ -371,7 +371,11 @@ Kirigami.Page {
                         readonly property RoomPage page: loader.item as RoomPage
                         readonly property bool selected: index === view.activePane
 
-                        visible: index < view.paneCount
+                        // In the grid (a smaller window shows fewer panes). Not "visible": that is
+                        // also false while something covers the whole view (a picture opened),
+                        // and the rooms must stay as they are under it.
+                        readonly property bool inGrid: index < view.paneCount
+                        visible: inGrid
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         // Equal shares, whatever the content would like.
@@ -379,16 +383,16 @@ Kirigami.Page {
                         Layout.preferredHeight: 1
 
                         function load() {
-                            if (pane.visible && pane.roomId.length > 0) {
+                            if (pane.inGrid && pane.roomId.length > 0) {
                                 loader.setSource(Qt.resolvedUrl("RoomPage.qml"), { account: view.account, roomId: pane.roomId })
                             } else {
                                 loader.source = ""
                             }
                         }
                         onRoomIdChanged: load()
-                        onVisibleChanged: {
+                        onInGridChanged: {
                             // Its panel's pages may hold on to the room page going away.
-                            if (!visible) {
+                            if (!inGrid) {
                                 view.stackAt(pane.index)?.clear(QQC2.StackView.Immediate)
                             }
                             load()

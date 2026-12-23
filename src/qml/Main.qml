@@ -205,6 +205,39 @@ Kirigami.ApplicationWindow {
         }
     }
 
+    /** A picture at full size, over the whole window (ImageViewer's properties). */
+    function openImage(properties) {
+        imageViewerPopup.createObject(root, { viewerProperties: properties }).open()
+    }
+    Component {
+        id: imageViewerPopup
+        QQC2.Popup {
+            id: popup
+            property var viewerProperties
+            parent: QQC2.Overlay.overlay
+            x: 0
+            y: 0
+            width: parent ? parent.width : 0
+            height: parent ? parent.height : 0
+            padding: 0
+            modal: true
+            focus: true
+            closePolicy: QQC2.Popup.CloseOnEscape
+            background: null
+            onClosed: destroy()
+            contentItem: Loader {
+                id: viewerLoader
+                Component.onCompleted: setSource(Qt.resolvedUrl("ImageViewer.qml"), popup.viewerProperties)
+                Connections {
+                    target: viewerLoader.item
+                    function onCloseRequested() {
+                        popup.close()
+                    }
+                }
+            }
+        }
+    }
+
     /** Offers to send @p files and/or @p text to a room to pick. */
     function openShare(files, text) {
         shareDialog.forwardEventId = ""

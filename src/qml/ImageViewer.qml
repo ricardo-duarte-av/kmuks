@@ -6,9 +6,15 @@ import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import pt.aguiarvieira.kmuks
 
-/** A picture at full size: fitted to the window, zoomable with the wheel. */
+/**
+ * A picture at full size: fitted to the window, zoomable with the wheel. Shown over the whole
+ * window (Main.openImage), not as a page layer: a layer hides what is under it, and showing all
+ * the rooms again on closing took the best part of a second with several side by side.
+ */
 Kirigami.Page {
     id: viewer
+
+    signal closeRequested()
 
     required property Account account
     required property url source
@@ -23,6 +29,19 @@ Kirigami.Page {
 
     title: fileName
     padding: 0
+    globalToolBarStyle: Kirigami.ApplicationHeaderStyle.None
+    header: PaneHeader {
+        page: viewer
+        leading: QQC2.ToolButton {
+            icon.name: "go-previous"
+            text: i18nc("@action:button", "Back")
+            display: QQC2.AbstractButton.IconOnly
+            onClicked: viewer.closeRequested()
+            QQC2.ToolTip.text: text
+            QQC2.ToolTip.visible: hovered
+            QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
+        }
+    }
     Kirigami.Theme.colorSet: Kirigami.Theme.View
     Kirigami.Theme.inherit: false
 
@@ -81,7 +100,7 @@ Kirigami.Page {
             icon.name: "window-close"
             text: i18nc("@action:button", "Close")
             shortcut: StandardKey.Cancel
-            onTriggered: applicationWindow().pageStack.layers.pop()
+            onTriggered: viewer.closeRequested()
         }
     ]
 

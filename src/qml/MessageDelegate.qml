@@ -706,7 +706,7 @@ QQC2.Control {
                                             } else if (tile.isVideo) {
                                                 root.account.transfers.open(tile.modelData.mxc, tile.modelData.encrypted, tile.modelData.fileName)
                                             } else {
-                                                applicationWindow().pageStack.layers.push(Qt.resolvedUrl("ImageViewer.qml"), {
+                                                applicationWindow().openImage({
                                                     account: root.account,
                                                     source: tile.modelData.url,
                                                     mxc: tile.modelData.mxc,
@@ -765,7 +765,7 @@ QQC2.Control {
                                 if (root.kind !== "image") {
                                     return
                                 }
-                                applicationWindow().pageStack.layers.push(Qt.resolvedUrl("ImageViewer.qml"), {
+                                applicationWindow().openImage({
                                     account: root.account,
                                     source: root.mediaUrl,
                                     mxc: root.mediaMxc,
