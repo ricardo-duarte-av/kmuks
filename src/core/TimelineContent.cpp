@@ -210,6 +210,11 @@ DisplayContent resolveContent(const RoomData &room, const Event &event)
     }
     out.body = content.value(u"body"_s).toString();
     out.html = localContent.value(u"sanitized_html"_s).toString();
+    if (localContent.value(u"was_plaintext"_s).toBool()) {
+        // Plain text gomuks only linkified: its line breaks are still plain "\n" (gomuks web keeps
+        // them with white-space: pre-wrap), which rich text would show as spaces.
+        out.html.replace(u'\n', u"<br>"_s);
+    }
     out.bigEmoji = localContent.value(u"big_emoji"_s).toBool();
 
     switch (out.kind) {

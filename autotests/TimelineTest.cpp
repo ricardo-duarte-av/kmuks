@@ -50,6 +50,7 @@ private Q_SLOTS:
     void whatIsShown();
     void encryptedMedia();
     void threadFallbackIsNotAReply();
+    void plainCaptionKeepsLines();
 };
 
 // moc does not understand the multi-line raw strings below.
@@ -175,6 +176,18 @@ void TimelineTest::threadFallbackIsNotAReply()
     const DisplayContent content = resolveContent(room, event);
     QCOMPARE(content.threadRootEventId, u"$root"_s);
     QVERIFY(content.replyToEventId.isEmpty());
+}
+
+// A caption sent as plain text, linkified by gomuks: its lines stay lines.
+void TimelineTest::plainCaptionKeepsLines()
+{
+    const Event event = Event::fromJson(object(R"({"rowid":1,"type":"m.room.message","content":{"msgtype":"m.image","body":"Link: x\nSize: 3 MB",
+        "filename":"w.jpg","url":"mxc:\/\/s\/m"},
+        "local_content":{"sanitized_html":"Link: <a href=\"x\">x</a>\nSize: 3 MB","was_plaintext":true}})"));
+    RoomData room;
+    const DisplayContent content = resolveContent(room, event);
+    QCOMPARE(content.caption, u"Link: x\nSize: 3 MB"_s);
+    QCOMPARE(content.html, u"Link: <a href=\"x\">x</a><br>Size: 3 MB"_s);
 }
 #endif
 
