@@ -1520,6 +1520,34 @@ void TimelineModel::redact(const QString &eventId, const QString &reason)
     });
 }
 
+void TimelineModel::viewRedacted(const QString &eventId, bool view)
+{
+    const RoomData *data = room();
+    const EventPtr event = data ? data->eventById(eventId) : nullptr;
+    if (!event || !m_account) {
+        return;
+    }
+    if (!view || !event->content.isEmpty() || !event->decrypted.isEmpty()) {
+        store()->setViewingRedacted(m_roomId, event->rowId, view);
+        return;
+    }
+    const QString roomId = m_roomId;
+    m_account->exec()->exec(u"get_event"_s,
+                            QJsonObject{{u"room_id"_s, roomId}, {u"event_id"_s, eventId}, {u"unredact"_s, true}},
+                            ExecMode::Read,
+                            this,
+                            [this, roomId](const ExecResult &result) {
+                                if (!store()) {
+                                    return;
+                                }
+                                if (!result.ok()) {
+                                    setError(i18nc("@info", "Could not get the deleted content: %1", result.message));
+                                } else if (!store()->restoreRedactedContent(roomId, Event::fromJson(result.data.toObject()))) {
+                                    setError(i18nc("@info", "The deleted content is no longer available."));
+                                }
+                            });
+}
+
 void TimelineModel::markRead()
 {
     const RoomData *data = room();
@@ -1962,6 +1990,31 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
         return content(item).bigEmoji;
     case EditedRole:
         return content(item).edited;
+    case RedactedRole:
+        return event && !event->redactedBy.isEmpty();
+    case ViewingRedactedRole:
+        return content(item).redacted;
+    case RedactionInfoRole: {
+        if (!event || event->redactedBy.isEmpty()) {
+            return QString();
+        }
+        // The redaction itself, or its copy gomuks puts in the deleted event.
+        QString by;
+        QString reason;
+        if (const RoomData *data = room(); const EventPtr redaction = data ? data->eventById(event->redactedBy) : nullptr) {
+            by = redaction->sender;
+            reason = redaction->content.value(u"reason"_s).toString();
+        } else {
+            const QJsonObject because = event->unsignedData.value(u"redacted_because"_s).toObject();
+            by = because.value(u"sender"_s).toString();
+            reason = because.value(u"content"_s).toObject().value(u"reason"_s).toString();
+        }
+        if (by.isEmpty()) {
+            return reason.isEmpty() ? i18nc("@info", "Deleted") : i18nc("@info", "Deleted: %1", reason);
+        }
+        const QString name = by == event->sender ? i18nc("@info deleted by the sender", "the sender") : senderName(by);
+        return reason.isEmpty() ? i18nc("@info", "Deleted by %1", name) : i18nc("@info", "Deleted by %1: %2", name, reason);
+    }
     case TimestampRole:
         return QDateTime::fromMSecsSinceEpoch(timestamp);
     case TimeTextRole:
@@ -2275,6 +2328,9 @@ QHash<int, QByteArray> TimelineModel::roleNames() const
         {PlainTextRole, "plainText"},
         {BigEmojiRole, "bigEmoji"},
         {EditedRole, "edited"},
+        {RedactedRole, "redacted"},
+        {ViewingRedactedRole, "viewingRedacted"},
+        {RedactionInfoRole, "redactionInfo"},
         {TimestampRole, "timestamp"},
         {TimeTextRole, "timeText"},
         {ShowHeaderRole, "showHeader"},

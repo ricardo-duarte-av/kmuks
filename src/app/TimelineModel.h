@@ -69,6 +69,12 @@ public:
         PlainTextRole,
         BigEmojiRole,
         EditedRole,
+        /** Deleted (redacted), whether its content is shown or not. */
+        RedactedRole,
+        /** Deleted, and its content shown anyway. */
+        ViewingRedactedRole,
+        /** Who deleted it and why ("Deleted by Bob: spam"), for a deleted message. */
+        RedactionInfoRole,
         TimestampRole,
         TimeTextRole,
         ShowHeaderRole,
@@ -222,6 +228,12 @@ public:
     Q_INVOKABLE void endPoll(const QString &pollEventId);
     Q_INVOKABLE void sendSticker(const QVariantMap &sticker, const QString &replyToEventId = {});
     Q_INVOKABLE void redact(const QString &eventId, const QString &reason = {});
+    /**
+     * Shows a deleted message's content (as gomuks web's View content: gomuks' copy if it kept one,
+     * else from the homeserver, which usually only lets server admins), or hides it again. Fails
+     * with errorChanged.
+     */
+    Q_INVOKABLE void viewRedacted(const QString &eventId, bool view);
     /** Marks the newest event as read, if it isn't already. */
     Q_INVOKABLE void markRead();
     Q_INVOKABLE void resend(const QString &localId);

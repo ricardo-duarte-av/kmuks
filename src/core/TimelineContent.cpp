@@ -174,8 +174,12 @@ DisplayContent resolveContent(const RoomData &room, const Event &event)
         return out;
     }
     if (!event.redactedBy.isEmpty()) {
-        out.kind = ItemKind::Redacted;
-        return out;
+        // Unless asked to see it, and there's something to see.
+        if (!room.viewingRedacted.contains(event.rowId) || (event.content.isEmpty() && event.decrypted.isEmpty())) {
+            out.kind = ItemKind::Redacted;
+            return out;
+        }
+        out.redacted = true;
     }
     const QString type = event.effectiveType();
     QJsonObject content = event.effectiveContent();

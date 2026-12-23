@@ -25,6 +25,9 @@ QQC2.Control {
     required property string plainText
     required property bool bigEmoji
     required property bool edited
+    required property bool redacted
+    required property bool viewingRedacted
+    required property string redactionInfo
     required property string timeText
     required property var timestamp
     required property bool showHeader
@@ -200,6 +203,18 @@ QQC2.Control {
         }
         out += html.substring(at)
         return out.replace(/<span class="spoiler-reason">/g, '<span style="color: ' + grey + '; font-size: small">')
+    }
+
+    /** Every version of an edited message. */
+    function openEditHistory() {
+        const dialog = editHistory.createObject(root.QQC2.Overlay.overlay, {
+            account: root.account,
+            roomId: root.timeline.roomId,
+            eventId: root.eventId,
+            original: root.timeline.originalText(root.eventId)
+        })
+        dialog.closed.connect(dialog.destroy)
+        dialog.open()
     }
 
     function copyText() {
@@ -512,6 +527,34 @@ QQC2.Control {
                         text: root.timeText
                         font: Kirigami.Theme.smallFont
                         opacity: 0.6
+                    }
+                }
+
+                // Deleted: by whom and why, and a way to see (or hide again) what it said.
+                RowLayout {
+                    Layout.fillWidth: true
+                    visible: root.redacted
+                    spacing: Kirigami.Units.smallSpacing
+                    Kirigami.Icon {
+                        Layout.preferredWidth: Kirigami.Units.iconSizes.small
+                        Layout.preferredHeight: Kirigami.Units.iconSizes.small
+                        source: "edit-delete"
+                        color: root.viewingRedacted ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.disabledTextColor
+                        isMask: true
+                    }
+                    QQC2.Label {
+                        Layout.fillWidth: true
+                        text: root.redactionInfo.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+                            + " · <a href=\"kmuks:redacted\">" + (root.viewingRedacted ? i18nc("@action:button", "Hide content") : i18nc("@action:button", "View content")) + "</a>"
+                        textFormat: Text.StyledText
+                        wrapMode: Text.Wrap
+                        font: Kirigami.Theme.smallFont
+                        color: root.viewingRedacted ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.disabledTextColor
+                        linkColor: Kirigami.Theme.linkColor
+                        onLinkActivated: root.timeline.viewRedacted(root.eventId, !root.viewingRedacted)
+                        HoverHandler {
+                            cursorShape: parent.hoveredLink.length > 0 ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        }
                     }
                 }
 
@@ -1087,14 +1130,7 @@ QQC2.Control {
                             if (link === "kmuks:spoiler") {
                                 root.spoilersShown = true
                             } else if (link === "kmuks:edits") {
-                                const dialog = editHistory.createObject(root.QQC2.Overlay.overlay, {
-                                    account: root.account,
-                                    roomId: root.timeline.roomId,
-                                    eventId: root.eventId,
-                                    original: root.timeline.originalText(root.eventId)
-                                })
-                                dialog.closed.connect(dialog.destroy)
-                                dialog.open()
+                                root.openEditHistory()
                             } else {
                                 applicationWindow().openLink(link)
                             }
@@ -1398,6 +1434,20 @@ QQC2.Control {
                 icon.name: "document-edit"
                 text: i18nc("@action:inmenu", "Edit")
                 onTriggered: root.editRequested(root.eventId)
+            }
+            QQC2.MenuItem {
+                visible: root.edited
+                height: visible ? implicitHeight : 0
+                icon.name: "view-history"
+                text: i18nc("@action:inmenu", "View Edit History…")
+                onTriggered: menu.afterClose = () => root.openEditHistory()
+            }
+            QQC2.MenuItem {
+                visible: root.redacted
+                height: visible ? implicitHeight : 0
+                icon.name: root.viewingRedacted ? "view-hidden" : "view-visible"
+                text: root.viewingRedacted ? i18nc("@action:inmenu", "Hide Deleted Content") : i18nc("@action:inmenu", "View Deleted Content")
+                onTriggered: root.timeline.viewRedacted(root.eventId, !root.viewingRedacted)
             }
             QQC2.MenuItem {
                 visible: menu.visible && root.eventId.startsWith("$") && root.account.canForward(root.timeline.roomId, root.eventId)

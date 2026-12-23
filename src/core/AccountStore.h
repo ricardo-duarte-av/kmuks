@@ -16,6 +16,8 @@ struct RoomData {
     /** Every event row known for the room, by rowid: timeline, state, previews, replies… */
     QHash<qint64, EventPtr> events;
     QHash<QString, qint64> rowIdByEventId;
+    /** Deleted messages shown with their content anyway (the user asked to see it). */
+    QSet<qint64> viewingRedacted;
     /** The loaded part of the timeline, oldest first. */
     QList<TimelineRow> timeline;
     /** state type → state key → event rowid. */
@@ -137,6 +139,13 @@ public:
      * event already known by that ID.
      */
     QList<qint64> mergeEvents(const QString &roomId, const QList<Event> &events);
+    /** Shows a deleted message's content (if known), or hides it again. */
+    void setViewingRedacted(const QString &roomId, qint64 rowId, bool viewing);
+    /**
+     * Puts in a deleted message the content @p fetched has (gomuks' get_event with unredact) and
+     * shows it. False if the message isn't known here or @p fetched has no content.
+     */
+    bool restoreRedactedContent(const QString &roomId, const Event &fetched);
     /**
      * Applies a `paginate` response: older timeline rows go in front of the loaded ones. Returns
      * the rows added, oldest first.

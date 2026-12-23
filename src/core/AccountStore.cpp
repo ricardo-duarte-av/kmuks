@@ -540,6 +540,38 @@ QList<qint64> AccountStore::mergeEvents(const QString &roomId, const QList<Event
     return updated;
 }
 
+void AccountStore::setViewingRedacted(const QString &roomId, qint64 rowId, bool viewing)
+{
+    RoomData *room = mutableRoom(roomId);
+    if (!room || room->viewingRedacted.contains(rowId) == viewing) {
+        return;
+    }
+    if (viewing) {
+        room->viewingRedacted.insert(rowId);
+    } else {
+        room->viewingRedacted.remove(rowId);
+    }
+    Q_EMIT eventsUpdated(roomId, {rowId});
+}
+
+bool AccountStore::restoreRedactedContent(const QString &roomId, const Event &fetched)
+{
+    RoomData *room = mutableRoom(roomId);
+    const EventPtr existing = room ? room->eventById(fetched.eventId) : nullptr;
+    if (!existing || (fetched.content.isEmpty() && fetched.decrypted.isEmpty())) {
+        return false;
+    }
+    auto restored = std::make_shared<Event>(*existing);
+    restored->content = fetched.content;
+    restored->decrypted = fetched.decrypted;
+    restored->decryptedType = fetched.decryptedType;
+    restored->localContent = fetched.localContent;
+    room->events.insert(restored->rowId, restored);
+    room->viewingRedacted.insert(restored->rowId);
+    Q_EMIT eventsUpdated(roomId, {restored->rowId});
+    return true;
+}
+
 QString AccountStore::directChatPartner(const QString &roomId) const
 {
     if (const RoomData *data = room(roomId); data && !data->meta.dmUserId.isEmpty()) {

@@ -61,6 +61,8 @@ struct DisplayContent {
     /** gomuks' sanitized HTML, when the message was formatted. */
     QString html;
     bool edited = false;
+    /** Deleted, and shown anyway (RoomData::viewingRedacted). */
+    bool redacted = false;
     bool bigEmoji = false;
     MediaInfo media;
     /** For a gallery: its pictures and videos (msgtype in each one's mimeType is not enough). */
