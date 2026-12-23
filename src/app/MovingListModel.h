@@ -44,8 +44,12 @@ public:
     QVariant data(const QModelIndex &index, int role) const override;
     QHash<int, QByteArray> roleNames() const override;
 
-    /** Changes past this many rows are shown as a reset instead (a new search, say). */
-    static constexpr int MaxSteps = 60;
+    /**
+     * More changes than this at once (rows in, out or moved) are shown as a reset instead: a room
+     * getting a message is one move, a search typed or cleared is many. ListView's transitions
+     * can't take many at once: rows were left on top of each other.
+     */
+    static constexpr int MaxSteps = 3;
 
 Q_SIGNALS:
     void sourceModelChanged();
@@ -53,6 +57,11 @@ Q_SIGNALS:
     void countChanged();
 
 private:
+    /**
+     * A change in the source: worked out once it's over. A filter change comes as several
+     * insertions and removals in a row, each small; together they are a reset.
+     */
+    void scheduleSync();
     /** Brings the rows in line with the source: removals, insertions, then moves. */
     void sync();
     void reset();
@@ -66,5 +75,6 @@ private:
     QStringList m_keys;
     /** Key → the source row it is at now. */
     QHash<QString, int> m_sourceRows;
+    bool m_syncPending = false;
 };
 }

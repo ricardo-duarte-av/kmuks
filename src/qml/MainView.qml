@@ -78,6 +78,7 @@ Kirigami.Page {
         rooms[index] = roomId
         view.paneRooms = rooms
         view.updateRoomPage()
+        view.savePanes()
     }
 
     function selectPane(index) {
@@ -87,6 +88,7 @@ Kirigami.Page {
         view.activePane = index
         view.sideStack = stacks.itemAt(index) as QQC2.StackView
         view.updateRoomPage()
+        view.savePanes()
     }
 
     function updateRoomPage() {
@@ -172,6 +174,54 @@ Kirigami.Page {
 
     function stackAt(index) {
         return stacks.itemAt(index) as QQC2.StackView
+    }
+
+    /** Each account's panes (their rooms, the selected one), as they were left. */
+    Settings {
+        id: panesStore
+        category: "Panes"
+    }
+    function savePanes() {
+        if (view.restoring) {
+            return
+        }
+        panesStore.setValue(view.account.id, JSON.stringify({ rooms: view.paneRooms, active: view.activePane }))
+    }
+    property bool restoring: false
+    function restorePanes() {
+        let saved = null
+        try {
+            saved = JSON.parse(panesStore.value(view.account.id, "null"))
+        } catch (e) {
+            return
+        }
+        if (!saved || !Array.isArray(saved.rooms)) {
+            return
+        }
+        view.restoring = true
+        view.paneRooms = saved.rooms.map(roomId => typeof roomId === "string" ? roomId : "")
+        view.selectPane(Math.min(Math.max(0, saved.active | 0), 15))
+        view.updateRoomPage()
+        view.restoring = false
+        view.dropLeftRooms()
+    }
+    /** Panes showing a room the account is no longer in (left elsewhere meanwhile) are emptied. */
+    function dropLeftRooms() {
+        if (!view.account.initialSyncDone) {
+            return
+        }
+        for (let i = 0; i < view.paneRooms.length; ++i) {
+            if (view.paneRooms[i] && !view.account.isJoined(view.paneRooms[i])) {
+                view.stackAt(i).clear(QQC2.StackView.Immediate)
+                view.setPaneRoom(i, "")
+            }
+        }
+    }
+    Connections {
+        target: view.account
+        function onInitialSyncDoneChanged() {
+            view.dropLeftRooms()
+        }
     }
 
     /** The pane whose side panel holds @p item, or -1. */
@@ -484,5 +534,8 @@ Kirigami.Page {
         }
     }
 
-    Component.onCompleted: view.sideStack = stacks.itemAt(view.activePane) as QQC2.StackView
+    Component.onCompleted: {
+        view.sideStack = stacks.itemAt(view.activePane) as QQC2.StackView
+        view.restorePanes()
+    }
 }

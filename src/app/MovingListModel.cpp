@@ -2,6 +2,7 @@
 #include "MovingListModel.h"
 
 #include <QSet>
+#include <QTimer>
 
 namespace kmuks
 {
@@ -21,10 +22,10 @@ void MovingListModel::setSourceModel(QAbstractItemModel *model)
     m_source = model;
     if (m_source) {
         // Every change of rows or order is worked out again from the keys.
-        connect(m_source, &QAbstractItemModel::layoutChanged, this, &MovingListModel::sync);
-        connect(m_source, &QAbstractItemModel::rowsInserted, this, &MovingListModel::sync);
-        connect(m_source, &QAbstractItemModel::rowsRemoved, this, &MovingListModel::sync);
-        connect(m_source, &QAbstractItemModel::rowsMoved, this, &MovingListModel::sync);
+        connect(m_source, &QAbstractItemModel::layoutChanged, this, &MovingListModel::scheduleSync);
+        connect(m_source, &QAbstractItemModel::rowsInserted, this, &MovingListModel::scheduleSync);
+        connect(m_source, &QAbstractItemModel::rowsRemoved, this, &MovingListModel::scheduleSync);
+        connect(m_source, &QAbstractItemModel::rowsMoved, this, &MovingListModel::scheduleSync);
         connect(m_source, &QAbstractItemModel::modelReset, this, &MovingListModel::reset);
         connect(m_source, &QAbstractItemModel::dataChanged, this, &MovingListModel::sourceDataChanged);
     }
@@ -58,6 +59,7 @@ QStringList MovingListModel::sourceKeys() const
 
 void MovingListModel::reset()
 {
+    m_syncPending = false;
     const int before = count();
     beginResetModel();
     m_keyRole = -1;
@@ -75,8 +77,27 @@ void MovingListModel::reset()
     }
 }
 
+void MovingListModel::scheduleSync()
+{
+    // The rows shown keep reading the right source rows meanwhile (gone ones read nothing).
+    const QStringList keys = sourceKeys();
+    m_sourceRows.clear();
+    for (int row = 0; row < keys.size(); ++row) {
+        m_sourceRows.insert(keys[row], row);
+    }
+    if (!m_syncPending) {
+        m_syncPending = true;
+        QTimer::singleShot(0, this, [this] {
+            if (m_syncPending) {
+                sync();
+            }
+        });
+    }
+}
+
 void MovingListModel::sync()
 {
+    m_syncPending = false;
     const QStringList target = sourceKeys();
     const int before = count();
     m_sourceRows.clear();
@@ -92,7 +113,27 @@ void MovingListModel::sync()
         removals += wanted.contains(key) ? 0 : 1;
     }
     const int insertions = int(target.size()) - (int(m_keys.size()) - removals);
-    if (removals + insertions > MaxSteps) {
+    // And the moves the walk below would make, counted first on a copy: all animated, or none.
+    int moves = 0;
+    if (removals + insertions <= MaxSteps) {
+        QStringList keys = m_keys;
+        keys.removeIf([&wanted](const QString &key) {
+            return !wanted.contains(key);
+        });
+        for (int row = 0; row < target.size() && removals + insertions + moves <= MaxSteps; ++row) {
+            if (row < keys.size() && keys[row] == target[row]) {
+                continue;
+            }
+            const int from = have.contains(target[row]) ? int(keys.indexOf(target[row], row)) : -1;
+            if (from >= 0) {
+                keys.move(from, row);
+                ++moves;
+            } else {
+                keys.insert(row, target[row]);
+            }
+        }
+    }
+    if (removals + insertions + moves > MaxSteps) {
         beginResetModel();
         m_keys = target;
         endResetModel();
@@ -111,7 +152,6 @@ void MovingListModel::sync()
         }
     }
     // Then each row into place, top down: a new one inserted, a known one moved up to it.
-    int steps = 0;
     for (int row = 0; row < target.size(); ++row) {
         const QString &key = target[row];
         if (row < m_keys.size() && m_keys[row] == key) {
@@ -126,12 +166,6 @@ void MovingListModel::sync()
         const int from = int(m_keys.indexOf(key, row));
         if (from < 0) {
             continue; // can't happen: kept keys are all in m_keys
-        }
-        if (++steps > MaxSteps) {
-            beginResetModel();
-            m_keys = target;
-            endResetModel();
-            break;
         }
         beginMoveRows({}, from, from, {}, row);
         m_keys.move(from, row);

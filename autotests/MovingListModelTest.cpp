@@ -78,7 +78,7 @@ private Q_SLOTS:
 
     void mirrors()
     {
-        QCOMPARE(keys(moving), keys(proxy));
+        QTRY_COMPARE(keys(moving), keys(proxy));
         QCOMPARE(keys(moving), (QStringList{u"a"_s, u"b"_s, u"c"_s, u"d"_s}));
         QCOMPARE(moving.data(moving.index(2, 0), ScoreRole).toInt(), 3);
     }
@@ -89,7 +89,7 @@ private Q_SLOTS:
         QSignalSpy moved(&moving, &QAbstractItemModel::rowsMoved);
         QSignalSpy reset(&moving, &QAbstractItemModel::modelReset);
         source.find(u"d"_s)->setData(10, ScoreRole);
-        QCOMPARE(keys(moving), (QStringList{u"d"_s, u"a"_s, u"b"_s, u"c"_s}));
+        QTRY_COMPARE(keys(moving), (QStringList{u"d"_s, u"a"_s, u"b"_s, u"c"_s}));
         QCOMPARE(moved.size(), 1);
         QCOMPARE(reset.size(), 0);
         QCOMPARE(moving.data(moving.index(0, 0), ScoreRole).toInt(), 10);
@@ -100,10 +100,10 @@ private Q_SLOTS:
         QSignalSpy inserted(&moving, &QAbstractItemModel::rowsInserted);
         QSignalSpy removed(&moving, &QAbstractItemModel::rowsRemoved);
         source.add(u"e"_s, 4);
-        QCOMPARE(keys(moving), keys(proxy));
+        QTRY_COMPARE(keys(moving), keys(proxy));
         QCOMPARE(inserted.size(), 1);
         source.removeRow(source.find(u"a"_s)->row());
-        QCOMPARE(keys(moving), keys(proxy));
+        QTRY_COMPARE(keys(moving), keys(proxy));
         QCOMPARE(removed.size(), 1);
     }
 
@@ -115,19 +115,37 @@ private Q_SLOTS:
         QCOMPARE(changed.last().at(0).toModelIndex().row(), 2);
     }
 
+    // Clearing a search brings many rows back at once: one reset, not many animated insertions.
+    void clearingAFilterResets()
+    {
+        for (int i = 0; i < 6; ++i) {
+            source.add(u"x%1"_s.arg(i), -i);
+        }
+        proxy.setFilterRole(KeyRole);
+        proxy.setFilterFixedString(u"x"_s);
+        QTRY_COMPARE(keys(moving), keys(proxy));
+        QSignalSpy reset(&moving, &QAbstractItemModel::modelReset);
+        QSignalSpy inserted(&moving, &QAbstractItemModel::rowsInserted);
+        proxy.setFilterFixedString(QString());
+        QTRY_COMPARE(keys(moving), keys(proxy));
+        QCOMPARE(reset.size(), 1);
+        QCOMPARE(inserted.size(), 0);
+    }
+
     // Lots changing at once is a reset.
     void bigChangeResets()
     {
         QSignalSpy reset(&moving, &QAbstractItemModel::modelReset);
         for (int i = 0; i < MovingListModel::MaxSteps + 5; ++i) {
             source.add(u"n%1"_s.arg(i), -i);
+            QCoreApplication::processEvents();
         }
-        QCOMPARE(keys(moving), keys(proxy));
-        // Each add was one insertion; only bulk changes reset.
+        QTRY_COMPARE(keys(moving), keys(proxy));
+        // Each add, on its own, was one insertion; only bulk changes reset.
         QCOMPARE(reset.size(), 0);
         proxy.setFilterRole(KeyRole);
         proxy.setFilterFixedString(u"n"_s);
-        QCOMPARE(keys(moving), keys(proxy));
+        QTRY_COMPARE(keys(moving), keys(proxy));
     }
 };
 
