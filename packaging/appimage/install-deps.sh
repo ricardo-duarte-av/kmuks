@@ -11,7 +11,7 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get install -y --no-install-recommends ca-certificates curl gnupg
 
-curl -fsSL https://archive.neon.kde.org/public.key | gpg --dearmor -o /usr/share/keyrings/neon-archive.gpg
+curl -fsSL --retry 5 --retry-all-errors https://archive.neon.kde.org/public.key | gpg --dearmor -o /usr/share/keyrings/neon-archive.gpg
 echo "deb [signed-by=/usr/share/keyrings/neon-archive.gpg] http://archive.neon.kde.org/user noble main" \
     > /etc/apt/sources.list.d/neon.list
 
