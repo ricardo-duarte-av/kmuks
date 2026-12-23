@@ -45,6 +45,12 @@ struct RoomData {
         return it == rowIdByEventId.constEnd() ? nullptr : events.value(*it);
     }
     EventPtr stateEvent(const QString &type, const QString &stateKey = {}) const;
+    /**
+     * The name and picture to show for @p userId (their m.room.member content), as gomuks web
+     * shows them: a leave without either (someone who left) falls back to what they had before
+     * (unsigned.prev_content); a redacted one keeps only the membership.
+     */
+    QJsonObject memberProfile(const QString &userId) const;
 };
 
 struct SyncNotification {

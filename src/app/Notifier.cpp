@@ -134,9 +134,7 @@ void Notifier::show(Account *account, const QString &roomId, const QList<SyncNot
         highlight = highlight || notification.highlight;
         const QString sender = store->memberDisplayName(roomId, event->sender);
         lastSender = sender;
-        if (const EventPtr member = room->stateEvent(u"m.room.member"_s, event->sender)) {
-            senderMxc = member->content.value(u"avatar_url"_s).toString();
-        }
+        senderMxc = room->memberProfile(event->sender).value(u"avatar_url"_s).toString();
         QString text = event->previewText();
         const DisplayContent content = resolveContent(*room, *event);
         if (text.isEmpty()) {

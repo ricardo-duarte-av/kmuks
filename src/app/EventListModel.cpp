@@ -256,8 +256,8 @@ QVariant EventListModel::data(const QModelIndex &index, int role) const
         return name.isEmpty() ? event->sender : name;
     }
     case SenderAvatarRole:
-        if (const EventPtr member = room->stateEvent(u"m.room.member"_s, event->sender)) {
-            return m_account->mediaImageUrl(member->content.value(u"avatar_url"_s).toString());
+        if (const QString mxc = room->memberProfile(event->sender).value(u"avatar_url"_s).toString(); !mxc.isEmpty()) {
+            return m_account->mediaImageUrl(mxc);
         }
         return QUrl();
     case SenderColorRole: {

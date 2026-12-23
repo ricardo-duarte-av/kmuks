@@ -23,6 +23,25 @@ EventPtr RoomData::stateEvent(const QString &type, const QString &stateKey) cons
     return row == byType->constEnd() ? nullptr : events.value(*row);
 }
 
+QJsonObject RoomData::memberProfile(const QString &userId) const
+{
+    const EventPtr member = stateEvent(u"m.room.member"_s, userId);
+    if (!member) {
+        return {};
+    }
+    const QJsonObject &content = member->content;
+    if (!member->redactedBy.isEmpty()) {
+        return {{u"membership"_s, content.value(u"membership"_s)}};
+    }
+    if (!content.contains(u"displayname"_s) && !content.contains(u"avatar_url"_s) && content.value(u"membership"_s).toString() == u"leave"_s) {
+        const QJsonObject previous = member->unsignedData.value(u"prev_content"_s).toObject();
+        if (!previous.isEmpty()) {
+            return previous;
+        }
+    }
+    return content;
+}
+
 AccountStore::AccountStore(QObject *parent)
     : QObject(parent)
 {
@@ -573,11 +592,9 @@ bool AccountStore::isRoomMuted(const QString &roomId) const
 QString AccountStore::memberDisplayName(const QString &roomId, const QString &userId) const
 {
     if (const RoomData *data = room(roomId)) {
-        if (const EventPtr member = data->stateEvent(u"m.room.member"_s, userId)) {
-            const QString name = member->content.value(u"displayname"_s).toString();
-            if (!name.isEmpty()) {
-                return name;
-            }
+        const QString name = data->memberProfile(userId).value(u"displayname"_s).toString();
+        if (!name.isEmpty()) {
+            return name;
         }
     }
     return userId;

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/AccountStore.h"
 
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QSignalSpy>
 #include <QTest>
@@ -34,6 +35,16 @@ const char *const InitialSync = R"({"command":"sync_complete","request_id":0,"da
   "space_edges":{"!s:x":[{"child_id":"!a:x","order":"a"}]},
   "top_level_spaces":["!s:x"]
 }})";
+
+// (No "//" inside: moc would take it for a comment.)
+const char *const LeftMembers = R"([
+          {"rowid":90,"timeline_rowid":-1,"room_id":"!a:x","event_id":"$l","sender":"@tmp:x","type":"m.room.member","state_key":"@tmp:x",
+           "timestamp":1,"content":{"membership":"leave"},
+           "unsigned":{"prev_content":{"avatar_url":"mxc:\/\/x\/a","displayname":"temporare.acc","membership":"join"}}},
+          {"rowid":91,"timeline_rowid":-1,"room_id":"!a:x","event_id":"$k","sender":"@mod:x","type":"m.room.member","state_key":"@gone:x",
+           "timestamp":1,"content":{"membership":"leave","displayname":"Kicked Name"},
+           "unsigned":{"prev_content":{"displayname":"Old Name","membership":"join"}}}
+        ])";
 }
 
 class AccountStoreTest : public QObject
@@ -68,6 +79,19 @@ private Q_SLOTS:
         QCOMPARE(catchup.count(), 1);
         QCOMPARE(catchup.first().first().toLongLong(), 1000);
         QVERIFY(store.isInitialSyncDone());
+    }
+
+    // Someone who left: their leave event has no name or picture; what they had before is shown
+    // (the event as webmuks' gomuks gave it).
+    void leftMemberKeepsProfile()
+    {
+        AccountStore store;
+        store.apply({frame(R"({"command":"run_id","data":{"run_id":"1"}})"), frame(InitialSync), frame(R"({"command":"init_complete","data":{}})")});
+        store.applySpecificState(QJsonDocument::fromJson(LeftMembers).array());
+        QCOMPARE(store.memberDisplayName(u"!a:x"_s, u"@tmp:x"_s), u"temporare.acc"_s);
+        QCOMPARE(store.room(u"!a:x"_s)->memberProfile(u"@tmp:x"_s).value(u"avatar_url"_s).toString(), u"mxc://x/a"_s);
+        // A leave that names them keeps its own name.
+        QCOMPARE(store.memberDisplayName(u"!a:x"_s, u"@gone:x"_s), u"Kicked Name"_s);
     }
 
     void liveUpdates()

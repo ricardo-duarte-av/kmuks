@@ -1687,10 +1687,8 @@ QUrl TimelineModel::senderAvatar(const QString &userId) const
     if (!data || !m_account) {
         return {};
     }
-    if (const EventPtr member = data->stateEvent(u"m.room.member"_s, userId)) {
-        return m_account->mediaImageUrl(member->content.value(u"avatar_url"_s).toString());
-    }
-    return {};
+    const QString mxc = data->memberProfile(userId).value(u"avatar_url"_s).toString();
+    return mxc.isEmpty() ? QUrl() : m_account->mediaImageUrl(mxc);
 }
 
 QString TimelineModel::replyText(const QString &eventId) const

@@ -162,7 +162,8 @@ Kirigami.ScrollablePage {
     TextEdit {
         id: clipboard
         visible: false
-        function copy(text, message) {
+        // Not "copy": that would hide TextEdit's own copy(), called below.
+        function copyToClipboard(text, message) {
             clipboard.text = text
             clipboard.selectAll()
             clipboard.copy()
@@ -431,12 +432,12 @@ Kirigami.ScrollablePage {
             FormCard.FormButtonDelegate {
                 icon.name: "edit-copy"
                 text: i18nc("@action:button", "Copy User ID")
-                onClicked: clipboard.copy(page.userId, i18nc("@info", "User ID copied"))
+                onClicked: clipboard.copyToClipboard(page.userId, i18nc("@info", "User ID copied"))
             }
             FormCard.FormButtonDelegate {
                 icon.name: "link"
                 text: i18nc("@action:button", "Copy Link")
-                onClicked: clipboard.copy(page.account.permalink(page.userId), i18nc("@info", "Link copied"))
+                onClicked: clipboard.copyToClipboard(page.account.permalink(page.userId), i18nc("@info", "Link copied"))
             }
             FormCard.FormSwitchDelegate {
                 visible: !page.isSelf
