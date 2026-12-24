@@ -75,6 +75,13 @@ Kirigami.Page {
         while (rooms.length <= index) {
             rooms.push("")
         }
+        // One pane per room: a pane hidden by a smaller window may still hold it.
+        for (let i = 0; i < rooms.length; ++i) {
+            if (i !== index && roomId && rooms[i] === roomId) {
+                rooms[i] = ""
+                view.stackAt(i)?.clear(QQC2.StackView.Immediate)
+            }
+        }
         rooms[index] = roomId
         view.paneRooms = rooms
         view.updateRoomPage()
@@ -199,7 +206,8 @@ Kirigami.Page {
             return
         }
         view.restoring = true
-        view.paneRooms = saved.rooms.map(roomId => typeof roomId === "string" ? roomId : "")
+        // Each room once (earlier versions could leave one in two panes).
+        view.paneRooms = saved.rooms.map((roomId, i, all) => typeof roomId === "string" && all.indexOf(roomId) === i ? roomId : "")
         view.selectPane(Math.min(Math.max(0, saved.active | 0), 15))
         view.updateRoomPage()
         view.restoring = false

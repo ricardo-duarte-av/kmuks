@@ -74,6 +74,7 @@ qt_add_qml_module(kmuks
         qml/SettingsPage.qml
         qml/CompletionPopup.qml
         qml/EmojiPicker.qml
+        qml/EmojiPickerView.qml
         qml/SendFilesDialog.qml
         qml/ShareDialog.qml
         qml/NotificationRulesPage.qml

@@ -86,6 +86,8 @@ public:
      * markdown} for a custom emoji or sticker. Counts it as used (frequently used emoji).
      */
     Q_INVOKABLE QVariantMap choose(int row);
+    /** A text reaction: @p text as it is ({ emoji: text, text: true }), counted as used. */
+    Q_INVOKABLE QVariantMap chooseText(const QString &text);
     /** Re-reads the packs and frequently used emoji (when the picker opens). */
     Q_INVOKABLE void reload();
 

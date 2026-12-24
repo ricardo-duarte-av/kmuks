@@ -160,14 +160,17 @@ void EmojiPickerModel::rebuild()
                     }
                     continue;
                 }
-                const auto it = std::find_if(data.emoji.cbegin(), data.emoji.cend(), [&key](const Emoji &emoji) {
-                    return emoji.text == key;
+                // Emoji only: other clients keep text reactions ("lol", "+1") in the same list.
+                // Matched without variation selectors, which clients add or leave out.
+                QString bare = key;
+                bare.remove(QChar(0xFE0F));
+                const auto it = std::find_if(data.emoji.cbegin(), data.emoji.cend(), [&key, &bare](const Emoji &emoji) {
+                    return emoji.text == key || QString(emoji.text).remove(QChar(0xFE0F)) == bare;
                 });
-                if (it != data.emoji.cend()) {
-                    recent.items << Item{it->text, {}, it->shortcodes.value(0), it->name, {}};
-                } else {
-                    recent.items << Item{key, {}, {}, key, {}};
+                if (it == data.emoji.cend()) {
+                    continue;
                 }
+                recent.items << Item{it->text, {}, it->shortcodes.value(0), it->name, {}};
                 if (recent.items.size() >= 48) {
                     break;
                 }
@@ -261,6 +264,16 @@ QHash<int, QByteArray> EmojiPickerModel::roleNames() const
         {ShortcodeRole, "shortcode"},
         {NameRole, "name"},
     };
+}
+
+QVariantMap EmojiPickerModel::chooseText(const QString &text)
+{
+    if (text.isEmpty()) {
+        return {};
+    }
+    // Into the shared recent list as gomuks web does (shown here only if it is an emoji).
+    countUse(text);
+    return {{u"emoji"_s, text}, {u"text"_s, true}};
 }
 
 QVariantMap EmojiPickerModel::choose(int row)

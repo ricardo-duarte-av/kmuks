@@ -38,6 +38,7 @@ Kirigami.ScrollablePage {
     EmojiPicker {
         id: reactionPicker
         property string reactTo
+        allowText: true
         account: page.account
         roomId: page.roomId
         roomPacks: thread.prefs.show_room_emoji_packs !== false

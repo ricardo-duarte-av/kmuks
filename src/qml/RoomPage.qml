@@ -675,8 +675,17 @@ Kirigami.ScrollablePage {
             stickToBottom = true
         }
 
+        /** The size last seen: a scroll that comes with a new one is Qt's doing, not the user's. */
+        property real seenHeight: 0
+        property real seenContentHeight: 0
         onContentYChanged: {
-            if (!repositioning && !pendingFollow) {
+            if (height !== seenHeight || contentHeight !== seenContentHeight) {
+                // The view or its rows changed size and Qt moved the content for it, maybe before
+                // telling us about the size (the order differs, in a pane say): not a scroll away.
+                seenHeight = height
+                seenContentHeight = contentHeight
+                keepAtBottom()
+            } else if (!repositioning && !pendingFollow) {
                 stickToBottom = distanceFromBottom < Kirigami.Units.gridUnit
             }
             unreadCheck.restart()
@@ -685,9 +694,15 @@ Kirigami.ScrollablePage {
             }
         }
         // The window shown again, the composer growing, a banner coming or going…
-        onHeightChanged: keepAtBottom()
+        onHeightChanged: {
+            seenHeight = height
+            keepAtBottom()
+        }
         // Rows growing above the view (newest at the bottom) leave contentY alone.
-        onContentHeightChanged: keepAtBottom()
+        onContentHeightChanged: {
+            seenContentHeight = contentHeight
+            keepAtBottom()
+        }
         onAtYEndChanged: page.markReadIfVisible()
         onCountChanged: {
             keepAtBottom()
@@ -827,6 +842,7 @@ Kirigami.ScrollablePage {
                 roomPacks: timeline.prefs.show_room_emoji_packs !== false
                 /** The message to react to; empty when picking for the composer. */
                 property string reactTo: ""
+                allowText: reactTo.length > 0
                 onChosen: choice => {
                     if (picker.reactTo.length > 0) {
                         if (choice.emoji !== undefined) {

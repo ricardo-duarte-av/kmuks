@@ -1367,11 +1367,11 @@ QQC2.Control {
     TapHandler {
         acceptedButtons: Qt.RightButton
         enabled: root.eventId.startsWith("$")
-        onTapped: root.openMenu()
+        onTapped: eventPoint => root.openMenu(eventPoint.position)
     }
 
     /** The context menu, made when wanted: most messages never need one. */
-    function openMenu() {
+    function openMenu(at) {
         // State changes and hidden events: only what applies to them.
         const menu = (root.isState ? stateMenuComponent : menuComponent).createObject(root)
         menu.closed.connect(() => {
@@ -1382,7 +1382,13 @@ QQC2.Control {
                 after()
             }
         })
-        menu.popup()
+        if (root.isState) {
+            menu.popup()
+        } else {
+            // Where it was asked for (the pointer), or by the message's start.
+            menu.at = at !== undefined ? at : Qt.point(Kirigami.Units.gridUnit * 3, Kirigami.Units.gridUnit)
+            menu.open()
+        }
     }
 
     Component {
@@ -1402,116 +1408,194 @@ QQC2.Control {
         }
     }
 
+    // A message's menu: reacting first (it's what is done most), with the whole emoji picker, and
+    // the actions beside it (or under it, without the width).
     Component {
         id: menuComponent
-        QQC2.Menu {
+        QQC2.Popup {
             id: menu
+
             /** Done after the menu has closed (see openMenu). */
             property var afterClose: null
+            /** Where it was asked for, in root's coordinates. */
+            property point at
 
-            QQC2.MenuItem {
-                icon.name: "dialog-messages"
-                text: root.threadRoot.length > 0 ? i18nc("@action:inmenu", "Open Thread") : i18nc("@action:inmenu", "Reply in Thread")
-                visible: root.timeline.threadRootId.length === 0
-                height: visible ? implicitHeight : 0
-                onTriggered: menu.afterClose = () => root.threadRequested(root.threadRoot.length > 0 ? root.threadRoot : root.eventId)
+            readonly property Item overlay: QQC2.Overlay.overlay
+            readonly property real pickerWidth: Kirigami.Units.gridUnit * 21
+            readonly property real actionsWidth: Kirigami.Units.gridUnit * 13
+            readonly property bool sideBySide: overlay.width >= pickerWidth + actionsWidth + Kirigami.Units.gridUnit * 2
+
+            function run(action) {
+                menu.afterClose = action
+                menu.close()
             }
-            QQC2.MenuItem {
-                visible: root.offerContext
-                height: visible ? implicitHeight : 0
-                icon.name: "view-list-text"
-                text: i18nc("@action:inmenu", "Show Messages Around It")
-                onTriggered: root.contextRequested(root.eventId)
+
+            parent: overlay
+            padding: Kirigami.Units.smallSpacing
+            modal: false
+            focus: true
+            closePolicy: QQC2.Popup.CloseOnEscape | QQC2.Popup.CloseOnPressOutside
+            // Next to where it was asked for, kept inside the window.
+            x: {
+                const p = root.mapToItem(overlay, menu.at.x, menu.at.y)
+                return Math.max(0, Math.min(p.x, overlay.width - width))
             }
-            QQC2.MenuItem {
-                icon.name: "mail-reply-sender"
-                text: i18nc("@action:inmenu", "Reply")
-                onTriggered: menu.afterClose = () => root.replyRequested(root.eventId, root.senderName, root.plainText)
+            y: {
+                const p = root.mapToItem(overlay, menu.at.x, menu.at.y)
+                return Math.max(0, Math.min(p.y, overlay.height - height))
             }
-            QQC2.MenuItem {
-                visible: root.canEdit
-                height: visible ? implicitHeight : 0
-                icon.name: "document-edit"
-                text: i18nc("@action:inmenu", "Edit")
-                onTriggered: root.editRequested(root.eventId)
-            }
-            QQC2.MenuItem {
-                visible: root.edited
-                height: visible ? implicitHeight : 0
-                icon.name: "view-history"
-                text: i18nc("@action:inmenu", "View Edit History…")
-                onTriggered: menu.afterClose = () => root.openEditHistory()
-            }
-            QQC2.MenuItem {
-                visible: root.redacted
-                height: visible ? implicitHeight : 0
-                icon.name: root.viewingRedacted ? "view-hidden" : "view-visible"
-                text: root.viewingRedacted ? i18nc("@action:inmenu", "Hide Deleted Content") : i18nc("@action:inmenu", "View Deleted Content")
-                onTriggered: root.timeline.viewRedacted(root.eventId, !root.viewingRedacted)
-            }
-            QQC2.MenuItem {
-                visible: menu.visible && root.eventId.startsWith("$") && root.account.canForward(root.timeline.roomId, root.eventId)
-                height: visible ? implicitHeight : 0
-                icon.name: "mail-forward"
-                text: i18nc("@action:inmenu", "Forward…")
-                onTriggered: applicationWindow().openForward(root.account, root.timeline.roomId, root.eventId,
-                                                             root.senderName + ": " + root.plainText)
-            }
-            QQC2.Menu {
-                title: i18nc("@action:inmenu", "React")
-                icon.name: "smiley"
-                Repeater {
-                    model: ["👍", "❤️", "😂", "😮", "😢", "🎉"]
-                    delegate: QQC2.MenuItem {
-                        required property string modelData
-                        text: modelData
-                        onTriggered: root.timeline.react(root.eventId, modelData)
+            onOpened: emojis.reset()
+
+            contentItem: GridLayout {
+                columns: menu.sideBySide ? 2 : 1
+                columnSpacing: Kirigami.Units.smallSpacing
+                rowSpacing: Kirigami.Units.smallSpacing
+
+                EmojiPickerView {
+                    id: emojis
+                    Layout.preferredWidth: menu.pickerWidth
+                    Layout.preferredHeight: menu.sideBySide ? Math.max(Kirigami.Units.gridUnit * 22, actions.implicitHeight)
+                                                            : Kirigami.Units.gridUnit * 16
+                    Layout.alignment: Qt.AlignTop
+                    focus: true
+                    account: root.account
+                    roomId: root.timeline.roomId
+                    roomPacks: root.timeline.prefs.show_room_emoji_packs !== false
+                    allowText: true
+                    onChosen: choice => {
+                        if (choice.mxc !== undefined) {
+                            root.timeline.react(root.eventId, choice.mxc, choice.shortcode)
+                        } else {
+                            root.timeline.react(root.eventId, choice.emoji)
+                        }
+                        menu.close()
                     }
                 }
-                QQC2.MenuSeparator {}
-                QQC2.MenuItem {
-                    text: i18nc("@action:inmenu", "More…")
-                    icon.name: "smiley-add"
-                    onTriggered: root.reactionPickerRequested(root.eventId, root)
+
+                Kirigami.Separator {
+                    visible: !menu.sideBySide
+                    Layout.fillWidth: true
+                }
+
+                // The actions, most used first.
+                GridLayout {
+                    id: actions
+                    Layout.preferredWidth: menu.sideBySide ? menu.actionsWidth : menu.pickerWidth
+                    Layout.alignment: Qt.AlignTop
+                    columns: menu.sideBySide ? 1 : 2
+                    columnSpacing: 0
+                    rowSpacing: 0
+
+                    MenuAction {
+                        icon.name: "mail-reply-sender"
+                        text: i18nc("@action:inmenu", "Reply")
+                        onClicked: menu.run(() => root.replyRequested(root.eventId, root.senderName, root.plainText))
+                    }
+                    MenuAction {
+                        visible: root.canEdit
+                        icon.name: "document-edit"
+                        text: i18nc("@action:inmenu", "Edit")
+                        onClicked: menu.run(() => root.editRequested(root.eventId))
+                    }
+                    MenuAction {
+                        visible: menu.visible && root.eventId.startsWith("$") && root.account.canForward(root.timeline.roomId, root.eventId)
+                        icon.name: "mail-forward"
+                        text: i18nc("@action:inmenu", "Forward…")
+                        onClicked: menu.run(() => applicationWindow().openForward(root.account, root.timeline.roomId, root.eventId,
+                                                                                   root.senderName + ": " + root.plainText))
+                    }
+                    MenuAction {
+                        readonly property bool pinned: root.timeline.pinnedEventIds.includes(root.eventId)
+                        visible: root.timeline.canPin && root.eventId.startsWith("$")
+                        icon.name: pinned ? "window-unpin" : "pin"
+                        text: pinned ? i18nc("@action:inmenu", "Unpin") : i18nc("@action:inmenu", "Pin")
+                        onClicked: menu.run(() => root.timeline.setPinned(root.eventId, !pinned))
+                    }
+                    MenuAction {
+                        icon.name: "edit-copy"
+                        text: i18nc("@action:inmenu", "Copy Text")
+                        enabled: root.plainText.length > 0
+                        onClicked: menu.run(() => root.copyText())
+                    }
+                    MenuAction {
+                        visible: root.eventId.startsWith("$")
+                        icon.name: "code-context"
+                        text: i18nc("@action:inmenu", "View Source")
+                        onClicked: menu.run(() => root.viewSource())
+                    }
+                    MenuAction {
+                        visible: root.timeline.threadRootId.length === 0
+                        icon.name: "dialog-messages"
+                        text: root.threadRoot.length > 0 ? i18nc("@action:inmenu", "Open Thread") : i18nc("@action:inmenu", "Reply in Thread")
+                        onClicked: menu.run(() => root.threadRequested(root.threadRoot.length > 0 ? root.threadRoot : root.eventId))
+                    }
+                    MenuAction {
+                        visible: root.edited
+                        icon.name: "view-history"
+                        text: i18nc("@action:inmenu", "View Edit History…")
+                        onClicked: menu.run(() => root.openEditHistory())
+                    }
+                    MenuAction {
+                        visible: root.mediaMxc.length > 0
+                        icon.name: "document-save-as"
+                        text: i18nc("@action:inmenu", "Save As…")
+                        onClicked: menu.run(() => root.openSaveDialog())
+                    }
+                    MenuAction {
+                        visible: root.offerContext
+                        icon.name: "view-list-text"
+                        text: i18nc("@action:inmenu", "Show Messages Around It")
+                        onClicked: menu.run(() => root.contextRequested(root.eventId))
+                    }
+                    MenuAction {
+                        visible: root.redacted
+                        icon.name: root.viewingRedacted ? "view-hidden" : "view-visible"
+                        text: root.viewingRedacted ? i18nc("@action:inmenu", "Hide Deleted Content") : i18nc("@action:inmenu", "View Deleted Content")
+                        onClicked: menu.run(() => root.timeline.viewRedacted(root.eventId, !root.viewingRedacted))
+                    }
+                    Kirigami.Separator {
+                        visible: deleteAction.visible
+                        Layout.fillWidth: true
+                        Layout.columnSpan: actions.columns
+                        Layout.topMargin: Kirigami.Units.smallSpacing
+                        Layout.bottomMargin: Kirigami.Units.smallSpacing
+                    }
+                    MenuAction {
+                        id: deleteAction
+                        visible: root.isOwn && root.kind !== "redacted"
+                        destructive: true
+                        icon.name: "edit-delete"
+                        text: i18nc("@action:inmenu", "Delete")
+                        onClicked: menu.run(() => root.timeline.redact(root.eventId))
+                    }
                 }
             }
-            QQC2.MenuItem {
-                readonly property bool pinned: root.timeline.pinnedEventIds.includes(root.eventId)
-                visible: root.timeline.canPin && root.eventId.startsWith("$")
-                height: visible ? implicitHeight : 0
-                icon.name: pinned ? "window-unpin" : "pin"
-                text: pinned ? i18nc("@action:inmenu", "Unpin") : i18nc("@action:inmenu", "Pin")
-                onTriggered: root.timeline.setPinned(root.eventId, !pinned)
+        }
+    }
+
+    /** One of a message menu's actions: like a menu item, laid out in a grid. */
+    component MenuAction: QQC2.ItemDelegate {
+        id: action
+        /** Drawn in the warning colour (deleting). */
+        property bool destructive: false
+        Layout.fillWidth: true
+        Accessible.role: Accessible.MenuItem
+        contentItem: RowLayout {
+            spacing: Kirigami.Units.smallSpacing
+            Kirigami.Icon {
+                Layout.preferredWidth: Kirigami.Units.iconSizes.small
+                Layout.preferredHeight: Kirigami.Units.iconSizes.small
+                source: action.icon.name
+                color: action.destructive ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
+                isMask: action.destructive
+                opacity: action.enabled ? 1 : 0.5
             }
-            QQC2.MenuItem {
-                visible: root.mediaMxc.length > 0
-                height: visible ? implicitHeight : 0
-                icon.name: "document-save-as"
-                text: i18nc("@action:inmenu", "Save As…")
-                onTriggered: root.openSaveDialog()
-            }
-            QQC2.MenuItem {
-                icon.name: "edit-copy"
-                text: i18nc("@action:inmenu", "Copy Text")
-                enabled: root.plainText.length > 0
-                onTriggered: root.copyText()
-            }
-            QQC2.MenuItem {
-                visible: root.eventId.startsWith("$")
-                height: visible ? implicitHeight : 0
-                icon.name: "code-context"
-                text: i18nc("@action:inmenu", "View Source")
-                onTriggered: root.viewSource()
-            }
-            QQC2.MenuSeparator {
-                visible: root.isOwn
-            }
-            QQC2.MenuItem {
-                visible: root.isOwn && root.kind !== "redacted"
-                height: visible ? implicitHeight : 0
-                icon.name: "edit-delete"
-                text: i18nc("@action:inmenu", "Delete")
-                onTriggered: root.timeline.redact(root.eventId)
+            QQC2.Label {
+                Layout.fillWidth: true
+                text: action.text
+                elide: Text.ElideRight
+                color: action.destructive ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
+                opacity: action.enabled ? 1 : 0.5
             }
         }
     }
