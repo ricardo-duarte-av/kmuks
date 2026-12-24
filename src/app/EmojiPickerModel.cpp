@@ -79,10 +79,8 @@ void EmojiPickerModel::setStickers(bool on)
 {
     if (m_stickers != on) {
         m_stickers = on;
-        m_category = 0;
         rebuild();
         Q_EMIT stickersChanged();
-        Q_EMIT categoryChanged();
     }
 }
 
@@ -95,12 +93,13 @@ void EmojiPickerModel::setFilter(const QString &filter)
     }
 }
 
-void EmojiPickerModel::setCategory(int category)
+void EmojiPickerModel::setColumns(int columns)
 {
-    if (m_category != category) {
-        m_category = category;
+    columns = std::max(1, columns);
+    if (m_columns != columns) {
+        m_columns = columns;
         refill();
-        Q_EMIT categoryChanged();
+        Q_EMIT columnsChanged();
     }
 }
 
@@ -198,15 +197,6 @@ void EmojiPickerModel::rebuild()
             m_categories << category;
         }
     }
-    if (m_category >= m_categories.size()) {
-        m_category = 0;
-        Q_EMIT categoryChanged();
-    }
-    // Nothing used yet: start on the first real category.
-    if (!m_stickers && m_category == 0 && m_categories.size() > 1 && m_categories.first().items.isEmpty()) {
-        m_category = 1;
-        Q_EMIT categoryChanged();
-    }
     Q_EMIT categoriesChanged();
     refill();
 }
@@ -215,6 +205,12 @@ void EmojiPickerModel::refill()
 {
     beginResetModel();
     m_items.clear();
+    m_lines.clear();
+    const auto addLines = [this](int category, int first) {
+        for (int at = first; at < m_items.size(); at += m_columns) {
+            m_lines << Line{category, {}, at, int(std::min<qsizetype>(m_columns, m_items.size() - at))};
+        }
+    };
     const QString needle = searchable(m_filter.trimmed());
     if (!needle.isEmpty()) {
         // Everything matching, without the frequently used duplicates.
@@ -225,15 +221,76 @@ void EmojiPickerModel::refill()
                 }
             }
         }
-    } else if (m_category >= 0 && m_category < m_categories.size()) {
-        m_items = m_categories[m_category].items;
+        if (!m_items.isEmpty()) {
+            m_lines << Line{-1, i18nc("@title", "Search results"), 0, 0};
+            addLines(-1, 0);
+        }
+    } else {
+        for (int c = 0; c < m_categories.size(); ++c) {
+            const Category &category = m_categories[c];
+            if (category.items.isEmpty()) {
+                continue; // nothing used yet
+            }
+            const int first = int(m_items.size());
+            m_items << category.items;
+            m_lines << Line{c, category.name, first, 0};
+            addLines(c, first);
+        }
     }
     endResetModel();
 }
 
+int EmojiPickerModel::headerLine(int category) const
+{
+    for (int i = 0; i < m_lines.size(); ++i) {
+        if (m_lines[i].category == category && m_lines[i].count == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+int EmojiPickerModel::categoryOfLine(int line) const
+{
+    return line >= 0 && line < m_lines.size() ? m_lines[line].category : -1;
+}
+
+int EmojiPickerModel::lineOfItem(int item) const
+{
+    for (int i = 0; i < m_lines.size(); ++i) {
+        if (m_lines[i].count > 0 && item >= m_lines[i].first && item < m_lines[i].first + m_lines[i].count) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+int EmojiPickerModel::move(int item, int dx, int dy) const
+{
+    if (m_items.isEmpty()) {
+        return -1;
+    }
+    if (item < 0 || item >= m_items.size()) {
+        return 0;
+    }
+    if (dx != 0) {
+        return std::clamp(item + dx, 0, int(m_items.size()) - 1);
+    }
+    int line = lineOfItem(item);
+    const int column = item - m_lines[line].first;
+    // The next line with items that way (headers skipped), at the same column or its last item.
+    do {
+        line += dy > 0 ? 1 : -1;
+    } while (line >= 0 && line < m_lines.size() && m_lines[line].count == 0);
+    if (line < 0 || line >= m_lines.size()) {
+        return item;
+    }
+    return m_lines[line].first + std::min(column, m_lines[line].count - 1);
+}
+
 int EmojiPickerModel::rowCount(const QModelIndex &parent) const
 {
-    return parent.isValid() ? 0 : int(m_items.size());
+    return parent.isValid() ? 0 : int(m_lines.size());
 }
 
 QVariant EmojiPickerModel::data(const QModelIndex &index, int role) const
@@ -241,16 +298,26 @@ QVariant EmojiPickerModel::data(const QModelIndex &index, int role) const
     if (!checkIndex(index, CheckIndexOption::IndexIsValid)) {
         return {};
     }
-    const Item &item = m_items[index.row()];
+    const Line &line = m_lines[index.row()];
     switch (role) {
-    case EmojiRole:
-        return item.emoji;
-    case ImageRole:
-        return item.mxc.isEmpty() || !m_account ? QUrl() : m_account->mediaImageUrl(item.mxc, !m_stickers);
-    case ShortcodeRole:
-        return item.shortcode;
-    case NameRole:
-        return item.name;
+    case HeaderRole:
+        return line.header;
+    case FirstRole:
+        return line.first;
+    case CellsRole: {
+        QVariantList cells;
+        for (int i = line.first; i < line.first + line.count; ++i) {
+            const Item &item = m_items[i];
+            cells << QVariantMap{
+                {u"index"_s, i},
+                {u"emoji"_s, item.emoji},
+                {u"image"_s, item.mxc.isEmpty() || !m_account ? QUrl() : m_account->mediaImageUrl(item.mxc, !m_stickers)},
+                {u"shortcode"_s, item.shortcode},
+                {u"name"_s, item.name},
+            };
+        }
+        return cells;
+    }
     default:
         return {};
     }
@@ -259,10 +326,9 @@ QVariant EmojiPickerModel::data(const QModelIndex &index, int role) const
 QHash<int, QByteArray> EmojiPickerModel::roleNames() const
 {
     return {
-        {EmojiRole, "emoji"},
-        {ImageRole, "image"},
-        {ShortcodeRole, "shortcode"},
-        {NameRole, "name"},
+        {HeaderRole, "header"},
+        {CellsRole, "cells"},
+        {FirstRole, "first"},
     };
 }
 

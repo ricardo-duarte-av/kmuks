@@ -47,6 +47,7 @@ FocusScope {
         roomPacks: view.roomPacks
         stickers: view.stickers
         filter: search.text
+        columns: view.stickers ? 4 : 8
     }
 
     function choose(index) {
@@ -66,16 +67,20 @@ FocusScope {
             placeholderText: view.stickers ? i18nc("@info:placeholder", "Search stickers…")
                            : view.allowText ? i18nc("@info:placeholder", "Search emoji, or type a reaction…")
                            : i18nc("@info:placeholder", "Search emoji…")
-            // The first emoji found; with none, the text itself (when reacting).
+            // Reacting, what is typed is the reaction (pick an emoji found with the mouse or
+            // arrows); otherwise the first emoji found.
             Keys.onReturnPressed: {
-                if (grid.count > 0) {
-                    view.choose(0)
-                } else {
+                if (view.allowText && view.typedText.length > 0) {
                     view.chooseText()
+                } else if (pickerModel.itemCount() > 0) {
+                    view.choose(0)
                 }
             }
             Keys.onEnterPressed: Keys.returnPressed(event)
-            Keys.onDownPressed: grid.forceActiveFocus()
+            Keys.onDownPressed: {
+                grid.current = 0
+                grid.forceActiveFocus()
+            }
         }
 
         // Reacting with the text typed, as it is.
@@ -126,8 +131,8 @@ FocusScope {
                 width: height
                 height: Kirigami.Units.iconSizes.medium + Kirigami.Units.smallSpacing
                 checkable: true
-                checked: pickerModel.category === index
-                onClicked: pickerModel.category = index
+                checked: grid.shownCategory === index
+                onClicked: grid.jumpTo(index)
                 Accessible.name: modelData.name
                 QQC2.ToolTip.text: modelData.name
                 QQC2.ToolTip.visible: hovered
@@ -151,60 +156,128 @@ FocusScope {
             }
         }
 
-        Kirigami.Heading {
-            Layout.fillWidth: true
-            level: 5
-            text: search.text.length > 0 ? i18nc("@title", "Search results")
-                                         : (pickerModel.categories[pickerModel.category] ? pickerModel.categories[pickerModel.category].name : "")
-            elide: Text.ElideRight
-            opacity: 0.7
-        }
-
-        GridView {
+        // Everything, by category (a header line, then lines of items): the buttons above jump.
+        ListView {
             id: grid
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
             model: pickerModel
-            readonly property real cell: view.stickers ? Math.floor(width / 4) : Math.floor(width / 8)
-            cellWidth: cell
-            cellHeight: cell
-            keyNavigationEnabled: true
-            currentIndex: -1
             boundsBehavior: Flickable.StopAtBounds
-            QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
-            Keys.onReturnPressed: view.choose(currentIndex)
+            reuseItems: true
+            QQC2.ScrollBar.vertical: QQC2.ScrollBar {
+                id: gridBar
+            }
+            // Items beside the scroll bar, not under it.
+            readonly property real cellsWidth: width - gridBar.width
+            readonly property real cell: Math.floor(cellsWidth / pickerModel.columns)
+            /** The item chosen with the keys (-1: none). */
+            property int current: -1
+            /** The category at the top, for its button. */
+            property int shownCategory: -1
+            function updateShown() {
+                const line = indexAt(0, contentY + 1)
+                if (line >= 0) {
+                    shownCategory = pickerModel.categoryOfLine(line)
+                }
+            }
+            onContentYChanged: updateShown()
+            onCountChanged: {
+                current = -1
+                positionViewAtBeginning()
+                Qt.callLater(updateShown)
+            }
+            function jumpTo(category) {
+                const line = pickerModel.headerLine(category)
+                if (line >= 0) {
+                    positionViewAtIndex(line, ListView.Beginning)
+                    shownCategory = category
+                }
+            }
+            function step(dx, dy) {
+                current = pickerModel.move(current, dx, dy)
+                if (current >= 0) {
+                    positionViewAtIndex(pickerModel.lineOfItem(current), ListView.Contain)
+                }
+            }
+            Keys.onLeftPressed: step(-1, 0)
+            Keys.onRightPressed: step(1, 0)
+            Keys.onDownPressed: step(0, 1)
+            Keys.onUpPressed: {
+                if (pickerModel.lineOfItem(current) <= 1) {
+                    current = -1
+                    search.forceActiveFocus()
+                } else {
+                    step(0, -1)
+                }
+            }
+            Keys.onReturnPressed: view.choose(current)
+            Keys.onEnterPressed: view.choose(current)
 
-            delegate: QQC2.ToolButton {
-                id: cellButton
-                required property int index
-                required property string emoji
-                required property url image
-                required property string shortcode
-                required property string name
-                width: grid.cellWidth
-                height: grid.cellHeight
-                highlighted: GridView.isCurrentItem
-                onClicked: view.choose(index)
-                Accessible.name: emoji.length > 0 ? name : ":" + shortcode + ":"
-                QQC2.ToolTip.text: emoji.length > 0 ? name : (shortcode.length > 0 ? ":" + shortcode + ":" : name)
-                QQC2.ToolTip.visible: hovered
-                QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
-                contentItem: Item {
-                    QQC2.Label {
-                        anchors.centerIn: parent
-                        visible: cellButton.emoji.length > 0
-                        text: cellButton.emoji
-                        font.pixelSize: grid.cell * 0.55
-                    }
-                    Image {
-                        anchors.fill: parent
-                        anchors.margins: view.stickers ? 2 : grid.cell * 0.15
-                        visible: cellButton.emoji.length === 0
-                        source: visible ? cellButton.image : ""
-                        fillMode: Image.PreserveAspectFit
-                        asynchronous: true
-                        sourceSize.width: view.stickers ? 256 : 64
+            delegate: Item {
+                id: line
+                required property string header
+                required property var cells
+                width: grid.cellsWidth
+                height: header.length > 0 ? headerLabel.implicitHeight + Kirigami.Units.smallSpacing * 2 : grid.cell
+
+                Kirigami.Heading {
+                    id: headerLabel
+                    visible: line.header.length > 0
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    anchors.leftMargin: Kirigami.Units.smallSpacing
+                    level: 5
+                    text: line.header
+                    elide: Text.ElideRight
+                    opacity: 0.7
+                }
+                Row {
+                    visible: line.header.length === 0
+                    Repeater {
+                        model: line.cells
+                        delegate: QQC2.ToolButton {
+                            id: cellButton
+                            required property var modelData
+                            width: grid.cell
+                            height: grid.cell
+                            readonly property bool current: grid.activeFocus && grid.current === modelData.index
+                            highlighted: current
+                            onClicked: view.choose(modelData.index)
+                            Accessible.name: modelData.emoji.length > 0 ? modelData.name : ":" + modelData.shortcode + ":"
+                            QQC2.ToolTip.text: modelData.emoji.length > 0 ? modelData.name
+                                             : (modelData.shortcode.length > 0 ? ":" + modelData.shortcode + ":" : modelData.name)
+                            QQC2.ToolTip.visible: hovered
+                            QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
+                            contentItem: Item {
+                                // The one the arrow keys are on.
+                                Rectangle {
+                                    anchors.fill: parent
+                                    anchors.margins: -2
+                                    visible: cellButton.current
+                                    radius: Kirigami.Units.cornerRadius
+                                    color: Qt.alpha(Kirigami.Theme.highlightColor, 0.25)
+                                    border.color: Kirigami.Theme.highlightColor
+                                    border.width: 2
+                                }
+                                QQC2.Label {
+                                    anchors.centerIn: parent
+                                    visible: cellButton.modelData.emoji.length > 0
+                                    text: cellButton.modelData.emoji
+                                    font.pixelSize: grid.cell * 0.55
+                                }
+                                Image {
+                                    anchors.fill: parent
+                                    anchors.margins: view.stickers ? 2 : grid.cell * 0.15
+                                    visible: cellButton.modelData.emoji.length === 0
+                                    source: visible ? cellButton.modelData.image : ""
+                                    fillMode: Image.PreserveAspectFit
+                                    asynchronous: true
+                                    sourceSize.width: view.stickers ? 256 : 64
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -216,7 +289,7 @@ FocusScope {
                 visible: grid.count === 0 && !(view.allowText && view.typedText.length > 0)
                 text: search.text.length > 0 ? i18nc("@info", "Nothing found")
                     : view.stickers ? i18nc("@info", "No sticker packs")
-                    : i18nc("@info", "Nothing used yet")
+                    : i18nc("@info", "Nothing to pick")
                 explanation: view.stickers && search.text.length === 0
                              ? i18nc("@info", "Sticker packs come from this room or the rooms you subscribed to in gomuks.") : ""
             }

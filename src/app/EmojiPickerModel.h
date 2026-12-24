@@ -14,8 +14,9 @@ class Account;
 /**
  * The emoji picker's contents: frequently used emoji (io.element.recent_emoji, shared with
  * gomuks web and Element), the Unicode categories and the custom emoji of the image packs
- * usable in the room; or, in sticker mode, the packs' stickers. One category at a time, or
- * everything matching the search.
+ * usable in the room; or, in sticker mode, the packs' stickers. All of them in one list, by
+ * category, or everything matching the search; in lines of `columns` items, each category's
+ * lines after a header line (as gomuks web does: the category buttons only jump).
  */
 class EmojiPickerModel : public QAbstractListModel
 {
@@ -30,16 +31,17 @@ class EmojiPickerModel : public QAbstractListModel
     Q_PROPERTY(bool stickers READ stickers WRITE setStickers NOTIFY stickersChanged)
     /** Search text; empty shows the current category. */
     Q_PROPERTY(QString filter READ filter WRITE setFilter NOTIFY filterChanged)
-    Q_PROPERTY(int category READ category WRITE setCategory NOTIFY categoryChanged)
+    /** Items in a line. */
+    Q_PROPERTY(int columns READ columns WRITE setColumns NOTIFY columnsChanged)
     /** The categories: [{name, emoji, image}] (an emoji or a picture to show for each). */
     Q_PROPERTY(QVariantList categories READ categories NOTIFY categoriesChanged)
 
 public:
+    /** A line: a category's header (name), or up to `columns` items (cells). */
     enum Roles {
-        EmojiRole = Qt::UserRole + 1,
-        ImageRole,
-        ShortcodeRole,
-        NameRole,
+        HeaderRole = Qt::UserRole + 1,
+        CellsRole,
+        FirstRole,
     };
     Q_ENUM(Roles)
 
@@ -70,19 +72,33 @@ public:
         return m_filter;
     }
     void setFilter(const QString &filter);
-    int category() const
+    int columns() const
     {
-        return m_category;
+        return m_columns;
     }
-    void setCategory(int category);
+    void setColumns(int columns);
     QVariantList categories() const;
 
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
     QHash<int, QByteArray> roleNames() const override;
 
+    /** The line of @p category's header (-1 without it, as when searching). */
+    Q_INVOKABLE int headerLine(int category) const;
+    /** The category @p line belongs to (-1 for search results). */
+    Q_INVOKABLE int categoryOfLine(int line) const;
+    /** The line holding item @p item. */
+    Q_INVOKABLE int lineOfItem(int item) const;
+    /** The item @p dx across and @p dy lines from @p item (keys): the nearest there is. */
+    Q_INVOKABLE int move(int item, int dx, int dy) const;
+    /** How many items (all lines). */
+    Q_INVOKABLE int itemCount() const
+    {
+        return int(m_items.size());
+    }
+
     /**
-     * What @p row is, to use it: {emoji} for a Unicode emoji; {mxc, shortcode, body, info,
+     * What item @p row is, to use it: {emoji} for a Unicode emoji; {mxc, shortcode, body, info,
      * markdown} for a custom emoji or sticker. Counts it as used (frequently used emoji).
      */
     Q_INVOKABLE QVariantMap choose(int row);
@@ -97,7 +113,7 @@ Q_SIGNALS:
     void roomPacksChanged();
     void stickersChanged();
     void filterChanged();
-    void categoryChanged();
+    void columnsChanged();
     void categoriesChanged();
 
 private:
@@ -115,6 +131,13 @@ private:
         QList<Item> items;
     };
 
+    struct Line {
+        int category;
+        QString header;
+        int first = 0;
+        int count = 0;
+    };
+
     void rebuild();
     void refill();
     void countUse(const QString &key);
@@ -126,8 +149,10 @@ private:
     /** Built only once reload() is called (when the picker opens): until then, setters cost nothing. */
     bool m_wanted = false;
     QString m_filter;
-    int m_category = 0;
+    int m_columns = 8;
     QList<Category> m_categories;
+    /** Every item shown, in order; lines point into it. */
     QList<Item> m_items;
+    QList<Line> m_lines;
 };
 }
