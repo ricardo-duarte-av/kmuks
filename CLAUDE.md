@@ -58,3 +58,17 @@ host: build and test in the container.
   the quickest way to see what an action costs.
 - The AppImage's process is named `AppRun.wrapped`; kmuks is single-instance (a second launch
   just activates the first and exits).
+
+## Look
+
+The main window has its own style; dialogs, menus and settings pages stay stock Kirigami.
+
+- Rounded `Panel`s float on a tinted backdrop: shade and space instead of separators and toolbar
+  strips. Sizes, tints and helpers are in `src/qml/Style.qml`; rows use `RowBackground`.
+- Every colour comes from `Kirigami.Theme` (rooms' tints and names' colours aside), every size from
+  `Kirigami.Units`. Check light and dark.
+- Panels don't clip to their corners: pages in them have no background (`background: null`), and
+  content stays `Style.rowInset` away from the edge.
+- `MessageDelegate` draws both message styles (`AppSettings.messageStyle`): widths come from
+  `contentMaxWidth`, and what's in a bubble must have an implicit width that doesn't depend on it.
+- The desktop style sets each padding of a `QQC2.Control` by itself: `padding: 0` alone does nothing.

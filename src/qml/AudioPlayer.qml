@@ -64,7 +64,7 @@ QQC2.Control {
     padding: Kirigami.Units.smallSpacing
     background: Rectangle {
         color: Kirigami.Theme.alternateBackgroundColor
-        radius: Kirigami.Units.cornerRadius
+        radius: Style.rowRadius
     }
 
     contentItem: RowLayout {

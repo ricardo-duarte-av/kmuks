@@ -24,6 +24,8 @@ class AppSettings : public QObject
     Q_PROPERTY(int avatarScale READ avatarScale WRITE setAvatarScale NOTIFY avatarScaleChanged)
     /** Rooms side by side: a grid of this many rows and columns (1 to 4), as far as the window allows. */
     Q_PROPERTY(int roomGrid READ roomGrid WRITE setRoomGrid NOTIFY roomGridChanged)
+    /** How messages are drawn: "flat", or in "bubbles". */
+    Q_PROPERTY(QString messageStyle READ messageStyle WRITE setMessageStyle NOTIFY messageStyleChanged)
 
 public:
     static AppSettings *instance();
@@ -41,14 +43,20 @@ public:
     void setAvatarScale(int percent);
     int roomGrid() const;
     void setRoomGrid(int size);
+    QString messageStyle() const;
+    void setMessageStyle(const QString &style);
 
 Q_SIGNALS:
     void closeToTrayChanged();
     void mediaCacheMiBChanged();
     void avatarScaleChanged();
     void roomGridChanged();
+    void messageStyleChanged();
 
 private:
-    AppSettings() = default;
+    AppSettings();
+
+    /** Kept: every message drawn asks for it. */
+    QString m_messageStyle;
 };
 }

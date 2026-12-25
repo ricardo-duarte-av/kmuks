@@ -37,7 +37,7 @@ QQC2.AbstractButton {
     background: Rectangle {
         color: card.hovered ? Kirigami.ColorUtils.tintWithAlpha(Kirigami.Theme.alternateBackgroundColor, Kirigami.Theme.highlightColor, 0.12)
                             : Kirigami.Theme.alternateBackgroundColor
-        radius: Kirigami.Units.cornerRadius
+        radius: Style.rowRadius
         Rectangle {
             width: 3
             height: parent.height

@@ -18,6 +18,11 @@ KConfigGroup general()
 }
 }
 
+AppSettings::AppSettings()
+    : m_messageStyle(general().readEntry("MessageStyle", QString()) == "bubbles"_L1 ? u"bubbles"_s : u"flat"_s)
+{
+}
+
 AppSettings *AppSettings::instance()
 {
     static AppSettings settings;
@@ -89,5 +94,23 @@ void AppSettings::setRoomGrid(int size)
     group.writeEntry("RoomGrid", size);
     group.sync();
     Q_EMIT roomGridChanged();
+}
+
+QString AppSettings::messageStyle() const
+{
+    return m_messageStyle;
+}
+
+void AppSettings::setMessageStyle(const QString &style)
+{
+    const QString known = style == "bubbles"_L1 ? u"bubbles"_s : u"flat"_s;
+    if (known == m_messageStyle) {
+        return;
+    }
+    m_messageStyle = known;
+    KConfigGroup group = general();
+    group.writeEntry("MessageStyle", known);
+    group.sync();
+    Q_EMIT messageStyleChanged();
 }
 }

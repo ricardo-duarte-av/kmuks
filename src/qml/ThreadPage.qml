@@ -196,6 +196,7 @@ Kirigami.ScrollablePage {
                 QQC2.ScrollView {
                     Layout.fillWidth: true
                     Layout.maximumHeight: Kirigami.Units.gridUnit * 8
+                    QQC2.ScrollBar.horizontal.policy: QQC2.ScrollBar.AlwaysOff
                     QQC2.TextArea {
                         id: composer
                         background: null

@@ -66,6 +66,24 @@ FormCard.FormCardPage {
     }
 
     FormCard.FormHeader {
+        title: i18nc("@title:group", "Messages")
+    }
+    FormCard.FormCard {
+        FormCard.FormRadioDelegate {
+            text: i18nc("@option:radio how messages are drawn", "Flat")
+            description: i18nc("@info", "Everyone's in one column. Fits more in narrow panes.")
+            checked: AppSettings.messageStyle === "flat"
+            onToggled: if (checked) AppSettings.messageStyle = "flat"
+        }
+        FormCard.FormRadioDelegate {
+            text: i18nc("@option:radio how messages are drawn", "Bubbles")
+            description: i18nc("@info", "Yours at the right, in the accent colour.")
+            checked: AppSettings.messageStyle === "bubbles"
+            onToggled: if (checked) AppSettings.messageStyle = "bubbles"
+        }
+    }
+
+    FormCard.FormHeader {
         title: i18nc("@title:group", "Rooms side by side")
     }
     FormCard.FormCard {

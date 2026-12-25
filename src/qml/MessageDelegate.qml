@@ -142,20 +142,70 @@ QQC2.Control {
     readonly property bool isAttachment: kind === "file"
     readonly property real avatarSize: Math.round(Kirigami.Units.iconSizes.medium * AppSettings.avatarScale / 100)
 
-    topPadding: showHeader && !isState ? Kirigami.Units.largeSpacing : 1
-    bottomPadding: 1
+    /** Messages in bubbles, the user's own at the right (AppSettings.messageStyle). */
+    readonly property bool bubbles: AppSettings.messageStyle === "bubbles" && !isState
+    readonly property bool ownSide: bubbles && isOwn
+    /** Stickers and big emoji go without one. */
+    readonly property bool hasBubble: bubbles && kind !== "sticker" && !bigEmoji
+    readonly property real bubblePadding: hasBubble ? Kirigami.Units.largeSpacing : 0
+    /** The widest a message's content may be. */
+    readonly property real contentMaxWidth: {
+        const column = root.availableWidth - root.receiptsWidth
+                     - (root.ownSide ? 0 : root.avatarSize + Kirigami.Units.largeSpacing)
+        if (!root.bubbles) {
+            return Math.max(0, column)
+        }
+        // Most of the row, all of it when that is little, and never lines too long to read.
+        const bubble = Math.min(column, Math.max(column * 0.8, Kirigami.Units.gridUnit * 18), Kirigami.Units.gridUnit * 42)
+        return Math.max(0, bubble - root.bubblePadding * 2)
+    }
+    /** What a card (a poll, a file) of at most @p width asks for: in a bubble, all it may have. */
+    function cardWidth(width) {
+        return root.bubbles ? Math.min(width, root.contentMaxWidth) : -1
+    }
+    /** A Flow's width with everything in one row: its own depends on the width it is given. */
+    function rowWidth(flow) {
+        let width = 0
+        for (const child of flow.children) {
+            if (child.visible && child.implicitWidth > 0) {
+                width += child.implicitWidth + flow.spacing
+            }
+        }
+        return Math.ceil(width)
+    }
+
+    topPadding: isState ? 2 : showHeader ? Math.round(Kirigami.Units.largeSpacing * 1.5) : 1
+    bottomPadding: isState ? 2 : 1
     leftPadding: Kirigami.Units.largeSpacing
     rightPadding: Kirigami.Units.largeSpacing
 
     hoverEnabled: true
-    background: Rectangle {
-        readonly property bool flashing: root.ListView.view && root.ListView.view.flashEventId === root.eventId && root.eventId.length > 0
-        color: flashing ? Kirigami.Theme.highlightColor : Kirigami.Theme.hoverColor
-        opacity: flashing ? 0.3 : (root.hovered && !root.isState ? 0.15 : 0)
-        Behavior on opacity {
-            NumberAnimation {
-                duration: Kirigami.Units.longDuration
+    background: Item {
+        Rectangle {
+            readonly property bool flashing: root.ListView.view && root.ListView.view.flashEventId === root.eventId && root.eventId.length > 0
+            anchors.fill: parent
+            anchors.leftMargin: Style.rowInset
+            anchors.rightMargin: Style.rowInset
+            // Around the message only, not the day above it.
+            anchors.topMargin: messageRow.visible ? root.contentItem.y + messageRow.y - 1 : 0
+            radius: Style.rowRadius
+            color: flashing ? Kirigami.Theme.highlightColor : Kirigami.Theme.textColor
+            opacity: flashing ? 0.3 : (root.hovered && !root.isState && !root.bubbles ? 0.05 : 0)
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: Kirigami.Units.longDuration
+                }
             }
+        }
+        Rectangle {
+            visible: root.hasBubble
+            x: root.contentItem.x + messageRow.x + contentColumn.x - root.bubblePadding
+            y: root.contentItem.y + messageRow.y + contentColumn.y - root.bubblePadding
+            width: contentColumn.width + root.bubblePadding * 2
+            height: contentColumn.height + root.bubblePadding * 2
+            radius: Style.panelRadius
+            color: root.isOwn ? Style.mix(Kirigami.Theme.backgroundColor, Kirigami.Theme.highlightColor, 0.22)
+                              : Style.mix(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, 0.07)
         }
     }
 
@@ -413,17 +463,22 @@ QQC2.Control {
         spacing: Kirigami.Units.smallSpacing
 
         // Day separator, between this message and the older one above it.
-        RowLayout {
-            Layout.fillWidth: true
+        QQC2.Label {
+            Layout.alignment: Qt.AlignHCenter
             Layout.topMargin: Kirigami.Units.largeSpacing
+            Layout.bottomMargin: Kirigami.Units.smallSpacing
             visible: root.dayLabel.length > 0
-            Kirigami.Separator { Layout.fillWidth: true }
-            QQC2.Label {
-                text: root.dayLabel
-                font: Kirigami.Theme.smallFont
-                opacity: 0.7
+            text: root.dayLabel
+            font: Kirigami.Theme.smallFont
+            color: Style.mix(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, 0.75)
+            leftPadding: Kirigami.Units.largeSpacing
+            rightPadding: Kirigami.Units.largeSpacing
+            topPadding: 2
+            bottomPadding: 2
+            background: Rectangle {
+                radius: height / 2
+                color: Qt.alpha(Kirigami.Theme.textColor, 0.07)
             }
-            Kirigami.Separator { Layout.fillWidth: true }
         }
 
         // State changes: one centred line.
@@ -445,16 +500,22 @@ QQC2.Control {
             Layout.fillWidth: true
             Layout.rightMargin: root.receiptsWidth
             visible: !root.isState
-            spacing: Kirigami.Units.largeSpacing
+            spacing: 0
 
+            // Pushes the user's own bubbles to the right.
+            Item {
+                visible: root.ownSide
+                Layout.fillWidth: true
+            }
             Item {
                 Layout.alignment: Qt.AlignTop
-                Layout.preferredWidth: root.avatarSize
-                Layout.preferredHeight: root.showHeader ? root.avatarSize : 1
+                Layout.preferredWidth: root.ownSide ? 0 : root.avatarSize
+                Layout.preferredHeight: root.showHeader && !root.ownSide ? root.avatarSize : 1
+                Layout.rightMargin: Kirigami.Units.largeSpacing
 
                 RoundAvatar {
                     anchors.fill: parent
-                    visible: root.showHeader
+                    visible: root.showHeader && !root.ownSide
                     name: root.senderName
                     source: root.senderAvatar
                     TapHandler {
@@ -465,12 +526,12 @@ QQC2.Control {
                     }
                 }
                 // A message under the same header: its time, in the avatar's column while
-                // hovered (outside the layout, so nothing moves).
+                // hovered (outside the layout, so nothing moves); beside the user's own bubbles.
                 QQC2.Label {
                     id: hoverTime
                     anchors.right: parent.right
                     // On the first line's baseline (the top, beside media).
-                    y: root.isMedia ? 0 : Math.round(body.topPadding + bodyMetrics.ascent - hoverTime.baselineOffset)
+                    y: root.bubblePadding + (root.isMedia ? 0 : Math.round(body.topPadding + bodyMetrics.ascent - hoverTime.baselineOffset))
                     visible: !root.showHeader && root.hovered
                     text: root.timeText
                     font: Kirigami.Theme.smallFont
@@ -479,7 +540,11 @@ QQC2.Control {
             }
 
             ColumnLayout {
-                Layout.fillWidth: true
+                id: contentColumn
+                Layout.fillWidth: !root.bubbles
+                // A bubble is as wide as what is in it.
+                Layout.preferredWidth: root.bubbles ? Math.min(Math.ceil(implicitWidth), root.contentMaxWidth) : -1
+                Layout.margins: root.bubblePadding
                 spacing: Kirigami.Units.smallSpacing
 
                 // Sender and time. Not a layout: the name takes its full width, up to what the time
@@ -487,9 +552,14 @@ QQC2.Control {
                 Row {
                     id: header
                     Layout.fillWidth: true
+                    // Said outright: the name's width depends on the row's.
+                    Layout.preferredWidth: Math.ceil((senderLabel.visible ? senderLabel.implicitWidth + spacing : 0)
+                                                     + (viaLabel.visible ? viaLabel.implicitWidth + spacing : 0) + timeLabel.implicitWidth)
                     visible: root.showHeader
                     spacing: Kirigami.Units.smallSpacing
                     QQC2.Label {
+                        id: senderLabel
+                        visible: !root.ownSide
                         anchors.baseline: timeLabel.baseline
                         width: Math.min(implicitWidth, Math.max(0, header.width - timeLabel.implicitWidth - viaLabel.width - header.spacing * 2))
                         text: root.senderName
@@ -586,14 +656,26 @@ QQC2.Control {
 
                 // Quoted message this one replies to.
                 QQC2.AbstractButton {
+                    id: quote
                     Layout.fillWidth: true
+                    Layout.maximumWidth: Math.ceil(implicitWidth)
                     visible: root.replyToEventId.length > 0
+                    hoverEnabled: true
+                    leftPadding: Kirigami.Units.smallSpacing
+                    rightPadding: Kirigami.Units.largeSpacing
+                    topPadding: Kirigami.Units.smallSpacing
+                    bottomPadding: Kirigami.Units.smallSpacing
+                    background: Rectangle {
+                        radius: Style.rowRadius
+                        color: Qt.alpha(Kirigami.Theme.textColor, quote.hovered ? 0.1 : 0.05)
+                    }
                     onClicked: root.ListView.view.jumpToEvent(root.replyToEventId)
                     contentItem: RowLayout {
-                        spacing: Kirigami.Units.smallSpacing
+                        spacing: Kirigami.Units.largeSpacing
                         Rectangle {
                             Layout.fillHeight: true
                             Layout.preferredWidth: 3
+                            radius: 1.5
                             color: Kirigami.Theme.highlightColor
                         }
                         ColumnLayout {
@@ -628,8 +710,15 @@ QQC2.Control {
                     sourceComponent: Component {
                         GridLayout {
                             id: galleryGrid
+                            // Round corners around the whole, as for a single picture.
+                            layer.enabled: galleryGrid.visible && GraphicsInfo.api !== GraphicsInfo.Software
+                            layer.textureSize: Qt.size(width * Screen.devicePixelRatio, height * Screen.devicePixelRatio)
+                            layer.effect: Kirigami.ShadowedTexture {
+                                radius: Style.rowRadius
+                                color: "transparent"
+                            }
                             readonly property real maxWidth: Math.min((root.timeline.prefs.max_image_width || 320) * 1.5,
-                                                                      root.availableWidth - root.avatarSize - Kirigami.Units.largeSpacing)
+                                                                      root.contentMaxWidth)
                             readonly property int count: visible ? root.gallery.length : 0
                             columns: count <= 1 ? 1 : (count === 2 || count === 4 ? 2 : 3)
                             columnSpacing: 2
@@ -739,7 +828,7 @@ QQC2.Control {
                             id: picture
                             // gomuks' max_image_width (320 by default), in logical pixels.
                             readonly property real maxWidth: Math.min(root.kind === "sticker" ? Kirigami.Units.gridUnit * 10 : (root.timeline.prefs.max_image_width || 320),
-                                                                      root.availableWidth - root.avatarSize - Kirigami.Units.largeSpacing)
+                                                                      root.contentMaxWidth)
                             // gomuks' show_media_previews: if off, nothing loads until asked (stickers aside).
                             property bool revealed: root.kind === "sticker" || root.timeline.prefs.show_media_previews !== false
                             readonly property real aspect: root.mediaWidth > 0 && root.mediaHeight > 0 ? root.mediaHeight / root.mediaWidth : 0.75
@@ -758,6 +847,13 @@ QQC2.Control {
                             Accessible.role: Accessible.Graphic
                             Accessible.name: root.fileName
                             Accessible.onPressAction: openViewer()
+                            // Round corners, as RoundAvatar does it.
+                            layer.enabled: root.kind === "image" && status === Image.Ready && GraphicsInfo.api !== GraphicsInfo.Software
+                            layer.textureSize: Qt.size(width * Screen.devicePixelRatio, height * Screen.devicePixelRatio)
+                            layer.effect: Kirigami.ShadowedTexture {
+                                radius: Style.rowRadius
+                                color: "transparent"
+                            }
 
                             function openViewer() {
                                 if (root.kind !== "image") {
@@ -837,7 +933,7 @@ QQC2.Control {
                                 anchors.fill: parent
                                 visible: picture.status !== Image.Ready
                                 color: Kirigami.Theme.alternateBackgroundColor
-                                radius: Kirigami.Units.cornerRadius
+                                radius: Style.rowRadius
                                 // The sender's blurhash, at the picture's size, until the picture is in.
                                 Image {
                                     anchors.fill: parent
@@ -875,13 +971,14 @@ QQC2.Control {
                     active: root.kind === "location" && !!root.location
                     visible: active
                     Layout.fillWidth: true
+                    Layout.preferredWidth: root.cardWidth(Kirigami.Units.gridUnit * 24)
                     Layout.maximumWidth: Kirigami.Units.gridUnit * 24
                     sourceComponent: Component {
                         QQC2.Control {
                             padding: Kirigami.Units.largeSpacing
                             background: Rectangle {
                                 color: Kirigami.Theme.alternateBackgroundColor
-                                radius: Kirigami.Units.cornerRadius
+                                radius: Style.rowRadius
                             }
                             contentItem: ColumnLayout {
                                 spacing: Kirigami.Units.largeSpacing
@@ -943,6 +1040,7 @@ QQC2.Control {
                     active: root.kind === "poll"
                     visible: active
                     Layout.fillWidth: true
+                    Layout.preferredWidth: root.cardWidth(Kirigami.Units.gridUnit * 24)
                     Layout.maximumWidth: Kirigami.Units.gridUnit * 24
                     sourceComponent: Component {
                         PollView {
@@ -974,7 +1072,7 @@ QQC2.Control {
                             autoplay: root.timeline.prefs.autoplay_gifs === true
                             revealed: root.timeline.prefs.show_media_previews !== false
                             maxWidth: Math.min(root.timeline.prefs.max_image_width || 320,
-                                               root.availableWidth - root.avatarSize - Kirigami.Units.largeSpacing)
+                                               root.contentMaxWidth)
                         }
                     }
                 }
@@ -983,6 +1081,7 @@ QQC2.Control {
                     active: root.kind === "audio"
                     visible: active
                     Layout.fillWidth: true
+                    Layout.preferredWidth: root.cardWidth(Kirigami.Units.gridUnit * (root.isVoice ? 18 : 24))
                     Layout.maximumWidth: Kirigami.Units.gridUnit * (root.isVoice ? 18 : 24)
                     sourceComponent: Component {
                         AudioPlayer {
@@ -1003,13 +1102,14 @@ QQC2.Control {
                     active: root.isAttachment
                     visible: active
                     Layout.fillWidth: true
+                    Layout.preferredWidth: root.cardWidth(Kirigami.Units.gridUnit * 24)
                     Layout.maximumWidth: Kirigami.Units.gridUnit * 24
                     sourceComponent: Component {
                         QQC2.Control {
                             padding: Kirigami.Units.smallSpacing
                             background: Rectangle {
                                 color: Kirigami.Theme.alternateBackgroundColor
-                                radius: Kirigami.Units.cornerRadius
+                                radius: Style.rowRadius
                             }
                             contentItem: RowLayout {
                                 spacing: Kirigami.Units.smallSpacing
@@ -1171,8 +1271,10 @@ QQC2.Control {
                             return rows
                         }
                         delegate: Flow {
+                            id: buttonRow
                             required property var modelData
                             Layout.fillWidth: true
+                            Layout.preferredWidth: root.rowWidth(buttonRow)
                             spacing: Kirigami.Units.smallSpacing
                             Repeater {
                                 model: parent.modelData
@@ -1246,7 +1348,9 @@ QQC2.Control {
 
                 // Reactions.
                 Flow {
+                    id: reactionRow
                     Layout.fillWidth: true
+                    Layout.preferredWidth: root.rowWidth(reactionRow)
                     visible: root.reactions.length > 0
                     spacing: Kirigami.Units.smallSpacing
                     Repeater {
@@ -1254,6 +1358,7 @@ QQC2.Control {
                         // A compact pill: the emoji (or image), and the count only when it's over 1.
                         delegate: QQC2.AbstractButton {
                             id: pill
+                            implicitHeight: Math.round(Kirigami.Units.gridUnit * 1.4)
                             required property var modelData
                             readonly property bool isImage: modelData.imageUrl.toString().length > 0
                             hoverEnabled: true
@@ -1337,6 +1442,10 @@ QQC2.Control {
                         onClicked: root.timeline.discard(root.localId)
                     }
                 }
+            }
+            Item {
+                visible: root.bubbles && !root.ownSide
+                Layout.fillWidth: true
             }
         }
 

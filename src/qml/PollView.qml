@@ -124,7 +124,7 @@ QQC2.Control {
     padding: Kirigami.Units.largeSpacing
     background: Rectangle {
         color: Kirigami.Theme.alternateBackgroundColor
-        radius: Kirigami.Units.cornerRadius
+        radius: Style.rowRadius
     }
 
     contentItem: ColumnLayout {
@@ -161,7 +161,7 @@ QQC2.Control {
                 Accessible.checked: chosen
                 padding: Kirigami.Units.smallSpacing
                 background: Rectangle {
-                    radius: Kirigami.Units.cornerRadius
+                    radius: Style.rowRadius
                     color: answer.hovered ? Kirigami.ColorUtils.tintWithAlpha(Kirigami.Theme.alternateBackgroundColor, Kirigami.Theme.highlightColor, 0.12) : "transparent"
                     border.color: answer.chosen ? Kirigami.Theme.highlightColor : Kirigami.Theme.disabledTextColor
                     border.width: 1

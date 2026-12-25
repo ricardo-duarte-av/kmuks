@@ -1248,11 +1248,13 @@ Kirigami.ScrollablePage {
                 QQC2.ScrollView {
                     Layout.fillWidth: true
                     Layout.maximumHeight: Kirigami.Units.gridUnit * 8
+                    QQC2.ScrollBar.horizontal.policy: QQC2.ScrollBar.AlwaysOff
 
                     QQC2.TextArea {
                         id: composer
                         background: null
-                        placeholderText: timeline.encrypted ? i18nc("@info:placeholder", "Send an encrypted message…")
+                        placeholderText: composer.width < Kirigami.Units.gridUnit * 11 ? i18nc("@info:placeholder short", "Message")
+                                       : timeline.encrypted ? i18nc("@info:placeholder", "Send an encrypted message…")
                                                             : i18nc("@info:placeholder", "Send a message…")
                         wrapMode: TextEdit.Wrap
                         textFormat: TextEdit.PlainText
