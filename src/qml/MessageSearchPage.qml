@@ -129,10 +129,6 @@ Kirigami.Page {
                 }
             }
         }
-        Kirigami.Separator {
-            Layout.fillWidth: true
-        }
-
         ListView {
             id: resultList
             Layout.fillWidth: true
@@ -190,8 +186,7 @@ Kirigami.Page {
                                 textFormat: Text.PlainText
                                 elide: Text.ElideRight
                                 font.bold: true
-                                color: ["#e0457b", "#2e86de", "#20bf6b", "#a55eea", "#fa8231",
-                                        "#0fb9b1", "#eb3b5a", "#3867d6", "#8854d0", "#f7b731"][result.senderColor]
+                                color: Style.senderColors[result.senderColor]
                             }
                             QQC2.Label {
                                 text: result.timeText

@@ -161,7 +161,10 @@ Kirigami.ScrollablePage {
         }
     }
 
-    footer: QQC2.ToolBar {
+    footer: ComposerBox {
+        // The side panel keeps clear of its corners itself.
+        bottomInset: margin - Style.rowInset
+        focused: composer.activeFocus
         contentItem: ColumnLayout {
             spacing: Kirigami.Units.smallSpacing
 
@@ -195,6 +198,7 @@ Kirigami.ScrollablePage {
                     Layout.maximumHeight: Kirigami.Units.gridUnit * 8
                     QQC2.TextArea {
                         id: composer
+                        background: null
                         placeholderText: i18nc("@info:placeholder", "Reply in thread…")
                         wrapMode: TextEdit.Wrap
                         Accessible.name: i18nc("@label", "Thread message")
@@ -214,10 +218,8 @@ Kirigami.ScrollablePage {
                         }
                     }
                 }
-                QQC2.ToolButton {
-                    icon.name: "document-send"
+                SendButton {
                     text: i18nc("@action:button", "Send to Thread")
-                    display: QQC2.AbstractButton.IconOnly
                     enabled: composer.text.trim().length > 0
                     onClicked: page.send()
                 }

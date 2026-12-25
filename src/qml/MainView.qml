@@ -30,9 +30,10 @@ Kirigami.Page {
         const minHeight = Kirigami.Units.gridUnit * 14
         // Room always kept for the side panel, open or not: opening it then neither squeezes the
         // panes nor changes the grid (which could change the selected pane, and the panel shown).
-        const width = split.width - spaces.width - roomList.width - layout.sidePanelWidth
+        const width = split.width - spaces.width - roomListPanel.width - layout.sidePanelWidth - Style.gap * 3
         let size = AppSettings.roomGrid
-        while (size > 1 && (width / size < minWidth || roomArea.height / size < minHeight)) {
+        while (size > 1 && ((width - Style.gap * (size - 1)) / size < minWidth
+                            || (roomArea.height - Style.gap * (size - 1)) / size < minHeight)) {
             --size
         }
         return size
@@ -50,6 +51,14 @@ Kirigami.Page {
 
     globalToolBarStyle: Kirigami.ApplicationHeaderStyle.None
     padding: 0
+
+    // What the panels float on: a shade off the window's colour, so that they stand out in colour
+    // schemes that give windows and views the same one.
+    Kirigami.Theme.colorSet: Kirigami.Theme.Window
+    Kirigami.Theme.inherit: false
+    background: Rectangle {
+        color: Style.mix(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, 0.04)
+    }
 
     Settings {
         id: layout
@@ -281,23 +290,26 @@ Kirigami.Page {
     QQC2.SplitView {
         id: split
         anchors.fill: parent
+        anchors.margins: Style.gap
+        anchors.leftMargin: 0
         orientation: Qt.Horizontal
 
-        // A one-pixel line, but grabbed anywhere within a few pixels of it.
-        // A 5 px bar with a line in the middle; grabbed a little beyond it.
+        // The gap between two panels, with a grip while the mouse is on it; grabbed a little beyond it.
         handle: Item {
             id: splitHandle
-            implicitWidth: 5
+            implicitWidth: Style.gap
             Rectangle {
-                anchors.fill: parent
-                color: Kirigami.Theme.backgroundColor
-            }
-            Rectangle {
-                anchors.horizontalCenter: parent.horizontalCenter
-                width: splitHandle.QQC2.SplitHandle.pressed || splitHandle.QQC2.SplitHandle.hovered ? parent.width : 1
-                height: parent.height
-                color: splitHandle.QQC2.SplitHandle.pressed || splitHandle.QQC2.SplitHandle.hovered ? Kirigami.Theme.highlightColor
-                     : Kirigami.ColorUtils.linearInterpolation(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, Kirigami.Theme.frameContrast)
+                anchors.centerIn: parent
+                width: Math.max(2, Style.gap - 2)
+                height: Math.min(parent.height, Kirigami.Units.gridUnit * 3)
+                radius: width / 2
+                color: splitHandle.QQC2.SplitHandle.pressed ? Kirigami.Theme.highlightColor : Qt.alpha(Kirigami.Theme.textColor, 0.35)
+                opacity: splitHandle.QQC2.SplitHandle.pressed || splitHandle.QQC2.SplitHandle.hovered ? 1 : 0
+                Behavior on opacity {
+                    NumberAnimation {
+                        duration: Kirigami.Units.shortDuration
+                    }
+                }
             }
             containmentMask: Item {
                 x: (splitHandle.width - width) / 2
@@ -314,7 +326,7 @@ Kirigami.Page {
             if (layout.spacesExpanded) {
                 layout.spacesWidth = spaces.width
             }
-            layout.roomListWidth = roomList.width
+            layout.roomListWidth = roomListPanel.width
             if (sidePanel.visible) {
                 layout.sidePanelWidth = sidePanel.width
             }
@@ -340,10 +352,14 @@ Kirigami.Page {
             QQC2.SplitView.preferredWidth: layout.spacesExpanded ? layout.spacesWidth : collapsedWidth
         }
 
-        RoomListPage {
-            id: roomList
-            account: view.account
-            mainView: view
+        Panel {
+            id: roomListPanel
+            RoomListPage {
+                id: roomList
+                anchors.fill: parent
+                account: view.account
+                mainView: view
+            }
             QQC2.SplitView.minimumWidth: Kirigami.Units.gridUnit * 12
             QQC2.SplitView.maximumWidth: Kirigami.Units.gridUnit * 40
             QQC2.SplitView.preferredWidth: layout.roomListWidth
@@ -354,30 +370,26 @@ Kirigami.Page {
             QQC2.SplitView.fillWidth: true
             QQC2.SplitView.minimumWidth: Kirigami.Units.gridUnit * 16
 
-            // Shows through between the panes as a thin line.
-            Rectangle {
-                anchors.fill: parent
-                visible: view.paneCount > 1
-                color: Kirigami.ColorUtils.linearInterpolation(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, Kirigami.Theme.frameContrast)
-            }
             GridLayout {
                 anchors.fill: parent
                 columns: view.gridSize
-                rowSpacing: 1
-                columnSpacing: 1
+                rowSpacing: Style.gap
+                columnSpacing: Style.gap
 
                 Repeater {
                     id: panes
                     model: 16
 
                     // One room, or an empty pane waiting for one.
-                    delegate: Item {
+                    delegate: Panel {
                         id: pane
 
                         required property int index
                         readonly property string roomId: view.paneRooms[index] || ""
                         readonly property RoomPage page: loader.item as RoomPage
-                        readonly property bool selected: index === view.activePane
+                        readonly property bool active: index === view.activePane
+                        // Outlined when there are several.
+                        selected: active && view.paneCount > 1
 
                         // In the grid (a smaller window shows fewer panes). Not "visible": that is
                         // also false while something covers the whole view (a picture opened),
@@ -407,15 +419,11 @@ Kirigami.Page {
                         }
                         Component.onCompleted: load()
 
-                        Rectangle {
-                            anchors.fill: parent
-                            color: Kirigami.Theme.backgroundColor
-                        }
                         Loader {
                             id: loader
                             anchors.fill: parent
                             onItemChanged: {
-                                if (pane.selected) {
+                                if (pane.active) {
                                     view.updateRoomPage()
                                     // Straight to typing, once loading has settled who has the focus.
                                     const page = loader.item as RoomPage
@@ -427,7 +435,7 @@ Kirigami.Page {
                             Binding {
                                 target: loader.item
                                 property: "selected"
-                                value: pane.selected || view.paneCount === 1
+                                value: pane.active || view.paneCount === 1
                                 when: loader.item !== null
                             }
                             Binding {
@@ -466,29 +474,22 @@ Kirigami.Page {
                                 onActiveChanged: if (active) view.selectPane(pane.index)
                             }
                         }
-                        // The selected pane, outlined when there are several.
-                        Rectangle {
-                            anchors.fill: parent
-                            z: 11
-                            visible: view.paneCount > 1 && pane.selected
-                            color: "transparent"
-                            border.width: 2
-                            border.color: Kirigami.Theme.highlightColor
-                        }
                     }
                 }
             }
         }
 
         // Room details, a person, a thread: one at a time, pages pushed on top of each other.
-        QQC2.Control {
+        Panel {
             id: sidePanel
             visible: view.sidePanelOpen
-            padding: 0
             QQC2.SplitView.minimumWidth: Kirigami.Units.gridUnit * 14
             QQC2.SplitView.maximumWidth: Kirigami.Units.gridUnit * 45
             QQC2.SplitView.preferredWidth: layout.sidePanelWidth
-            contentItem: ColumnLayout {
+            ColumnLayout {
+                anchors.fill: parent
+                // Clear of the round corners.
+                anchors.bottomMargin: Style.rowInset
                 spacing: 0
 
                 // Rooms side by side: which one this panel is about, marked as its pane is.
@@ -497,18 +498,16 @@ Kirigami.Page {
                     readonly property var pane: panes.itemAt(view.activePane)
                     readonly property RoomPage page: owner.pane ? owner.pane.page : null
                     Layout.fillWidth: true
+                    Layout.margins: Style.rowInset
+                    Layout.bottomMargin: 0
                     visible: view.paneCount > 1 && owner.page !== null
                     leftPadding: Kirigami.Units.largeSpacing
                     rightPadding: Kirigami.Units.largeSpacing
                     topPadding: Kirigami.Units.smallSpacing
                     bottomPadding: Kirigami.Units.smallSpacing
                     background: Rectangle {
+                        radius: Style.rowRadius
                         color: Qt.alpha(Kirigami.Theme.highlightColor, 0.2)
-                        Rectangle {
-                            width: 3
-                            height: parent.height
-                            color: Kirigami.Theme.highlightColor
-                        }
                     }
                     contentItem: RowLayout {
                         spacing: Kirigami.Units.smallSpacing
@@ -539,6 +538,17 @@ Kirigami.Page {
                             anchors.fill: parent
                             clip: true
                             visible: index === view.activePane
+                            // The panel is the pages' background.
+                            onCurrentItemChanged: {
+                                if (!currentItem) {
+                                    return
+                                }
+                                currentItem.background = null
+                                const scrollView = currentItem.contentItem as QQC2.ScrollView
+                                if (scrollView) {
+                                    Style.slimScrollBar(scrollView)
+                                }
+                            }
                         }
                     }
                 }

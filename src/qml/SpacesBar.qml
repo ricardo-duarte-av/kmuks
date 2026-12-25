@@ -22,25 +22,35 @@ QQC2.Control {
     signal manageSpaceRequested(string spaceId)
     signal spaceSettingsRequested(string spaceId)
 
-    padding: 0
-    Kirigami.Theme.colorSet: Kirigami.Theme.Window
-    Kirigami.Theme.inherit: false
-    background: Rectangle {
-        color: Kirigami.Theme.backgroundColor
-    }
+    // Each by itself: the desktop style sets them one by one.
+    topPadding: 0
+    leftPadding: 0
+    rightPadding: 0
+    bottomPadding: 0
+    // Straight on the window's backdrop, unlike the other columns.
+    background: null
 
     contentItem: ColumnLayout {
         spacing: 0
 
         // The account, level with the other columns' title bars.
-        QQC2.ToolBar {
+        Item {
             Layout.fillWidth: true
-            implicitHeight: Kirigami.Units.gridUnit * 2 + Kirigami.Units.smallSpacing * 2
-            position: QQC2.ToolBar.Header
-            padding: 0
-            contentItem: QQC2.ItemDelegate {
+            implicitHeight: Style.headerHeight
+            QQC2.ItemDelegate {
                 id: accountButton
-                padding: Kirigami.Units.smallSpacing
+                anchors.fill: parent
+                leftPadding: Kirigami.Units.smallSpacing
+                rightPadding: Kirigami.Units.smallSpacing
+                topPadding: Kirigami.Units.smallSpacing
+                bottomPadding: Kirigami.Units.smallSpacing
+                leftInset: Style.rowInset
+                rightInset: Style.rowInset
+                topInset: 0
+                bottomInset: 0
+                background: RowBackground {
+                    control: accountButton
+                }
                 text: bar.account.displayName || bar.account.username
                 Accessible.name: i18nc("@action:button", "Account: %1", text)
                 onClicked: bar.accountMenuRequested(accountButton)
@@ -92,7 +102,17 @@ QQC2.Control {
                 required property var account
                 Layout.fillWidth: true
                 visible: account !== bar.account
-                padding: Kirigami.Units.smallSpacing
+                leftPadding: Kirigami.Units.smallSpacing
+                rightPadding: Kirigami.Units.smallSpacing
+                topPadding: Kirigami.Units.smallSpacing
+                bottomPadding: Kirigami.Units.smallSpacing
+                leftInset: Style.rowInset
+                rightInset: Style.rowInset
+                topInset: 0
+                bottomInset: 0
+                background: RowBackground {
+                    control: otherAccount
+                }
                 text: account.displayName || account.username
                 Accessible.name: i18nc("@action:button", "Switch to %1", text)
                 onClicked: AccountManager.setActiveAccount(account)
@@ -128,7 +148,17 @@ QQC2.Control {
             id: addAccount
             Layout.fillWidth: true
             visible: AccountManager.count > 1
-            padding: Kirigami.Units.smallSpacing
+            leftPadding: Kirigami.Units.smallSpacing
+            rightPadding: Kirigami.Units.smallSpacing
+            topPadding: Kirigami.Units.smallSpacing
+            bottomPadding: Kirigami.Units.smallSpacing
+            leftInset: Style.rowInset
+            rightInset: Style.rowInset
+            topInset: 0
+            bottomInset: 0
+            background: RowBackground {
+                control: addAccount
+            }
             text: i18nc("@action:button", "Add Account…")
             onClicked: applicationWindow().showLogin()
             QQC2.ToolTip.text: text
@@ -156,8 +186,8 @@ QQC2.Control {
                 }
             }
         }
-        Kirigami.Separator {
-            Layout.fillWidth: true
+        Item {
+            Layout.preferredHeight: Kirigami.Units.largeSpacing
             visible: AccountManager.count > 1
         }
 
@@ -171,7 +201,7 @@ QQC2.Control {
             spacing: Kirigami.Units.smallSpacing
             topMargin: Kirigami.Units.smallSpacing
             boundsBehavior: Flickable.StopAtBounds
-            QQC2.ScrollBar.vertical: QQC2.ScrollBar {
+            QQC2.ScrollBar.vertical: SlimScrollBar {
                 id: sectionsScroll
                 policy: QQC2.ScrollBar.AsNeeded
                 visible: bar.expanded && sections.contentHeight > sections.height
@@ -195,9 +225,35 @@ QQC2.Control {
                 // Clear of the scroll bar, which would cover the subspaces' arrow.
                 width: ListView.view.width - (sectionsScroll.visible ? sectionsScroll.width : 0)
                 height: depth > 0 ? Kirigami.Units.gridUnit * 2.5 : Kirigami.Units.gridUnit * 3
-                padding: Kirigami.Units.smallSpacing
+                topPadding: Kirigami.Units.smallSpacing
+                bottomPadding: Kirigami.Units.smallSpacing
+                rightPadding: Kirigami.Units.smallSpacing
+                leftInset: Style.rowInset
+                rightInset: Style.rowInset
+                topInset: 0
+                bottomInset: 0
+                readonly property bool current: bar.proxy.section === section
+                background: RowBackground {
+                    control: sectionDelegate
+                    selected: sectionDelegate.current
+                    // The section in use, marked at the window's edge.
+                    Rectangle {
+                        x: -Style.rowInset - width / 2
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 6
+                        height: sectionDelegate.current ? Math.round(parent.height / 2) : 0
+                        radius: width / 2
+                        color: Kirigami.Theme.highlightColor
+                        Behavior on height {
+                            NumberAnimation {
+                                duration: Kirigami.Units.shortDuration
+                                easing.type: Easing.OutCubic
+                            }
+                        }
+                    }
+                }
+                Accessible.selected: current
                 leftPadding: Kirigami.Units.smallSpacing + (bar.expanded ? depth * Kirigami.Units.gridUnit : depth * Kirigami.Units.smallSpacing)
-                highlighted: bar.proxy.section === section
                 onClicked: bar.proxy.section = section
                 Accessible.name: displayName
                 Accessible.onPressAction: clicked()
@@ -374,9 +430,6 @@ QQC2.Control {
             }
         }
 
-        Kirigami.Separator {
-            Layout.fillWidth: true
-        }
         // Expand or collapse every space's subspaces.
         RowLayout {
             Layout.fillWidth: true

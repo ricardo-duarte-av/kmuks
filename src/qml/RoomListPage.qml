@@ -84,6 +84,8 @@ Kirigami.Page {
     }
 
     padding: 0
+    // On its panel.
+    background: null
 
     /** Now, a minute at most out of date: what the room list's times are relative to. */
     property date now: new Date()
@@ -191,7 +193,16 @@ Kirigami.Page {
         Kirigami.SearchField {
             id: searchField
             Layout.fillWidth: true
-            Layout.margins: Kirigami.Units.smallSpacing
+            Layout.leftMargin: Kirigami.Units.smallSpacing * 2
+            Layout.rightMargin: Kirigami.Units.smallSpacing * 2
+            Layout.bottomMargin: Kirigami.Units.smallSpacing * 2
+            background: Rectangle {
+                implicitHeight: Kirigami.Units.gridUnit * 1.9
+                radius: Style.rowRadius
+                color: Qt.alpha(Kirigami.Theme.textColor, 0.06)
+                border.width: searchField.activeFocus ? 1 : 0
+                border.color: Kirigami.Theme.focusColor
+            }
             onTextChanged: roomsProxy.filterText = text
         }
     }
@@ -201,14 +212,13 @@ Kirigami.Page {
         spacing: 0
 
         QQC2.ScrollView {
+            id: roomScroll
             Layout.fillWidth: true
             Layout.fillHeight: true
+            // Clear of the panel's round corners.
+            Layout.bottomMargin: Style.rowInset
             QQC2.ScrollBar.horizontal.policy: QQC2.ScrollBar.AlwaysOff
-            Kirigami.Theme.colorSet: Kirigami.Theme.View
-            Kirigami.Theme.inherit: false
-            background: Rectangle {
-                color: Kirigami.Theme.backgroundColor
-            }
+            Component.onCompleted: Style.slimScrollBar(roomScroll)
 
             ListView {
                 id: list
@@ -290,7 +300,21 @@ Kirigami.Page {
                     readonly property bool quiet: isLowPriority && page.pref("mute_low_priority")
 
                     width: ListView.view.width
-                    highlighted: roomId === page.currentRoomId
+                    topPadding: Kirigami.Units.smallSpacing + 3
+                    bottomPadding: topPadding
+                    leftPadding: Style.rowInset + Kirigami.Units.largeSpacing
+                    rightPadding: leftPadding
+                    topInset: 1
+                    bottomInset: 1
+                    leftInset: Style.rowInset
+                    rightInset: Style.rowInset
+                    background: RowBackground {
+                        control: delegate
+                        selected: delegate.roomId === page.currentRoomId
+                    }
+                    /** Something new to read here, that isn't muted. */
+                    readonly property bool unread: (unreadMessages > 0 && !quiet) || unreadNotifications > 0 || markedUnread || isInvite
+                    Accessible.selected: roomId === page.currentRoomId
                     Accessible.name: displayName
                     Accessible.onPressAction: clicked()
                     onClicked: {
@@ -358,8 +382,7 @@ Kirigami.Page {
                                     Layout.fillWidth: true
                                     text: delegate.displayName
                                     elide: Text.ElideRight
-                                    font.bold: (delegate.unreadMessages > 0 && !delegate.quiet) || delegate.unreadNotifications > 0
-                                               || delegate.markedUnread || delegate.isInvite
+                                    font.weight: delegate.unread ? Font.Bold : Font.Medium
                                     textFormat: Text.PlainText
                                 }
                                 // When the last message came.
@@ -367,7 +390,8 @@ Kirigami.Page {
                                     visible: text.length > 0
                                     text: page.listTime(delegate.timestamp)
                                     font: Kirigami.Theme.smallFont
-                                    opacity: 0.7
+                                    color: delegate.unreadNotifications > 0 ? Kirigami.Theme.highlightColor : Kirigami.Theme.textColor
+                                    opacity: delegate.unreadNotifications > 0 ? 1 : 0.6
                                 }
                             }
 
@@ -382,7 +406,7 @@ Kirigami.Page {
                                     elide: Text.ElideRight
                                     maximumLineCount: 1
                                     textFormat: Text.PlainText
-                                    opacity: 0.7
+                                    opacity: delegate.unread ? 0.9 : 0.6
                                     font: Kirigami.Theme.smallFont
                                 }
                                 Item {

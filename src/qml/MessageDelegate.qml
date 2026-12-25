@@ -141,8 +141,6 @@ QQC2.Control {
     readonly property bool isMedia: kind === "image" || kind === "sticker"
     readonly property bool isAttachment: kind === "file"
     readonly property real avatarSize: Math.round(Kirigami.Units.iconSizes.medium * AppSettings.avatarScale / 100)
-    readonly property var senderColors: ["#e0457b", "#2e86de", "#20bf6b", "#a55eea", "#fa8231",
-                                         "#0fb9b1", "#eb3b5a", "#3867d6", "#8854d0", "#f7b731"]
 
     topPadding: showHeader && !isState ? Kirigami.Units.largeSpacing : 1
     bottomPadding: 1
@@ -497,7 +495,7 @@ QQC2.Control {
                         text: root.senderName
                         textFormat: Text.PlainText
                         font.bold: true
-                        color: root.senderColors[root.senderColor]
+                        color: Style.senderColors[root.senderColor]
                         elide: Text.ElideRight
                         TapHandler {
                             onTapped: root.mentionRequested(root.sender, root.senderName)

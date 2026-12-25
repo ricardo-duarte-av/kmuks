@@ -35,6 +35,7 @@ add_executable(kmuks
     main.cpp
 )
 
+set_source_files_properties(qml/Style.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 qt_add_qml_module(kmuks
     URI pt.aguiarvieira.kmuks
     VERSION 1.0
@@ -70,6 +71,12 @@ qt_add_qml_module(kmuks
         qml/UserPage.qml
         qml/MainView.qml
         qml/PaneHeader.qml
+        qml/Style.qml
+        qml/Panel.qml
+        qml/RowBackground.qml
+        qml/SlimScrollBar.qml
+        qml/ComposerBox.qml
+        qml/SendButton.qml
         qml/SpacesBar.qml
         qml/SettingsPage.qml
         qml/CompletionPopup.qml

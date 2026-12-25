@@ -5,29 +5,31 @@ import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 
 /**
- * The tool bar at the top of each column of the main view: the page's title and its actions, and
- * a back button when the page sits on top of another in the side panel. Every column's bar has
- * the same height, so they line up.
+ * The top of each panel of the main view: the page's title and its actions, and a back button when
+ * the page sits on top of another in the side panel. Every panel's has the same height, so they
+ * line up. No strip or line of its own: it is part of the panel.
  */
-QQC2.ToolBar {
+QQC2.Control {
     id: bar
 
     /** The page this bar belongs to: its title and actions are shown. */
     required property Kirigami.Page page
     /** Shown before the title (an avatar, say). */
     property alias leading: leadingHolder.data
+    /** A line under the title, if any; clicking it shows all of it. */
+    property string subtitle: ""
 
     readonly property bool canGoBack: page.QQC2.StackView.view !== null && page.QQC2.StackView.index > 0
 
-    implicitHeight: Kirigami.Units.gridUnit * 2 + Kirigami.Units.smallSpacing * 2
-    leftPadding: Kirigami.Units.smallSpacing
+    implicitHeight: Style.headerHeight
+    leftPadding: canGoBack ? Kirigami.Units.smallSpacing : Kirigami.Units.largeSpacing + Kirigami.Units.smallSpacing
     rightPadding: Kirigami.Units.smallSpacing
     topPadding: 0
     bottomPadding: 0
-    position: QQC2.ToolBar.Header
+    background: null
 
     contentItem: RowLayout {
-        spacing: Kirigami.Units.smallSpacing
+        spacing: Kirigami.Units.largeSpacing
 
         QQC2.ToolButton {
             visible: bar.canGoBack
@@ -44,25 +46,63 @@ QQC2.ToolBar {
             visible: children.length > 0
             Layout.preferredWidth: childrenRect.width
             Layout.preferredHeight: childrenRect.height
-            Layout.leftMargin: bar.canGoBack ? 0 : Kirigami.Units.smallSpacing
         }
         // As Kirigami's own page title: no wider than its text, elided when space is short; the
         // tool bar takes the rest (and moves actions to its overflow menu only when it must).
-        Item {
+        ColumnLayout {
             Layout.fillWidth: true
             Layout.minimumWidth: 0
-            Layout.maximumWidth: implicitWidth
-            Layout.leftMargin: bar.canGoBack || leadingHolder.visible ? 0 : Kirigami.Units.smallSpacing
-            implicitWidth: Math.ceil(heading.implicitWidth)
-            implicitHeight: Math.ceil(heading.implicitHeight)
+            Layout.preferredWidth: Layout.maximumWidth
+            Layout.maximumWidth: Math.ceil(Math.max(heading.implicitWidth, bar.subtitle.length > 0 ? Math.min(subtitleLabel.implicitWidth, bar.width * 0.5) : 0))
+            spacing: 0
             Kirigami.Heading {
                 id: heading
-                anchors.fill: parent
-                level: 1
+                Layout.fillWidth: true
+                level: 2
+                type: Kirigami.Heading.Type.Primary
                 text: bar.page.title
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
                 maximumLineCount: 1
+            }
+            QQC2.AbstractButton {
+                id: subtitleButton
+                Layout.fillWidth: true
+                Layout.maximumWidth: Math.ceil(subtitleLabel.implicitWidth)
+                visible: bar.subtitle.length > 0
+                hoverEnabled: true
+                Accessible.name: bar.subtitle
+                onClicked: subtitlePopup.open()
+                contentItem: QQC2.Label {
+                    id: subtitleLabel
+                    text: bar.subtitle.replace(/\s+/g, " ")
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    maximumLineCount: 1
+                    font: Kirigami.Theme.smallFont
+                    opacity: subtitleButton.hovered || subtitleButton.visualFocus ? 1 : 0.7
+                }
+                HoverHandler {
+                    cursorShape: Qt.PointingHandCursor
+                }
+                QQC2.Popup {
+                    id: subtitlePopup
+                    focus: true
+                    y: parent.height + Kirigami.Units.smallSpacing
+                    width: Math.min(bar.width - Kirigami.Units.gridUnit * 4, Kirigami.Units.gridUnit * 30)
+                    padding: Kirigami.Units.largeSpacing
+                    contentItem: QQC2.ScrollView {
+                        implicitHeight: Math.min(fullSubtitle.implicitHeight, Kirigami.Units.gridUnit * 16)
+                        contentWidth: availableWidth
+                        QQC2.Label {
+                            id: fullSubtitle
+                            width: parent.width
+                            text: bar.subtitle
+                            textFormat: Text.PlainText
+                            wrapMode: Text.Wrap
+                        }
+                    }
+                }
             }
         }
         Kirigami.ActionToolBar {

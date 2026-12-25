@@ -20,6 +20,18 @@ Kirigami.ScrollablePage {
     readonly property url avatar: timeline.roomAvatar
 
     globalToolBarStyle: Kirigami.ApplicationHeaderStyle.None
+    // On its panel.
+    background: null
+
+    /** The room's own colour: its picture's, or one made from its ID (no picture, or a grey one). */
+    readonly property color tint: {
+        const dominant = avatarColors.palette.length > 0 ? avatarColors.dominant : null
+        return roomAvatar.loaded && dominant && dominant.hsvSaturation > 0.25 && dominant.hsvValue > 0.2 ? dominant : Style.colorFor(page.roomId)
+    }
+    Kirigami.ImageColors {
+        id: avatarColors
+        source: roomAvatar.loaded ? roomAvatar : undefined
+    }
 
     /** Shows @p component in this room's side panel (in the column to the right), replacing what was there. */
     function openSidePanel(component, properties) {
@@ -324,24 +336,40 @@ Kirigami.ScrollablePage {
         RoomPreferencesPage {}
     }
 
-    header: ColumnLayout {
-        spacing: 0
-        PaneHeader {
-            Layout.fillWidth: true
-            page: page
-            leading: RoundAvatar {
-                width: Kirigami.Units.iconSizes.medium
-                height: width
-                name: timeline.roomName
-                source: timeline.roomAvatar
+    header: QQC2.Control {
+        // Each by itself: the desktop style sets them one by one.
+        topPadding: 0
+        leftPadding: 0
+        rightPadding: 0
+        bottomPadding: 0
+        background: Rectangle {
+            topLeftRadius: Style.panelRadius
+            topRightRadius: Style.panelRadius
+            gradient: Gradient {
+                GradientStop {
+                    position: 0
+                    color: Qt.alpha(page.tint, 0.16)
+                }
+                GradientStop {
+                    position: 1
+                    color: Qt.alpha(page.tint, 0)
+                }
             }
         }
-    QQC2.Control {
-        Layout.fillWidth: true
-        visible: timeline.topic.length > 0 || timeline.error.length > 0
-        padding: 0
         contentItem: ColumnLayout {
             spacing: 0
+            PaneHeader {
+                Layout.fillWidth: true
+                page: page
+                subtitle: timeline.topic
+                leading: RoundAvatar {
+                    id: roomAvatar
+                    width: Kirigami.Units.iconSizes.medium
+                    height: width
+                    name: timeline.roomName
+                    source: timeline.roomAvatar
+                }
+            }
             Kirigami.InlineMessage {
                 Layout.fillWidth: true
                 Layout.margins: Kirigami.Units.smallSpacing
@@ -349,84 +377,71 @@ Kirigami.ScrollablePage {
                 visible: timeline.error.length > 0
                 text: timeline.error
             }
-            QQC2.Label {
-                Layout.fillWidth: true
-                Layout.leftMargin: Kirigami.Units.largeSpacing
-                Layout.rightMargin: Kirigami.Units.largeSpacing
-                Layout.topMargin: Kirigami.Units.smallSpacing
-                Layout.bottomMargin: Kirigami.Units.smallSpacing
-                visible: timeline.topic.length > 0
-                // Up to three lines; clicking shows it all (and back).
-                property bool expanded: false
-                text: timeline.topic
-                textFormat: Text.PlainText
-                wrapMode: Text.Wrap
-                elide: Text.ElideRight
-                maximumLineCount: expanded ? 1000 : 3
-                opacity: 0.7
-                TapHandler {
-                    onTapped: parent.expanded = !parent.expanded
-                }
-                font: Kirigami.Theme.smallFont
-            }
-            Kirigami.Separator {
-                Layout.fillWidth: true
-            }
-        }
-    }
 
-    // The pinned messages: how many, and the latest; clicking lists them all in the side panel.
-    QQC2.ItemDelegate {
-        id: pinBar
-        Layout.fillWidth: true
-        visible: timeline.pinnedEventIds.length > 0
-        readonly property int count: timeline.pinnedEventIds.length
-        readonly property string eventId: count > 0 ? timeline.pinnedEventIds[count - 1] : ""
-        readonly property string preview: timeline.fetchRevision >= 0 && eventId.length > 0 ? timeline.messagePreview(eventId) : ""
-        onClicked: page.openPinned()
-        Accessible.name: i18ncp("@info", "%1 pinned message, latest: %2", "%1 pinned messages, latest: %2", count, preview)
-        contentItem: RowLayout {
-            spacing: Kirigami.Units.largeSpacing
-            Kirigami.Icon {
-                source: "pin"
-                Layout.preferredWidth: Kirigami.Units.iconSizes.small
-                Layout.preferredHeight: Kirigami.Units.iconSizes.small
-            }
-            ColumnLayout {
+            // The pinned messages: how many, and the latest; clicking lists them all in the side panel.
+            QQC2.ItemDelegate {
+                id: pinBar
                 Layout.fillWidth: true
-                spacing: 0
-                QQC2.Label {
-                    Layout.fillWidth: true
-                    text: i18ncp("@info", "%1 pinned message", "%1 pinned messages", pinBar.count)
-                    font: Kirigami.Theme.smallFont
-                    color: Kirigami.Theme.highlightColor
+                Layout.leftMargin: Style.rowInset
+                Layout.rightMargin: Style.rowInset
+                Layout.bottomMargin: Style.rowInset
+                topPadding: Kirigami.Units.smallSpacing
+                bottomPadding: Kirigami.Units.smallSpacing
+                leftPadding: Kirigami.Units.largeSpacing
+                rightPadding: Kirigami.Units.smallSpacing
+                topInset: 0
+                bottomInset: 0
+                leftInset: 0
+                rightInset: 0
+                background: RowBackground {
+                    control: pinBar
+                    color: Qt.alpha(Kirigami.Theme.textColor, pinBar.down ? 0.14 : pinBar.hovered ? 0.1 : 0.05)
                 }
-                QQC2.Label {
-                    Layout.fillWidth: true
-                    text: {
-                        const who = timeline.fetchRevision >= 0 ? timeline.messageSender(pinBar.eventId) : ""
-                        return (who.length > 0 ? who + ": " : "") + pinBar.preview
+                visible: timeline.pinnedEventIds.length > 0
+                readonly property int count: timeline.pinnedEventIds.length
+                readonly property string eventId: count > 0 ? timeline.pinnedEventIds[count - 1] : ""
+                readonly property string preview: timeline.fetchRevision >= 0 && eventId.length > 0 ? timeline.messagePreview(eventId) : ""
+                onClicked: page.openPinned()
+                Accessible.name: i18ncp("@info", "%1 pinned message, latest: %2", "%1 pinned messages, latest: %2", count, preview)
+                contentItem: RowLayout {
+                    spacing: Kirigami.Units.largeSpacing
+                    Kirigami.Icon {
+                        source: "pin"
+                        Layout.preferredWidth: Kirigami.Units.iconSizes.small
+                        Layout.preferredHeight: Kirigami.Units.iconSizes.small
                     }
-                    textFormat: Text.PlainText
-                    elide: Text.ElideRight
-                    maximumLineCount: 1
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 0
+                        QQC2.Label {
+                            Layout.fillWidth: true
+                            text: i18ncp("@info", "%1 pinned message", "%1 pinned messages", pinBar.count)
+                            font: Kirigami.Theme.smallFont
+                            color: Kirigami.Theme.highlightColor
+                        }
+                        QQC2.Label {
+                            Layout.fillWidth: true
+                            text: {
+                                const who = timeline.fetchRevision >= 0 ? timeline.messageSender(pinBar.eventId) : ""
+                                return (who.length > 0 ? who + ": " : "") + pinBar.preview
+                            }
+                            textFormat: Text.PlainText
+                            elide: Text.ElideRight
+                            maximumLineCount: 1
+                        }
+                    }
+                    QQC2.ToolButton {
+                        visible: timeline.canPin
+                        icon.name: "window-unpin"
+                        text: i18nc("@action:button", "Unpin the Latest")
+                        display: QQC2.AbstractButton.IconOnly
+                        onClicked: timeline.setPinned(pinBar.eventId, false)
+                        QQC2.ToolTip.text: text
+                        QQC2.ToolTip.visible: hovered
+                    }
                 }
             }
-            QQC2.ToolButton {
-                visible: timeline.canPin
-                icon.name: "window-unpin"
-                text: i18nc("@action:button", "Unpin the Latest")
-                display: QQC2.AbstractButton.IconOnly
-                onClicked: timeline.setPinned(pinBar.eventId, false)
-                QQC2.ToolTip.text: text
-                QQC2.ToolTip.visible: hovered
-            }
         }
-        Kirigami.Separator {
-            anchors.bottom: parent.bottom
-            width: parent.width
-        }
-    }
     }
 
     ListView {
@@ -1024,15 +1039,8 @@ Kirigami.ScrollablePage {
         markReadIfVisible()
     }
 
-    footer: QQC2.Control {
-        padding: Kirigami.Units.smallSpacing
-        background: Rectangle {
-            color: Kirigami.Theme.backgroundColor
-            Kirigami.Separator {
-                anchors.top: parent.top
-                width: parent.width
-            }
-        }
+    footer: ComposerBox {
+        focused: composer.activeFocus
 
         contentItem: ColumnLayout {
             spacing: Kirigami.Units.smallSpacing
@@ -1243,6 +1251,7 @@ Kirigami.ScrollablePage {
 
                     QQC2.TextArea {
                         id: composer
+                        background: null
                         placeholderText: timeline.encrypted ? i18nc("@info:placeholder", "Send an encrypted message…")
                                                             : i18nc("@info:placeholder", "Send a message…")
                         wrapMode: TextEdit.Wrap
@@ -1328,20 +1337,17 @@ Kirigami.ScrollablePage {
                     QQC2.ToolTip.visible: hovered
                 }
 
-                QQC2.ToolButton {
-                    icon.name: "document-send"
-                    text: i18nc("@action:button", "Send")
-                    display: QQC2.AbstractButton.IconOnly
+                SendButton {
+                    Layout.alignment: Qt.AlignVCenter
                     enabled: composer.text.trim().length > 0
                     onClicked: page.send()
-                    QQC2.ToolTip.text: text
-                    QQC2.ToolTip.visible: hovered
                 }
             }
         }
     }
 
     Component.onCompleted: {
+        Style.slimScrollBar(page.contentItem)
         updateVisibleRoom()
         composer.forceActiveFocus()
     }
