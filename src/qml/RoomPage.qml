@@ -736,27 +736,10 @@ Kirigami.ScrollablePage {
         }
 
         header: Item {
-            // With BottomToTop the header sits at the bottom, under the newest message: who is
-            // typing shows there, on a line always kept for it, so nothing moves or is covered.
+            // With BottomToTop the header sits at the bottom, under the newest message: room always
+            // kept for the pill saying who is typing, so nothing moves or is covered.
             width: ListView.view.width
-            height: typingLabel.implicitHeight + Kirigami.Units.smallSpacing * 2
-            QQC2.Label {
-                id: typingLabel
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                anchors.leftMargin: Kirigami.Units.largeSpacing
-                anchors.rightMargin: Kirigami.Units.largeSpacing
-                text: timeline.typingText.length > 0 ? timeline.typingText : " "
-                font: Style.smallFont
-                opacity: timeline.typingText.length > 0 ? 0.7 : 0
-                elide: Text.ElideRight
-                Behavior on opacity {
-                    NumberAnimation {
-                        duration: Kirigami.Units.shortDuration
-                    }
-                }
-            }
+            height: composerBox.typingSpace
         }
 
         footer: Item {
@@ -1051,6 +1034,8 @@ Kirigami.ScrollablePage {
     }
 
     footer: ComposerBox {
+        id: composerBox
+        typingText: timeline.typingText
         focused: composer.activeFocus
         attached: list.stickToBottom && list.count > 0
 
