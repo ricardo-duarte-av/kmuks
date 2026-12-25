@@ -75,7 +75,7 @@ Kirigami.ScrollablePage {
                     }
                     QQC2.Label {
                         text: page.timeline.encrypted ? i18nc("@info", "End-to-end encrypted") : i18nc("@info", "Not encrypted")
-                        font: Kirigami.Theme.smallFont
+                        font: Style.smallFont
                     }
                 }
                 RowLayout {
@@ -93,7 +93,7 @@ Kirigami.ScrollablePage {
                         text: parent.bridge.channel ? i18nc("@info network, chat there", "Bridged to %1 (%2)", parent.bridge.network, parent.bridge.channel)
                                                     : i18nc("@info", "Bridged to %1", parent.bridge.network || "")
                         textFormat: Text.PlainText
-                        font: Kirigami.Theme.smallFont
+                        font: Style.smallFont
                     }
                 }
             }
@@ -169,7 +169,7 @@ Kirigami.ScrollablePage {
                 text: page.roomId
                 textFormat: Text.PlainText
                 elide: Text.ElideMiddle
-                font: Kirigami.Theme.smallFont
+                font: Style.smallFont
                 opacity: 0.7
             }
             QQC2.ToolButton {
@@ -271,14 +271,14 @@ Kirigami.ScrollablePage {
                         text: member.userId
                         textFormat: Text.PlainText
                         elide: Text.ElideRight
-                        font: Kirigami.Theme.smallFont
+                        font: Style.smallFont
                         opacity: 0.7
                     }
                 }
                 QQC2.Label {
                     visible: member.roleName.length > 0
                     text: member.roleName
-                    font: Kirigami.Theme.smallFont
+                    font: Style.smallFont
                     opacity: 0.7
                 }
             }

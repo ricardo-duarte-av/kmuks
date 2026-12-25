@@ -26,6 +26,8 @@ class AppSettings : public QObject
     Q_PROPERTY(int roomGrid READ roomGrid WRITE setRoomGrid NOTIFY roomGridChanged)
     /** How messages are drawn: "flat", or in "bubbles". */
     Q_PROPERTY(QString messageStyle READ messageStyle WRITE setMessageStyle NOTIFY messageStyleChanged)
+    /** How the room list marks unread rooms: with the "count" of messages, or a "dot". */
+    Q_PROPERTY(QString unreadStyle READ unreadStyle WRITE setUnreadStyle NOTIFY unreadStyleChanged)
 
 public:
     static AppSettings *instance();
@@ -45,6 +47,8 @@ public:
     void setRoomGrid(int size);
     QString messageStyle() const;
     void setMessageStyle(const QString &style);
+    QString unreadStyle() const;
+    void setUnreadStyle(const QString &style);
 
 Q_SIGNALS:
     void closeToTrayChanged();
@@ -52,11 +56,13 @@ Q_SIGNALS:
     void avatarScaleChanged();
     void roomGridChanged();
     void messageStyleChanged();
+    void unreadStyleChanged();
 
 private:
     AppSettings();
 
-    /** Kept: every message drawn asks for it. */
+    /** Kept: every message, or room, drawn asks for them. */
     QString m_messageStyle;
+    QString m_unreadStyle;
 };
 }

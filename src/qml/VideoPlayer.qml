@@ -135,7 +135,7 @@ Item {
         color: "white"
         style: Text.Outline
         styleColor: "black"
-        font: Kirigami.Theme.smallFont
+        font: Style.smallFont
     }
 
     // Controls over the bottom, while playing (not for GIFs).
@@ -179,7 +179,7 @@ Item {
             QQC2.Label {
                 text: player.timeText(media.position) + " / " + player.timeText(media.duration)
                 color: "white"
-                font: Kirigami.Theme.smallFont
+                font: Style.smallFont
             }
             QQC2.ToolButton {
                 icon.name: audio.muted ? "audio-volume-muted" : "audio-volume-high"

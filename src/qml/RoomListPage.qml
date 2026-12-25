@@ -84,6 +84,19 @@ Kirigami.Page {
     }
 
     padding: 0
+    // The rows' line heights: the desktop style's labels are taller than their text.
+    FontMetrics {
+        id: nameMetrics
+        font.family: Kirigami.Theme.defaultFont.family
+        font.pointSize: Kirigami.Theme.defaultFont.pointSize
+        font.bold: true
+    }
+    FontMetrics {
+        id: previewMetrics
+        font: Style.smallFont
+    }
+    readonly property real nameHeight: Math.ceil(nameMetrics.height)
+    readonly property real previewLineHeight: Math.ceil(previewMetrics.lineSpacing)
     // On its panel.
     background: null
 
@@ -300,6 +313,10 @@ Kirigami.Page {
                     readonly property bool quiet: isLowPriority && page.pref("mute_low_priority")
 
                     width: ListView.view.width
+                    // Every row as tall as one with two lines of preview; shorter ones are centred.
+                    height: topPadding + bottomPadding
+                            + Math.max(Math.round(Kirigami.Units.iconSizes.medium * AppSettings.avatarScale / 100),
+                                       page.nameHeight + 2 + (page.pref("room_list_preview") ? page.previewLineHeight * 2 : 0))
                     topPadding: Kirigami.Units.smallSpacing + 3
                     bottomPadding: topPadding
                     leftPadding: Style.rowInset + Kirigami.Units.largeSpacing
@@ -316,6 +333,9 @@ Kirigami.Page {
                     readonly property bool unread: (unreadMessages > 0 && !quiet) || unreadNotifications > 0 || markedUnread || isInvite
                     Accessible.selected: roomId === page.currentRoomId
                     Accessible.name: displayName
+                    Accessible.description: unreadHighlights > 0 ? i18ncp("@info", "%1 mention", "%1 mentions", unreadHighlights)
+                                          : badge.visible && badge.count > 0 ? i18ncp("@info", "%1 unread message", "%1 unread messages", badge.count)
+                                          : badge.visible ? i18nc("@info a room marked as unread", "Unread") : ""
                     Accessible.onPressAction: clicked()
                     onClicked: {
                         if (isInvite) {
@@ -373,13 +393,16 @@ Kirigami.Page {
 
                         ColumnLayout {
                             Layout.fillWidth: true
-                            spacing: 0
+                            Layout.fillHeight: false
+                            Layout.alignment: Qt.AlignVCenter
+                            spacing: 2
 
                             RowLayout {
                                 Layout.fillWidth: true
                                 spacing: Kirigami.Units.smallSpacing
                                 QQC2.Label {
                                     Layout.fillWidth: true
+                                    Layout.preferredHeight: page.nameHeight
                                     text: delegate.displayName
                                     elide: Text.ElideRight
                                     font.weight: delegate.unread ? Font.Bold : Font.Medium
@@ -388,8 +411,9 @@ Kirigami.Page {
                                 // When the last message came.
                                 QQC2.Label {
                                     visible: text.length > 0
+                                    Layout.preferredHeight: page.nameHeight
                                     text: page.listTime(delegate.timestamp)
-                                    font: Kirigami.Theme.smallFont
+                                    font: Style.smallFont
                                     color: delegate.unreadNotifications > 0 ? Kirigami.Theme.highlightColor : Kirigami.Theme.textColor
                                     opacity: delegate.unreadNotifications > 0 ? 1 : 0.6
                                 }
@@ -400,32 +424,51 @@ Kirigami.Page {
                                 spacing: Kirigami.Units.smallSpacing
                                 QQC2.Label {
                                     Layout.fillWidth: true
+                                    Layout.preferredHeight: page.previewLineHeight * (implicitWidth > width ? 2 : 1)
+                                    verticalAlignment: Text.AlignTop
                                     visible: delegate.isInvite || page.pref("room_list_preview")
                                     text: delegate.isInvite ? i18n("Invited by %1", delegate.preview)
-                                                            : (delegate.previewSender.length > 0 ? delegate.previewSender + ": " : "") + delegate.preview
+                                                            : (delegate.previewSender.length > 0 ? delegate.previewSender + ": " : "")
+                                                              + delegate.preview.replace(/\s+/g, " ")
                                     elide: Text.ElideRight
-                                    maximumLineCount: 1
+                                    wrapMode: Text.Wrap
+                                    maximumLineCount: 2
                                     textFormat: Text.PlainText
                                     opacity: delegate.unread ? 0.9 : 0.6
-                                    font: Kirigami.Theme.smallFont
+                                    font: Style.smallFont
                                 }
                                 Item {
                                     // Keeps the badge right when there's no preview.
                                     Layout.fillWidth: true
                                     visible: !(delegate.isInvite || page.pref("room_list_preview"))
                                 }
-                                QQC2.Label {
-                                    readonly property int count: delegate.unreadNotifications > 0 ? delegate.unreadNotifications : 0
-                                    visible: count > 0 || delegate.markedUnread
-                                    text: count > 0 ? count : ""
-                                    color: Kirigami.Theme.highlightedTextColor
-                                    horizontalAlignment: Text.AlignHCenter
-                                    leftPadding: Kirigami.Units.smallSpacing
-                                    rightPadding: Kirigami.Units.smallSpacing
-                                    Layout.minimumWidth: Kirigami.Units.gridUnit
-                                    background: Rectangle {
-                                        radius: height / 2
-                                        color: delegate.unreadHighlights > 0 ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.highlightColor
+                                // What is unread: how many messages, or only that there are some
+                                // (AppSettings.unreadStyle; a room marked unread has no number).
+                                // Red for a mention, the accent for a notification, else grey.
+                                Rectangle {
+                                    id: badge
+                                    readonly property int count: Math.max(delegate.unreadHighlights, delegate.unreadNotifications,
+                                                                          delegate.quiet ? 0 : delegate.unreadMessages)
+                                    readonly property bool numbered: count > 0 && AppSettings.unreadStyle === "count"
+                                    readonly property bool plain: delegate.unreadHighlights === 0 && delegate.unreadNotifications === 0
+                                                                  && !delegate.markedUnread
+                                    visible: !delegate.isInvite && (count > 0 || delegate.markedUnread)
+                                    readonly property real numberHeight: page.previewLineHeight + 2
+                                    readonly property real dotSize: Math.round(Kirigami.Units.gridUnit * 0.55)
+                                    Layout.preferredHeight: numbered ? numberHeight : dotSize
+                                    Layout.preferredWidth: numbered ? Math.max(numberHeight, Math.ceil(badgeLabel.implicitWidth) + Kirigami.Units.smallSpacing * 2) : dotSize
+                                    Layout.leftMargin: Kirigami.Units.smallSpacing
+                                    radius: height / 2
+                                    color: delegate.unreadHighlights > 0 ? Kirigami.Theme.negativeTextColor
+                                         : badge.plain ? Style.mix(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, badge.numbered ? 0.2 : 0.45)
+                                         : Kirigami.Theme.highlightColor
+                                    QQC2.Label {
+                                        id: badgeLabel
+                                        anchors.centerIn: parent
+                                        visible: badge.numbered
+                                        text: badge.count > 999 ? "999+" : badge.count
+                                        font: Style.smallFont
+                                        color: badge.plain ? Kirigami.Theme.textColor : Kirigami.Theme.highlightedTextColor
                                     }
                                 }
                             }
@@ -496,7 +539,7 @@ Kirigami.Page {
                             text: accountRow.account.userId + " · " + accountRow.account.serverUrl
                             textFormat: Text.PlainText
                             elide: Text.ElideRight
-                            font: Kirigami.Theme.smallFont
+                            font: Style.smallFont
                             opacity: 0.7
                         }
                     }

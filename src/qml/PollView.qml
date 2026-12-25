@@ -229,7 +229,7 @@ QQC2.Control {
                     }
                     return view.ownVote.length > 0 ? who : i18nc("@info", "%1 · vote to see the results", who)
                 }
-                font: Kirigami.Theme.smallFont
+                font: Style.smallFont
                 opacity: 0.7
                 wrapMode: Text.Wrap
             }

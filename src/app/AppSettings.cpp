@@ -20,6 +20,7 @@ KConfigGroup general()
 
 AppSettings::AppSettings()
     : m_messageStyle(general().readEntry("MessageStyle", QString()) == "bubbles"_L1 ? u"bubbles"_s : u"flat"_s)
+    , m_unreadStyle(general().readEntry("UnreadStyle", QString()) == "dot"_L1 ? u"dot"_s : u"count"_s)
 {
 }
 
@@ -112,5 +113,23 @@ void AppSettings::setMessageStyle(const QString &style)
     group.writeEntry("MessageStyle", known);
     group.sync();
     Q_EMIT messageStyleChanged();
+}
+
+QString AppSettings::unreadStyle() const
+{
+    return m_unreadStyle;
+}
+
+void AppSettings::setUnreadStyle(const QString &style)
+{
+    const QString known = style == "dot"_L1 ? u"dot"_s : u"count"_s;
+    if (known == m_unreadStyle) {
+        return;
+    }
+    m_unreadStyle = known;
+    KConfigGroup group = general();
+    group.writeEntry("UnreadStyle", known);
+    group.sync();
+    Q_EMIT unreadStyleChanged();
 }
 }

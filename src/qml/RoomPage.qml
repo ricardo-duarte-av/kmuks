@@ -416,7 +416,7 @@ Kirigami.ScrollablePage {
                         QQC2.Label {
                             Layout.fillWidth: true
                             text: i18ncp("@info", "%1 pinned message", "%1 pinned messages", pinBar.count)
-                            font: Kirigami.Theme.smallFont
+                            font: Style.smallFont
                             color: Kirigami.Theme.highlightColor
                         }
                         QQC2.Label {
@@ -737,7 +737,7 @@ Kirigami.ScrollablePage {
                 anchors.leftMargin: Kirigami.Units.largeSpacing
                 anchors.rightMargin: Kirigami.Units.largeSpacing
                 text: timeline.typingText.length > 0 ? timeline.typingText : " "
-                font: Kirigami.Theme.smallFont
+                font: Style.smallFont
                 opacity: timeline.typingText.length > 0 ? 0.7 : 0
                 elide: Text.ElideRight
                 Behavior on opacity {
@@ -1102,7 +1102,7 @@ Kirigami.ScrollablePage {
                 visible: page.account.transfers.uploading
                 QQC2.Label {
                     text: i18nc("@info", "Uploading…")
-                    font: Kirigami.Theme.smallFont
+                    font: Style.smallFont
                 }
                 QQC2.ProgressBar {
                     Layout.fillWidth: true

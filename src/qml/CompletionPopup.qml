@@ -147,7 +147,7 @@ QQC2.Popup {
                     text: row.subtitle
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
-                    font: Kirigami.Theme.smallFont
+                    font: Style.smallFont
                     opacity: 0.6
                     horizontalAlignment: Text.AlignRight
                 }

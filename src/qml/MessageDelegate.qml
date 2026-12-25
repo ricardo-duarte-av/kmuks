@@ -363,7 +363,7 @@ QQC2.Control {
             leftPadding: Kirigami.Units.smallSpacing
             anchors.verticalCenter: parent.verticalCenter
             text: "+" + (root.readBy.length - 3)
-            font: Kirigami.Theme.smallFont
+            font: Style.smallFont
             opacity: 0.7
         }
         HoverHandler {
@@ -444,14 +444,14 @@ QQC2.Control {
                             Layout.fillWidth: true
                             text: reader.modelData.userId
                             textFormat: Text.PlainText
-                            font: Kirigami.Theme.smallFont
+                            font: Style.smallFont
                             opacity: 0.7
                             elide: Text.ElideRight
                         }
                     }
                     QQC2.Label {
                         text: root.readTime(reader.modelData.timestamp)
-                        font: Kirigami.Theme.smallFont
+                        font: Style.smallFont
                         opacity: 0.7
                     }
                 }
@@ -469,7 +469,7 @@ QQC2.Control {
             Layout.bottomMargin: Kirigami.Units.smallSpacing
             visible: root.dayLabel.length > 0
             text: root.dayLabel
-            font: Kirigami.Theme.smallFont
+            font: Style.smallFont
             color: Style.mix(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, 0.75)
             leftPadding: Kirigami.Units.largeSpacing
             rightPadding: Kirigami.Units.largeSpacing
@@ -491,7 +491,7 @@ QQC2.Control {
             text: root.plainText
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
-            font: root.kind === "hidden" ? root.hiddenFont : Kirigami.Theme.smallFont
+            font: root.kind === "hidden" ? root.hiddenFont : Style.smallFont
             opacity: root.kind === "hidden" ? 0.5 : 0.7
         }
 
@@ -534,7 +534,7 @@ QQC2.Control {
                     y: root.bubblePadding + (root.isMedia ? 0 : Math.round(body.topPadding + bodyMetrics.ascent - hoverTime.baselineOffset))
                     visible: !root.showHeader && root.hovered
                     text: root.timeText
-                    font: Kirigami.Theme.smallFont
+                    font: Style.smallFont
                     opacity: 0.6
                 }
             }
@@ -587,13 +587,13 @@ QQC2.Control {
                         text: i18nc("@info a message sent on someone's behalf", "via %1", root.viaSender)
                         textFormat: Text.PlainText
                         elide: Text.ElideRight
-                        font: Kirigami.Theme.smallFont
+                        font: Style.smallFont
                         opacity: 0.6
                     }
                     QQC2.Label {
                         id: timeLabel
                         text: root.timeText
-                        font: Kirigami.Theme.smallFont
+                        font: Style.smallFont
                         opacity: 0.6
                     }
                 }
@@ -616,7 +616,7 @@ QQC2.Control {
                             + " · <a href=\"kmuks:redacted\">" + (root.viewingRedacted ? i18nc("@action:button", "Hide content") : i18nc("@action:button", "View content")) + "</a>"
                         textFormat: Text.StyledText
                         wrapMode: Text.Wrap
-                        font: Kirigami.Theme.smallFont
+                        font: Style.smallFont
                         color: root.viewingRedacted ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.disabledTextColor
                         linkColor: Kirigami.Theme.linkColor
                         onLinkActivated: root.timeline.viewRedacted(root.eventId, !root.viewingRedacted)
@@ -648,7 +648,7 @@ QQC2.Control {
                             textFormat: Text.PlainText
                             elide: Text.ElideRight
                             maximumLineCount: 1
-                            font: Kirigami.Theme.smallFont
+                            font: Style.smallFont
                             color: threadLine.hovered ? Kirigami.Theme.linkColor : Kirigami.Theme.disabledTextColor
                         }
                     }
@@ -692,7 +692,7 @@ QQC2.Control {
                                 Layout.fillWidth: true
                                 text: root.replyText
                                 textFormat: Text.PlainText
-                                font: Kirigami.Theme.smallFont
+                                font: Style.smallFont
                                 elide: Text.ElideRight
                                 maximumLineCount: 2
                                 wrapMode: Text.Wrap
@@ -782,7 +782,7 @@ QQC2.Control {
                                         visible: tile.isVideo && text.length > 0
                                         text: tile.modelData.duration
                                         color: "white"
-                                        font: Kirigami.Theme.smallFont
+                                        font: Style.smallFont
                                         style: Text.Outline
                                         styleColor: "black"
                                     }
@@ -1017,7 +1017,7 @@ QQC2.Control {
                                         }
                                         QQC2.Label {
                                             text: root.location ? "%1, %2".arg(root.location.latitude.toFixed(5)).arg(root.location.longitude.toFixed(5)) : ""
-                                            font: Kirigami.Theme.smallFont
+                                            font: Style.smallFont
                                             opacity: 0.7
                                         }
                                     }
@@ -1157,7 +1157,7 @@ QQC2.Control {
                                         Layout.fillWidth: true
                                         text: [root.duration, root.fileSize].filter(s => s.length > 0).join(" · ")
                                         visible: text.length > 0
-                                        font: Kirigami.Theme.smallFont
+                                        font: Style.smallFont
                                         opacity: 0.7
                                     }
                                 }
@@ -1403,7 +1403,7 @@ QQC2.Control {
                                     visible: pill.modelData.count > 1
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: pill.modelData.count
-                                    font: Kirigami.Theme.smallFont
+                                    font: Style.smallFont
                                 }
                             }
                         }
@@ -1420,7 +1420,7 @@ QQC2.Control {
                         source: root.sendState === "sending" ? "content-loading-symbolic" : "data-warning"
                     }
                     QQC2.Label {
-                        font: Kirigami.Theme.smallFont
+                        font: Style.smallFont
                         color: root.sendState === "sending" ? Kirigami.Theme.disabledTextColor : Kirigami.Theme.negativeTextColor
                         text: {
                             switch (root.sendState) {
@@ -1461,7 +1461,7 @@ QQC2.Control {
             QQC2.Label {
                 text: i18nc("@info", "New messages")
                 color: Kirigami.Theme.negativeTextColor
-                font: Kirigami.Theme.smallFont
+                font: Style.smallFont
             }
             Rectangle {
                 Layout.fillWidth: true

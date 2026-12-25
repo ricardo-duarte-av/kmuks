@@ -167,7 +167,7 @@ Kirigami.ScrollablePage {
                                i18ncp("@info", "%1 member", "%1 members", row.modelData.num_joined_members || 0)].filter(s => s).join(" · ")
                         textFormat: Text.PlainText
                         elide: Text.ElideRight
-                        font: Kirigami.Theme.smallFont
+                        font: Style.smallFont
                         opacity: 0.7
                     }
                     QQC2.Label {
@@ -178,7 +178,7 @@ Kirigami.ScrollablePage {
                         wrapMode: Text.Wrap
                         maximumLineCount: 2
                         elide: Text.ElideRight
-                        font: Kirigami.Theme.smallFont
+                        font: Style.smallFont
                     }
                 }
                 QQC2.Button {

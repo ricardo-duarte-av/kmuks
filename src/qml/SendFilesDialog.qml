@@ -106,7 +106,7 @@ Kirigami.Dialog {
                             text: preview.fileName
                             horizontalAlignment: Text.AlignHCenter
                             elide: Text.ElideMiddle
-                            font: Kirigami.Theme.smallFont
+                            font: Style.smallFont
                         }
                     }
                     QQC2.ToolButton {

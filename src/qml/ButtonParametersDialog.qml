@@ -116,7 +116,7 @@ Kirigami.Dialog {
                         return plain ? plain.body : ""
                     }
                     wrapMode: Text.Wrap
-                    font: Kirigami.Theme.smallFont
+                    font: Style.smallFont
                     opacity: 0.7
                 }
                 QQC2.Switch {

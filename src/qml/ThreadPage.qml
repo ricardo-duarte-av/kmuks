@@ -181,7 +181,7 @@ Kirigami.ScrollablePage {
                     text: page.replyTo ? i18nc("@info", "Replying to %1: %2", page.replyTo.senderName, page.replyTo.text) : ""
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
-                    font: Kirigami.Theme.smallFont
+                    font: Style.smallFont
                 }
                 QQC2.ToolButton {
                     icon.name: "dialog-cancel"

@@ -151,7 +151,7 @@ QQC2.Control {
         QQC2.Label {
             text: media.playbackState !== MediaPlayer.StoppedState ? player.timeText(media.position)
                 : [player.durationText, player.voice ? "" : player.fileSize].filter(s => s.length > 0).join(" · ")
-            font: Kirigami.Theme.smallFont
+            font: Style.smallFont
             opacity: 0.7
         }
     }

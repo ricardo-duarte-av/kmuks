@@ -164,7 +164,7 @@ Kirigami.ScrollablePage {
                         textFormat: Text.PlainText
                         elide: Text.ElideRight
                         maximumLineCount: 1
-                        font: Kirigami.Theme.smallFont
+                        font: Style.smallFont
                         opacity: 0.7
                     }
                 }

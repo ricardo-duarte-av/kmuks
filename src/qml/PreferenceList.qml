@@ -134,7 +134,7 @@ ColumnLayout {
                                     visible: text.length > 0
                                     text: row.modelData.description || ""
                                     wrapMode: Text.Wrap
-                                    font: Kirigami.Theme.smallFont
+                                    font: Style.smallFont
                                     color: Kirigami.Theme.disabledTextColor
                                 }
                                 QQC2.Label {
@@ -142,7 +142,7 @@ ColumnLayout {
                                     text: row.setHere ? i18nc("@info", "Set here")
                                         : row.source >= 0 ? i18nc("@info", "From %1", list.scopeNames[row.source])
                                         : i18nc("@info", "Default")
-                                    font: Kirigami.Theme.smallFont
+                                    font: Style.smallFont
                                     color: row.setHere ? Kirigami.Theme.positiveTextColor : Kirigami.Theme.disabledTextColor
                                 }
                             }

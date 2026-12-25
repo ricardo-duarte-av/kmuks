@@ -74,7 +74,7 @@ QQC2.AbstractButton {
                     text: card.preview.siteName
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
-                    font: Kirigami.Theme.smallFont
+                    font: Style.smallFont
                 }
                 QQC2.ToolButton {
                     visible: card.removable
@@ -102,7 +102,7 @@ QQC2.AbstractButton {
                 wrapMode: Text.Wrap
                 maximumLineCount: card.compact ? 1 : 3
                 elide: Text.ElideRight
-                font: Kirigami.Theme.smallFont
+                font: Style.smallFont
             }
         }
 

@@ -190,7 +190,7 @@ Kirigami.Page {
                             }
                             QQC2.Label {
                                 text: result.timeText
-                                font: Kirigami.Theme.smallFont
+                                font: Style.smallFont
                                 opacity: 0.7
                             }
                         }
@@ -200,7 +200,7 @@ Kirigami.Page {
                             text: result.roomName
                             textFormat: Text.PlainText
                             elide: Text.ElideRight
-                            font: Kirigami.Theme.smallFont
+                            font: Style.smallFont
                             opacity: 0.7
                         }
                         QQC2.Label {

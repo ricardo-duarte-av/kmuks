@@ -79,7 +79,7 @@ QQC2.Control {
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                     maximumLineCount: 1
-                    font: Kirigami.Theme.smallFont
+                    font: Style.smallFont
                     opacity: subtitleButton.hovered || subtitleButton.visualFocus ? 1 : 0.7
                 }
                 HoverHandler {

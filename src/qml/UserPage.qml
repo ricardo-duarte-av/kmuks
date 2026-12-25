@@ -332,7 +332,7 @@ Kirigami.ScrollablePage {
                     : (page.info.powerLevel || 0) >= 100 ? i18nc("@info", "Admin of this room")
                     : (page.info.powerLevel || 0) >= 50 ? i18nc("@info", "Moderator of this room")
                     : i18nc("@info", "Power level %1 in this room", page.info.powerLevel)
-                font: Kirigami.Theme.smallFont
+                font: Style.smallFont
                 opacity: 0.7
             }
             // Their status (m.status): an emoji and a few words.
@@ -387,7 +387,7 @@ Kirigami.ScrollablePage {
                         text: modelData.key
                         textFormat: Text.PlainText
                         wrapMode: Text.WrapAnywhere
-                        font: Kirigami.Theme.smallFont
+                        font: Style.smallFont
                         opacity: 0.7
                     }
                     QQC2.Label {
@@ -396,7 +396,7 @@ Kirigami.ScrollablePage {
                         textFormat: Text.PlainText
                         wrapMode: Text.WrapAnywhere
                         font.family: "monospace"
-                        font.pointSize: Kirigami.Theme.smallFont.pointSize
+                        font.pointSize: Style.smallFont.pointSize
                         maximumLineCount: 6
                         elide: Text.ElideRight
                     }

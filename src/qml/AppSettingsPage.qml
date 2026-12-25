@@ -84,6 +84,27 @@ FormCard.FormCardPage {
     }
 
     FormCard.FormHeader {
+        title: i18nc("@title:group", "Unread rooms")
+    }
+    FormCard.FormCard {
+        FormCard.FormRadioDelegate {
+            text: i18nc("@option:radio how unread rooms are marked", "Number of messages")
+            checked: AppSettings.unreadStyle === "count"
+            onToggled: if (checked) AppSettings.unreadStyle = "count"
+        }
+        FormCard.FormRadioDelegate {
+            text: i18nc("@option:radio how unread rooms are marked", "Dot")
+            checked: AppSettings.unreadStyle === "dot"
+            onToggled: if (checked) AppSettings.unreadStyle = "dot"
+        }
+        FormCard.FormTextDelegate {
+            text: i18nc("@info", "Red when you are mentioned, the accent colour for other notifications, grey otherwise.")
+            textItem.wrapMode: Text.WordWrap
+            textItem.font: Style.smallFont
+        }
+    }
+
+    FormCard.FormHeader {
         title: i18nc("@title:group", "Rooms side by side")
     }
     FormCard.FormCard {
@@ -104,7 +125,7 @@ FormCard.FormCardPage {
         FormCard.FormTextDelegate {
             text: i18nc("@info", "A room from the list opens in the selected pane (outlined); click a pane to select it. A small window shows fewer panes.")
             textItem.wrapMode: Text.WordWrap
-            textItem.font: Kirigami.Theme.smallFont
+            textItem.font: Style.smallFont
         }
     }
 

@@ -228,7 +228,7 @@ FormCard.FormCardPage {
                             Layout.fillWidth: true
                             visible: modelData.text !== modelData.type
                             text: modelData.type
-                            font: Kirigami.Theme.smallFont
+                            font: Style.smallFont
                             opacity: 0.7
                             elide: Text.ElideRight
                         }
@@ -300,7 +300,7 @@ FormCard.FormCardPage {
                             Layout.fillWidth: true
                             text: userRow.modelData
                             textFormat: Text.PlainText
-                            font: Kirigami.Theme.smallFont
+                            font: Style.smallFont
                             opacity: 0.7
                             elide: Text.ElideRight
                         }

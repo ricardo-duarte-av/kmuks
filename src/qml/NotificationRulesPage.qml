@@ -192,7 +192,7 @@ FormCard.FormCardPage {
                     visible: text.length > 0
                     text: ruleRow.detail
                     textFormat: Text.PlainText
-                    font: Kirigami.Theme.smallFont
+                    font: Style.smallFont
                     opacity: 0.7
                     elide: Text.ElideRight
                 }

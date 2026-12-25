@@ -22,6 +22,18 @@ QtObject {
     /** Every column's header, so they line up. */
     readonly property real headerHeight: Kirigami.Units.gridUnit * 3 + Kirigami.Units.smallSpacing
 
+    /**
+     * The scheme's small font, if it is one. Without KDE's platform theme (the AppImage) Qt makes
+     * one up, which can be larger than the normal font and of another family (Noto Sans Arabic, with
+     * lines twice as tall): then the normal font, smaller.
+     */
+    readonly property font smallFont: {
+        const small = Kirigami.Theme.smallFont
+        const normal = Kirigami.Theme.defaultFont
+        return small.family === normal.family && small.pointSize < normal.pointSize ? small
+             : Qt.font({ family: normal.family, pointSize: Math.max(6, normal.pointSize * 0.85) })
+    }
+
     /** People's names, by TimelineModel's senderColor; rooms' tints. */
     readonly property var senderColors: ["#e0457b", "#2e86de", "#20bf6b", "#a55eea", "#fa8231",
                                          "#0fb9b1", "#eb3b5a", "#3867d6", "#8854d0", "#f7b731"]

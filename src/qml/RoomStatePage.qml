@@ -117,7 +117,7 @@ Kirigami.ScrollablePage {
                     text: i18nc("@info state event sender, time", "%1 · %2", row.sender,
                                 Qt.formatDateTime(new Date(row.timestamp), Qt.locale().dateTimeFormat(Locale.ShortFormat)))
                     textFormat: Text.PlainText
-                    font: Kirigami.Theme.smallFont
+                    font: Style.smallFont
                     opacity: 0.7
                     elide: Text.ElideRight
                 }

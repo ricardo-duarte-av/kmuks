@@ -68,7 +68,7 @@ Kirigami.Dialog {
                     text: index === 0 ? i18nc("@info", "Original")
                                       : i18nc("@info edit number and time", "Edit %1 · %2", index,
                                               new Date(modelData.timestamp).toLocaleString(Qt.locale(), Locale.ShortFormat))
-                    font: Kirigami.Theme.smallFont
+                    font: Style.smallFont
                     opacity: 0.7
                 }
                 QQC2.Label {
