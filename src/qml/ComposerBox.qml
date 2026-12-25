@@ -29,26 +29,29 @@ QQC2.Control {
     bottomPadding: bottomInset + Kirigami.Units.smallSpacing
 
     background: Item {
-        // Only what rises above the box, and no wider than the panel.
+        // The box glows: light all around its outline, no further than the panel's edge, and a wider
+        // one rising from its top, narrower than the box so that it is gone before the corners.
         Item {
-            x: -box.leftInset
-            y: -height
-            width: box.width
-            height: Kirigami.Units.gridUnit * 2
-            clip: true
+            anchors.fill: parent
             opacity: box.attached ? 1 : 0
             visible: opacity > 0
             Behavior on opacity {
                 NumberAnimation { duration: Kirigami.Units.longDuration }
             }
             RectangularShadow {
-                x: box.leftInset
-                y: parent.height
-                width: surface.width
-                height: surface.height
+                readonly property real reach: Kirigami.Units.gridUnit * 1.5
+                x: reach
+                width: parent.width - reach * 2
+                height: Math.max(1, parent.height - reach)
                 radius: surface.radius
-                blur: Kirigami.Units.gridUnit * 1.5
-                color: Qt.alpha(Kirigami.Theme.highlightColor, 0.7)
+                blur: reach
+                color: Qt.alpha(Kirigami.Theme.highlightColor, 0.45)
+            }
+            RectangularShadow {
+                anchors.fill: parent
+                radius: surface.radius
+                blur: box.margin * 1.5
+                color: Qt.alpha(Kirigami.Theme.highlightColor, 0.75)
             }
         }
         // Placed from the box's top edge, so it goes along when the box grows (a reply, more lines).
