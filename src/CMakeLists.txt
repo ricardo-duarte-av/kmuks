@@ -77,6 +77,7 @@ qt_add_qml_module(kmuks
         qml/SlimScrollBar.qml
         qml/ComposerBox.qml
         qml/SendButton.qml
+        qml/ScrollDownButton.qml
         qml/SpacesBar.qml
         qml/SettingsPage.qml
         qml/CompletionPopup.qml

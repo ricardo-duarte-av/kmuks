@@ -95,6 +95,11 @@ Kirigami.ScrollablePage {
             threadRootId: page.rootEventId
         }
 
+        ScrollDownButton {
+            parent: list
+            list: parent
+        }
+
         // Newest at the bottom, as in the room.
         verticalLayoutDirection: ListView.BottomToTop
         reuseItems: true
@@ -166,6 +171,7 @@ Kirigami.ScrollablePage {
         // The side panel keeps clear of its corners itself.
         bottomInset: margin - Style.rowInset
         focused: composer.activeFocus
+        attached: list.stickToBottom && list.count > 0
         contentItem: ColumnLayout {
             spacing: Kirigami.Units.smallSpacing
 

@@ -91,6 +91,22 @@ QQC2.Popup {
         if ((event.text === " " || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && textArea.selectionStart === textArea.selectionEnd) {
             popup.replaceEmoticon(textArea.cursorPosition, false)
         }
+        // Tab never types a tab: it moves on to the next control. With Alt or Meta it is the window
+        // switcher's, and not ours even if it gets here.
+        const tab = event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab
+        if (tab && (event.modifiers & (Qt.AltModifier | Qt.MetaModifier))) {
+            event.accepted = true
+            return true
+        }
+        if (tab && !(popup.showing && event.key === Qt.Key_Tab)) {
+            const forward = event.key === Qt.Key_Tab
+            const next = textArea.nextItemInFocusChain(forward)
+            if (next) {
+                next.forceActiveFocus(forward ? Qt.TabFocusReason : Qt.BacktabFocusReason)
+            }
+            event.accepted = true
+            return true
+        }
         // Not popup.visible: that stays true while it fades out.
         if (!popup.showing) {
             return false

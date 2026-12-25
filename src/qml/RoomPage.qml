@@ -631,6 +631,16 @@ Kirigami.ScrollablePage {
             }
         }
 
+        ScrollDownButton {
+            parent: list
+            list: parent
+            onClicked: {
+                // Nor may a jump still loading older messages.
+                list.pendingJump = ""
+                list.pendingUnread = false
+            }
+        }
+
         // Newest at the bottom; new messages keep the view pinned there.
         verticalLayoutDirection: ListView.BottomToTop
         spacing: 0
@@ -1042,6 +1052,7 @@ Kirigami.ScrollablePage {
 
     footer: ComposerBox {
         focused: composer.activeFocus
+        attached: list.stickToBottom && list.count > 0
 
         contentItem: ColumnLayout {
             spacing: Kirigami.Units.smallSpacing
