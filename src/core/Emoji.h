@@ -6,6 +6,8 @@
 #include <QString>
 #include <QStringList>
 
+#include <optional>
+
 namespace kmuks
 {
 class AccountStore;
@@ -35,6 +37,20 @@ public:
 private:
     EmojiData();
 };
+
+/** An emoticon typed as text, such as ":)", and what it stands for. */
+struct Emoticon {
+    qsizetype start = 0;
+    qsizetype end = 0;
+    QString emoji;
+};
+
+/**
+ * The emoticon that ends at @p end in the message @p text, if there is one: a word of its own (so
+ * not in links or times), outside Markdown code, and not in a command (/me aside), whose
+ * arguments are the command's business.
+ */
+std::optional<Emoticon> emoticonBefore(const QString &text, qsizetype end);
 
 /** A custom emoji or sticker from an image pack (MSC2545). */
 struct PackImage {

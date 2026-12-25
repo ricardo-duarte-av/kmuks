@@ -28,6 +28,8 @@ class AppSettings : public QObject
     Q_PROPERTY(QString messageStyle READ messageStyle WRITE setMessageStyle NOTIFY messageStyleChanged)
     /** How the room list marks unread rooms: with the "count" of messages, or a "dot". */
     Q_PROPERTY(QString unreadStyle READ unreadStyle WRITE setUnreadStyle NOTIFY unreadStyleChanged)
+    /** Emoticons typed in a message (":)") become emoji. */
+    Q_PROPERTY(bool replaceEmoticons READ replaceEmoticons WRITE setReplaceEmoticons NOTIFY replaceEmoticonsChanged)
 
 public:
     static AppSettings *instance();
@@ -49,6 +51,8 @@ public:
     void setMessageStyle(const QString &style);
     QString unreadStyle() const;
     void setUnreadStyle(const QString &style);
+    bool replaceEmoticons() const;
+    void setReplaceEmoticons(bool on);
 
 Q_SIGNALS:
     void closeToTrayChanged();
@@ -57,6 +61,7 @@ Q_SIGNALS:
     void roomGridChanged();
     void messageStyleChanged();
     void unreadStyleChanged();
+    void replaceEmoticonsChanged();
 
 private:
     AppSettings();

@@ -39,8 +39,29 @@ QQC2.Popup {
         textArea.forceActiveFocus()
     }
 
+    /** Turns an emoticon (":)") ending at @p end into its emoji, if that is on (AppSettings). */
+    function replaceEmoticon(end) {
+        if (!AppSettings.replaceEmoticons) {
+            return
+        }
+        const found = popup.model.emoticonBefore(textArea.text, end)
+        if (found.emoji) {
+            textArea.remove(found.start, found.end)
+            textArea.insert(found.start, found.emoji)
+        }
+    }
+
+    /** The message is about to be sent: its last word may be an emoticon too. */
+    function finish() {
+        popup.replaceEmoticon(textArea.text.replace(/\s+$/, "").length)
+    }
+
     /** Returns true if the key was for the completion list. */
     function handleKey(event) {
+        // A word was finished. Before the space goes in, so that undoing brings the text back.
+        if ((event.text === " " || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && textArea.selectionStart === textArea.selectionEnd) {
+            popup.replaceEmoticon(textArea.cursorPosition)
+        }
         // Not popup.visible: that stays true while it fades out.
         if (!popup.showing) {
             return false

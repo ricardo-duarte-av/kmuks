@@ -81,6 +81,9 @@ public:
      */
     Q_INVOKABLE QVariantMap commandFor(const QString &text) const;
 
+    /** The emoticon (":)") ending at @p end in @p text: {start, end, emoji}, or empty if none does. */
+    Q_INVOKABLE QVariantMap emoticonBefore(const QString &text, int end) const;
+
 Q_SIGNALS:
     void accountChanged();
     void roomIdChanged();

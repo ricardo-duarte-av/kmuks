@@ -245,4 +245,59 @@ QString customEmojiMarkdown(const PackImage &image)
     escaped.replace(u"\\"_s, u"\\\\"_s).replace(u"\""_s, u"\\\""_s);
     return u"![:"_s + image.shortcode + u":]("_s + image.mxc + u" \"Emoji: "_s + escaped + u"\")"_s;
 }
+
+std::optional<Emoticon> emoticonBefore(const QString &text, qsizetype end)
+{
+    static const QHash<QString, QString> emoticons{
+        {u":)"_s, u"🙂"_s},    {u":-)"_s, u"🙂"_s},  {u"=)"_s, u"🙂"_s},
+        {u":D"_s, u"😄"_s},    {u":-D"_s, u"😄"_s},  {u"=D"_s, u"😄"_s},
+        {u"xD"_s, u"😆"_s},    {u"XD"_s, u"😆"_s},
+        {u";)"_s, u"😉"_s},    {u";-)"_s, u"😉"_s},
+        {u":("_s, u"🙁"_s},    {u":-("_s, u"🙁"_s},  {u"=("_s, u"🙁"_s},
+        {u":'("_s, u"😢"_s},   {u":'-("_s, u"😢"_s},
+        {u":')"_s, u"🥲"_s},   {u":'-)"_s, u"🥲"_s},
+        {u":P"_s, u"😛"_s},    {u":p"_s, u"😛"_s},   {u":-P"_s, u"😛"_s}, {u":-p"_s, u"😛"_s},
+        {u";P"_s, u"😜"_s},    {u";p"_s, u"😜"_s},
+        {u":O"_s, u"😮"_s},    {u":o"_s, u"😮"_s},   {u":-O"_s, u"😮"_s}, {u":-o"_s, u"😮"_s},
+        {u":/"_s, u"😕"_s},    {u":-/"_s, u"😕"_s},
+        {u":|"_s, u"😐"_s},    {u":-|"_s, u"😐"_s},
+        {u":*"_s, u"😘"_s},    {u":-*"_s, u"😘"_s},
+        {u">:("_s, u"😠"_s},   {u">:-("_s, u"😠"_s},
+        {u"O:)"_s, u"😇"_s},   {u"O:-)"_s, u"😇"_s},
+        {u"<3"_s, u"❤️"_s},     {u"</3"_s, u"💔"_s},
+    };
+
+    if (end <= 0 || end > text.size()) {
+        return std::nullopt;
+    }
+    if (text.startsWith(u'/') && !text.startsWith(u"/me "_s)) {
+        return std::nullopt;
+    }
+    qsizetype start = end;
+    while (start > 0 && !text[start - 1].isSpace()) {
+        --start;
+    }
+    const auto found = emoticons.constFind(text.mid(start, end - start));
+    if (found == emoticons.cend()) {
+        return std::nullopt;
+    }
+    // In code: after a run of backticks not closed yet by one as long.
+    qsizetype open = 0;
+    for (qsizetype i = 0; i < start;) {
+        qsizetype run = 0;
+        while (i + run < start && text[i + run] == u'`') {
+            ++run;
+        }
+        if (run > 0 && open == 0) {
+            open = run;
+        } else if (run > 0 && run == open) {
+            open = 0;
+        }
+        i += std::max<qsizetype>(run, 1);
+    }
+    if (open > 0) {
+        return std::nullopt;
+    }
+    return Emoticon{start, end, *found};
+}
 }

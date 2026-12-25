@@ -175,6 +175,33 @@ private Q_SLOTS:
         QCOMPARE(args->value(u"text"_s).toString(), u"remember the milk"_s);
     }
 
+    void emoticons_data()
+    {
+        QTest::addColumn<QString>("text");
+        QTest::addColumn<QString>("replaced");
+        // What the message becomes when its last word is looked at; unchanged if it is no emoticon.
+        QTest::newRow("alone") << u":)"_s << u"🙂"_s;
+        QTest::newRow("after text") << u"hello :("_s << u"hello 🙁"_s;
+        QTest::newRow("crying") << u"no :'("_s << u"no 😢"_s;
+        QTest::newRow("new line") << u"hello\n<3"_s << u"hello\n❤️"_s;
+        QTest::newRow("after closed code") << u"`a` :D"_s << u"`a` 😄"_s;
+        QTest::newRow("/me") << u"/me waves :)"_s << u"/me waves 🙂"_s;
+        for (const QString &same : {u"hello:)"_s, u"http:/"_s, u"(see :))"_s, u"at 16:3"_s, u"`a :)"_s, u"```\nx = :)"_s, u"``a ` :)"_s,
+                                    u"/topic :)"_s, u":) "_s, u""_s}) {
+            QTest::newRow(qPrintable(u"not: "_s + same)) << same << same;
+        }
+    }
+
+    void emoticons()
+    {
+        QFETCH(QString, text);
+        QFETCH(QString, replaced);
+        if (const auto found = emoticonBefore(text, text.size())) {
+            text.replace(found->start, found->end - found->start, found->emoji);
+        }
+        QCOMPARE(text, replaced);
+    }
+
     void emojiSearch()
     {
         const EmojiData &data = EmojiData::instance();

@@ -133,6 +133,7 @@ Kirigami.ScrollablePage {
     }
 
     function send() {
+        completionPopup.finish()
         const text = composer.text
         if (text.trim().length === 0) {
             return

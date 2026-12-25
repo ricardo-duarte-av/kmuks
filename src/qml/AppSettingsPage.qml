@@ -134,6 +134,13 @@ FormCard.FormCardPage {
     }
     FormCard.FormCard {
         FormCard.FormSwitchDelegate {
+            text: i18nc("@option:check", "Turn emoticons into emoji")
+            description: i18nc("@info", "Typing :) or :'( in a message gives 🙂 or 😢. Not in code.")
+            checked: AppSettings.replaceEmoticons
+            onToggled: AppSettings.replaceEmoticons = checked
+        }
+        FormCard.FormDelegateSeparator {}
+        FormCard.FormSwitchDelegate {
             text: i18nc("@option:check", "Keep running in the system tray")
             description: i18nc("@info", "Closing the window leaves kmuks running, so notifications keep coming.")
             checked: AppSettings.closeToTray

@@ -132,4 +132,20 @@ void AppSettings::setUnreadStyle(const QString &style)
     group.sync();
     Q_EMIT unreadStyleChanged();
 }
+
+bool AppSettings::replaceEmoticons() const
+{
+    return general().readEntry("ReplaceEmoticons", true);
+}
+
+void AppSettings::setReplaceEmoticons(bool on)
+{
+    if (on == replaceEmoticons()) {
+        return;
+    }
+    KConfigGroup group = general();
+    group.writeEntry("ReplaceEmoticons", on);
+    group.sync();
+    Q_EMIT replaceEmoticonsChanged();
+}
 }

@@ -434,4 +434,13 @@ QVariantMap CompletionModel::commandFor(const QString &text) const
         {u"arguments"_s, arguments ? arguments->toVariantMap() : QVariantMap()},
     };
 }
+
+QVariantMap CompletionModel::emoticonBefore(const QString &text, int end) const
+{
+    const auto found = kmuks::emoticonBefore(text, end);
+    if (!found) {
+        return {};
+    }
+    return {{u"start"_s, found->start}, {u"end"_s, found->end}, {u"emoji"_s, found->emoji}};
+}
 }
