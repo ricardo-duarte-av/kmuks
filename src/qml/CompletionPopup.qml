@@ -39,28 +39,57 @@ QQC2.Popup {
         textArea.forceActiveFocus()
     }
 
+    /** Emoticons turned into emoji in this message, as { start, text }, to notice them undone. */
+    property var replaced: []
+    /** Emoticons whose emoji was undone: left alone for the rest of this message. */
+    property var declined: []
+    property int lastLength: 0
+    property bool replacing: false
+
     /** Turns an emoticon (":)") ending at @p end into its emoji, if that is on (AppSettings). */
-    function replaceEmoticon(end) {
-        if (!AppSettings.replaceEmoticons) {
+    function replaceEmoticon(end, typing) {
+        if (!AppSettings.replaceEmoticons || popup.replacing) {
             return
         }
-        const found = popup.model.emoticonBefore(textArea.text, end)
-        if (found.emoji) {
-            textArea.remove(found.start, found.end)
-            textArea.insert(found.start, found.emoji)
+        popup.replacing = true
+        const done = popup.model.replaceEmoticon(textArea.textDocument, end, typing, popup.declined)
+        if (done.text) {
+            popup.replaced = popup.replaced.concat([done])
+        }
+        popup.lastLength = textArea.length
+        popup.replacing = false
+    }
+
+    /** The text changed: a character typed may complete an emoticon, undoing may bring one back. */
+    function watchEmoticons() {
+        if (popup.replacing) {
+            return
+        }
+        const grown = textArea.length - popup.lastLength
+        popup.lastLength = textArea.length
+        if (textArea.length === 0) {
+            // Sent, or started over. (Undoing past the start comes by here too: harmless.)
+            popup.replaced = []
+            popup.declined = []
+        } else if (textArea.canRedo) {
+            // Only undoing leaves something to redo.
+            const back = popup.replaced.filter(r => textArea.getText(r.start, r.start + r.text.length) === r.text)
+            popup.declined = popup.declined.concat(back.map(r => r.text))
+        } else if (grown === 1) {
+            popup.replaceEmoticon(textArea.cursorPosition, true)
         }
     }
 
     /** The message is about to be sent: its last word may be an emoticon too. */
     function finish() {
-        popup.replaceEmoticon(textArea.text.replace(/\s+$/, "").length)
+        popup.replaceEmoticon(textArea.text.replace(/\s+$/, "").length, false)
     }
 
     /** Returns true if the key was for the completion list. */
     function handleKey(event) {
-        // A word was finished. Before the space goes in, so that undoing brings the text back.
+        // A word was finished: also those that might have gone on (":p").
         if ((event.text === " " || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && textArea.selectionStart === textArea.selectionEnd) {
-            popup.replaceEmoticon(textArea.cursorPosition)
+            popup.replaceEmoticon(textArea.cursorPosition, false)
         }
         // Not popup.visible: that stays true while it fades out.
         if (!popup.showing) {
@@ -84,6 +113,7 @@ QQC2.Popup {
     Connections {
         target: popup.textArea
         function onTextChanged() {
+            popup.watchEmoticons()
             popup.dismissed = false
             popup.update()
         }

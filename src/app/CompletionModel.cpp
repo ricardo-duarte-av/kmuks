@@ -6,6 +6,8 @@
 #include "core/AccountStore.h"
 #include "core/Emoji.h"
 
+#include <QTextCursor>
+#include <QTextDocument>
 #include <QRegularExpression>
 
 #include <algorithm>
@@ -435,12 +437,27 @@ QVariantMap CompletionModel::commandFor(const QString &text) const
     };
 }
 
-QVariantMap CompletionModel::emoticonBefore(const QString &text, int end) const
+QVariantMap CompletionModel::replaceEmoticon(QQuickTextDocument *document, int end, bool typing, const QStringList &declined) const
 {
-    const auto found = kmuks::emoticonBefore(text, end);
-    if (!found) {
+    QTextDocument *doc = document ? document->textDocument() : nullptr;
+    if (!doc) {
         return {};
     }
-    return {{u"start"_s, found->start}, {u"end"_s, found->end}, {u"emoji"_s, found->emoji}};
+    const QString text = doc->toPlainText();
+    const auto found = emoticonBefore(text, end);
+    if (!found || (typing && found->mayContinue)) {
+        return {};
+    }
+    const QString typed = text.mid(found->start, found->end - found->start);
+    if (declined.contains(typed)) {
+        return {};
+    }
+    QTextCursor cursor(doc);
+    cursor.setPosition(int(found->start));
+    cursor.setPosition(int(found->end), QTextCursor::KeepAnchor);
+    // Before the change: it makes the text area report a new text at once.
+    const QVariantMap done{{u"start"_s, found->start}, {u"text"_s, typed}};
+    cursor.insertText(found->emoji);
+    return done;
 }
 }

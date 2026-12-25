@@ -5,6 +5,7 @@
 
 #include <QAbstractListModel>
 #include <QPointer>
+#include <QQuickTextDocument>
 #include <QQmlEngine>
 #include <QUrl>
 
@@ -81,8 +82,12 @@ public:
      */
     Q_INVOKABLE QVariantMap commandFor(const QString &text) const;
 
-    /** The emoticon (":)") ending at @p end in @p text: {start, end, emoji}, or empty if none does. */
-    Q_INVOKABLE QVariantMap emoticonBefore(const QString &text, int end) const;
+    /**
+     * Turns the emoticon (":)") ending at @p end in @p document into its emoji, as one step to
+     * undo; not one of @p declined, nor, while still @p typing, one that may become something
+     * longer. Returns what was there, {start, text}, or nothing if nothing was done.
+     */
+    Q_INVOKABLE QVariantMap replaceEmoticon(QQuickTextDocument *document, int end, bool typing, const QStringList &declined) const;
 
 Q_SIGNALS:
     void accountChanged();

@@ -202,6 +202,14 @@ private Q_SLOTS:
         QCOMPARE(text, replaced);
     }
 
+    void emoticonsThatMayContinue()
+    {
+        QVERIFY(emoticonBefore(u":p"_s, 2)->mayContinue);
+        QVERIFY(emoticonBefore(u"XD"_s, 2)->mayContinue);
+        QVERIFY(!emoticonBefore(u":)"_s, 2)->mayContinue);
+        QVERIFY(!emoticonBefore(u":P"_s, 2)->mayContinue);
+    }
+
     void emojiSearch()
     {
         const EmojiData &data = EmojiData::instance();

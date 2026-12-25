@@ -298,6 +298,7 @@ std::optional<Emoticon> emoticonBefore(const QString &text, qsizetype end)
     if (open > 0) {
         return std::nullopt;
     }
-    return Emoticon{start, end, *found};
+    static const QSet<QString> prefixes{u":p"_s, u":o"_s, u"xD"_s, u"XD"_s};
+    return Emoticon{start, end, *found, prefixes.contains(found.key())};
 }
 }

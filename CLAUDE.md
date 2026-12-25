@@ -50,7 +50,7 @@ host: build and test in the container.
 - Screenshots: KWin stops repainting covered windows, so screen captures go stale. Start kmuks
   with `KMUKS_DEV_GRAB=<dir>` and `touch <dir>/request`: it renders itself to `<dir>/window.png`.
   The same hook takes `<dir>/wheel` ("x y steps", scrolls), `<dir>/drag` ("x1 y1 x2 y2", also a click), `<dir>/rightclick` ("x y"),
-  `<dir>/type` (types into the focused item; `\n` Return, `\t` Tab, `\e` Escape, `\d` Down) and
+  `<dir>/type` (types into the focused item; `\n` Return, `\t` Tab, `\e` Escape, `\d` Down, `\z` Ctrl+Z) and
   `<dir>/sendfile` ("<room ID> <path>", sends a file without the file dialog; more paths, one per line,
   send one gallery; `voice:<path>` sends a voice message), `<dir>/open` ("<account index> <room ID> [event ID]", what opening a
   notification does) and `<dir>/hide` (hides the window, as closing it to the tray does). Dev runs (`KMUKS_DEV_GRAB` set) don't take the single-instance lock.

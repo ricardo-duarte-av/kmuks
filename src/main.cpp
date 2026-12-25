@@ -163,7 +163,7 @@ int main(int argc, char *argv[])
                 }
             }
             // <dir>/type: its text is typed into the focused item, one key at a time; "\n" is
-            // Return, "\t" Tab, "\e" Escape, "\d" Down.
+            // Return, "\t" Tab, "\e" Escape, "\d" Down, "\z" Ctrl+Z.
             QFile type(grabDir + u"/type"_s);
             if (type.open(QIODevice::ReadOnly)) {
                 const QString text = QString::fromUtf8(type.readAll());
@@ -179,6 +179,11 @@ int main(int argc, char *argv[])
                 for (qsizetype i = 0; i < text.size(); ++i) {
                     if (text[i] == u'\\' && i + 1 < text.size()) {
                         const QChar c = text[++i];
+                        if (c == u'z') {
+                            QKeyEvent undo(QEvent::KeyPress, Qt::Key_Z, Qt::ControlModifier, u"\x1a"_s);
+                            QCoreApplication::sendEvent(target, &undo);
+                            continue;
+                        }
                         key(c == u'n' ? Qt::Key_Return : c == u't' ? Qt::Key_Tab : c == u'e' ? Qt::Key_Escape : Qt::Key_Down, {});
                     } else {
                         const char16_t upper = text[i].toUpper().unicode();

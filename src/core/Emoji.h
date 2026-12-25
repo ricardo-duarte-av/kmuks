@@ -43,6 +43,8 @@ struct Emoticon {
     qsizetype start = 0;
     qsizetype end = 0;
     QString emoji;
+    /** May be the start of something longer: ":p" of ":pizza" (emoji completion), "XD" of "XDG". */
+    bool mayContinue = false;
 };
 
 /**
