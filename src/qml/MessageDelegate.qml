@@ -229,7 +229,7 @@ QQC2.Control {
 
     /**
      * Quoted text (blockquote) as tables of one cell, with room for the box and the bar drawn
-     * behind them (QuoteBoxes): Qt's rich text only indents quotes. The text is still selected
+     * behind them (TextBoxes): Qt's rich text only indents quotes. The text is still selected
      * along with the rest.
      */
     readonly property int quoteIndent: Kirigami.Units.largeSpacing + 5
@@ -265,6 +265,22 @@ QQC2.Control {
             }
         }
         return parts.join("")
+    }
+
+    /**
+     * Links to users and rooms (a.kmuks-pill, see Pills.h) in the text's colour, with room at both
+     * ends for the pill drawn behind them (TextBoxes).
+     */
+    readonly property int pillPadding: 5
+    readonly property bool hasPills: root.text.includes("class=\"kmuks-pill\"")
+    function markPills(html) {
+        const spaced = "style=\"letter-spacing: " + root.pillPadding + "px\""
+        return html.replace(/class="kmuks-pill"/g, "style=\"text-decoration: none; color: " + Kirigami.Theme.textColor + "\"")
+                   .replace(/class="kmuks-pill-(before|end)"/g, spaced)
+    }
+    /** Whether a pill's link is to the user of this account. */
+    function isOwnLink(link) {
+        return decodeURIComponent(link.split("?")[0]) === "matrix:u/" + root.account.userId.substring(1)
     }
 
     /**
@@ -1281,8 +1297,9 @@ QQC2.Control {
                         id: body
                         Layout.fillWidth: true
                         readonly property bool hasSpoilers: root.text.includes("class=\"hicli-spoiler\"")
+                        readonly property string pilledText: root.hasPills ? root.markPills(root.text) : root.text
+                        readonly property string quotedText: root.text.includes("<blockquote") ? root.markQuotes(pilledText) : pilledText
                         // Spoilers: the text in the colour of its background until clicked.
-                        readonly property string quotedText: root.text.includes("<blockquote") ? root.markQuotes(root.text) : root.text
                         readonly property string shownText: hasSpoilers ? root.markSpoilers(quotedText, root.spoilersShown) : quotedText
                         text: (root.kind === "emote" ? "* " + root.senderName.replace(/&/g, "&amp;").replace(/</g, "&lt;") + " " + shownText
                                                      : shownText)
@@ -1308,24 +1325,25 @@ QQC2.Control {
                                 applicationWindow().openLink(link)
                             }
                         }
-                        onContentSizeChanged: quotes.item?.look()
-                        onWidthChanged: quotes.item?.look()
+                        onContentSizeChanged: boxes.item?.look()
+                        onWidthChanged: boxes.item?.look()
                         // Behind the text.
                         Loader {
-                            id: quotes
+                            id: boxes
                             z: -1
-                            active: root.text.includes("<blockquote")
+                            active: root.hasPills || root.text.includes("<blockquote")
                             sourceComponent: Item {
                                 function look() {
-                                    quoteBoxes.update()
+                                    textBoxes.update()
                                 }
-                                QuoteBoxes {
-                                    id: quoteBoxes
+                                TextBoxes {
+                                    id: textBoxes
                                     document: body.textDocument
                                     indent: root.quoteIndent
+                                    pillPadding: root.pillPadding
                                 }
                                 Repeater {
-                                    model: quoteBoxes.boxes
+                                    model: textBoxes.boxes
                                     delegate: Rectangle {
                                         required property rect modelData
                                         x: modelData.x
@@ -1342,6 +1360,20 @@ QQC2.Control {
                                             radius: 1.5
                                             color: Kirigami.Theme.highlightColor
                                         }
+                                    }
+                                }
+                                // Over the quotes' boxes.
+                                Repeater {
+                                    model: textBoxes.pills
+                                    delegate: Rectangle {
+                                        required property var modelData
+                                        x: modelData.rect.x
+                                        y: modelData.rect.y
+                                        width: modelData.rect.width
+                                        height: modelData.rect.height
+                                        radius: height / 2
+                                        color: root.isOwnLink(modelData.link) ? Qt.alpha(Kirigami.Theme.highlightColor, 0.5)
+                                                                              : Qt.alpha(Kirigami.Theme.textColor, 0.14)
                                     }
                                 }
                             }

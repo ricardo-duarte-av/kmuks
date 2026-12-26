@@ -291,6 +291,8 @@ private:
     void updatePreferences(bool reloadIfNeeded);
     /** gomuks' HTML with its inline images (custom emoji) as Qt's rich text can show them. */
     QString inlineImages(const QString &html) const;
+    /** gomuks' HTML ready to show: inlineImages, and links to users and rooms as pills. */
+    QString richText(const QString &html) const;
     QList<Item> timelineItems(const QList<TimelineRow> &rows) const;
     QList<Item> frontItems() const;
     void refreshFront();

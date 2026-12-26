@@ -4,6 +4,7 @@
 #include "Account.h"
 #include "core/Blurhash.h"
 #include "core/Buttons.h"
+#include "core/Pills.h"
 #include "core/PowerLevels.h"
 #include "core/Preferences.h"
 #include "core/ExecClient.h"
@@ -675,6 +676,21 @@ QString TimelineModel::inlineImages(const QString &html) const
     return m_account->inlineImages(html, m_prefs.value(u"show_inline_images"_s, true).toBool());
 }
 
+QString TimelineModel::richText(const QString &html) const
+{
+    return inlineImages(markPills(html, [this](const MatrixUri &uri) -> QString {
+        if (uri.isUser()) {
+            return senderName(uri.identifier);
+        }
+        const QString roomId = m_account->resolveLink(uri.identifier).value(u"joinedRoomId"_s).toString();
+        const QString name = roomId.isEmpty() ? uri.isRoomAlias() ? uri.identifier : QString() : store()->roomDisplayName(roomId);
+        if (uri.eventId.isEmpty() || name.isEmpty()) {
+            return name;
+        }
+        return i18nc("@info a link to a message; %1 is a room's name", "Message in %1", name);
+    }));
+}
+
 void TimelineModel::updatePreferences(bool reloadIfNeeded)
 {
     Preferences *prefs = m_account ? m_account->preferences() : nullptr;
@@ -968,6 +984,8 @@ void TimelineModel::eventsUpdated(const QList<qint64> &rowIds)
             continue;
         }
         Q_EMIT dataChanged(index(i), index(i));
+        // Decrypted or edited: it may show others now.
+        fetchReplyTargets(i, 1);
     }
 }
 
@@ -1165,6 +1183,7 @@ void TimelineModel::fetchReplyTargets(int first, int count)
             }
         }
         const DisplayContent &display = content(m_items[i]);
+        users << unnamedMentions(display.html);
         for (const QString &target : {display.replyToEventId, isThreadMode() ? QString() : display.threadRootEventId}) {
             if (target.isEmpty()) {
                 continue;
@@ -1186,8 +1205,8 @@ void TimelineModel::refreshMembers(const QSet<QString> &userIds)
     if (!data) {
         return;
     }
-    // Only the rows that show one of them: as sender, member event target, replied-to sender
-    // or reader.
+    // Only the rows that show one of them: as sender, member event target, replied-to sender,
+    // mentioned or reader.
     for (int i = 0; i < m_items.size(); ++i) {
         const Item &item = m_items[i];
         if (item.source == Item::Queued) {
@@ -1198,6 +1217,12 @@ void TimelineModel::refreshMembers(const QSet<QString> &userIds)
             if (userIds.contains(event->sender) || (event->hasStateKey && userIds.contains(event->stateKey))) {
                 roles << SenderNameRole << SenderAvatarRole << TextRole;
             }
+        }
+        const QStringList mentioned = unnamedMentions(content(item).html);
+        if (!roles.contains(TextRole) && std::any_of(mentioned.cbegin(), mentioned.cend(), [&](const QString &user) {
+                return userIds.contains(user);
+            })) {
+            roles << TextRole;
         }
         const QString replyTo = content(item).replyToEventId;
         if (!replyTo.isEmpty()) {
@@ -1967,12 +1992,12 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
             if (display.caption.isEmpty()) {
                 return QString();
             }
-            return display.html.isEmpty() ? plainToRich(display.caption) : inlineImages(display.html);
+            return display.html.isEmpty() ? plainToRich(display.caption) : richText(display.html);
         default:
             break;
         }
         if (!display.html.isEmpty()) {
-            return inlineImages(display.html);
+            return richText(display.html);
         }
         return plainToRich(display.body);
     }

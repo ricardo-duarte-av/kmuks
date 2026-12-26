@@ -18,6 +18,7 @@ add_library(kmukscore STATIC
     core/VideoFrameGrabber.cpp
     core/Preferences.cpp
     core/MatrixUri.cpp
+    core/Pills.cpp
     core/BotCommands.cpp
     core/Emoji.cpp
     core/AudioWaveform.cpp
@@ -47,7 +48,7 @@ qt_add_qml_module(kmuks
         app/MediaImageProvider.cpp app/MediaImageProvider.h
         app/RoomListModel.cpp app/RoomListModel.h
         app/TimelineModel.cpp app/TimelineModel.h
-        app/QuoteBoxes.cpp app/QuoteBoxes.h
+        app/TextBoxes.cpp app/TextBoxes.h
         app/EventListModel.cpp app/EventListModel.h
         app/MovingListModel.cpp app/MovingListModel.h
         app/MediaTransfers.cpp app/MediaTransfers.h

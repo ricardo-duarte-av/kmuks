@@ -16,6 +16,7 @@ ecm_add_tests(
     SpaceOrderTest.cpp
     SvgHtmlTest.cpp
     SearchQueryTest.cpp
+    PillsTest.cpp
     LINK_LIBRARIES kmukscore Qt6::Gui Qt6::Test
 )
 
