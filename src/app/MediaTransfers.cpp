@@ -7,6 +7,7 @@
 #include "core/Outbox.h"
 #include "core/ServerUrl.h"
 #include "core/Thumbnail.h"
+#include "core/TimelineContent.h"
 #include "core/AudioWaveform.h"
 #include "core/VideoFrameGrabber.h"
 
@@ -410,14 +411,14 @@ QList<QUrl> MediaTransfers::clipboardFiles()
     return files;
 }
 
-void MediaTransfers::sendFiles(const QString &roomId, const QList<QUrl> &files, const QString &caption, bool gallery, const QString &replyToEventId)
+void MediaTransfers::sendFiles(const QString &roomId, const QList<QUrl> &files, const QString &caption, bool gallery, const QString &replyToEventId, bool spoiler)
 {
     if (files.isEmpty()) {
         return;
     }
     if (!gallery || files.size() == 1 || !canBeGallery(files)) {
         for (qsizetype i = 0; i < files.size(); ++i) {
-            sendFile(roomId, files[i], i == 0 ? caption : QString(), i == 0 ? replyToEventId : QString());
+            startSend(roomId, files[i], i == 0 ? caption : QString(), i == 0 ? replyToEventId : QString(), nullptr, 0, spoiler);
         }
         return;
     }
@@ -428,7 +429,7 @@ void MediaTransfers::sendFiles(const QString &roomId, const QList<QUrl> &files, 
     batch->items.resize(files.size());
     batch->remaining = int(files.size());
     for (qsizetype i = 0; i < files.size(); ++i) {
-        startSend(roomId, files[i], {}, {}, batch, int(i));
+        startSend(roomId, files[i], {}, {}, batch, int(i), spoiler);
     }
 }
 
@@ -442,7 +443,8 @@ QString MediaTransfers::startSend(const QString &roomId,
                                   const QString &caption,
                                   const QString &replyToEventId,
                                   const std::shared_ptr<Gallery> &gallery,
-                                  int galleryIndex)
+                                  int galleryIndex,
+                                  bool spoiler)
 {
     const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
     auto file = std::make_shared<QFile>(fileUrl.toLocalFile());
@@ -469,6 +471,7 @@ QString MediaTransfers::startSend(const QString &roomId,
     const QString path = file->fileName();
     const QString mime = QMimeDatabase().mimeTypeForFile(QFileInfo(*file)).name();
     send->video = mime.startsWith(u"video/"_s);
+    send->spoiler = spoiler && (send->video || mime.startsWith(u"image/"_s));
 
     m_transfers.insert(id, {nullptr, true, 0, file->size()});
     Q_EMIT uploadsChanged();
@@ -666,6 +669,9 @@ void MediaTransfers::sendWhenReady(const QString &id, const std::shared_ptr<Pend
 
 void MediaTransfers::enqueueSend(const QString &id, const std::shared_ptr<PendingSend> &send)
 {
+    if (send->spoiler) {
+        markAsSpoiler(send->content);
+    }
     if (send->gallery) {
         send->gallery->items[send->galleryIndex] = send->content;
         galleryItemDone(send->gallery);
@@ -717,6 +723,9 @@ void MediaTransfers::sendMessage(const QString &roomId, const QJsonObject &conte
         {u"text"_s, caption.trimmed()},
         {u"mentions"_s, QJsonObject{{u"user_ids"_s, QJsonArray()}, {u"room"_s, false}}},
     };
+    if (const QJsonObject extra = spoilerExtra(content); !extra.isEmpty()) {
+        params.insert(u"extra"_s, extra);
+    }
     if (!replyTo.isEmpty()) {
         params.insert(u"relates_to"_s, QJsonObject{{u"m.in_reply_to"_s, QJsonObject{{u"event_id"_s, replyTo}}}});
     }

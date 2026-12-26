@@ -97,8 +97,11 @@ public:
         ThumbnailUrlRole,
         BlurhashUrlRole,
         DurationRole,
-        /** A gallery's pictures and videos: [{kind, url, thumbnailUrl, blurhashUrl, width, height, mxc, encrypted, fileName, duration}]. */
+        /** A gallery's pictures and videos: [{kind, url, thumbnailUrl, blurhashUrl, width, height, mxc, encrypted, fileName, duration, warning, warningText}]. */
         GalleryRole,
+        /** Media hidden until asked for: MediaInfo's warning and warningText. */
+        MediaWarningRole,
+        MediaWarningTextRole,
         /** For audio: a voice message (MSC3245). */
         IsVoiceRole,
         /** For audio: the waveform, as levels from 0 to 1. */

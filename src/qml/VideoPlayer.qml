@@ -26,6 +26,9 @@ Item {
     property bool autoplay: false
     /** gomuks' show_media_previews: the thumbnail waits for a click if false. */
     property bool revealed: true
+    /** Why it is hidden (a spoiler, say): shown until revealed. */
+    property string warning: ""
+    signal revealRequested()
     property real maxWidth: Kirigami.Units.gridUnit * 20
 
     readonly property real aspect: mediaWidth > 0 && mediaHeight > 0 ? mediaHeight / mediaWidth : 9 / 16
@@ -34,12 +37,12 @@ Item {
 
     property string fetchId: ""
     property url localFile
-    property bool loading: fetchId.length > 0 && localFile.toString().length === 0
+    readonly property bool loading: fetchId.length > 0 && localFile.toString().length === 0
     property bool wantPlay: false
     property string error: ""
 
     function play() {
-        player.revealed = true
+        player.revealRequested()
         player.wantPlay = true
         if (player.localFile.toString().length > 0) {
             media.play()
@@ -48,7 +51,21 @@ Item {
         }
     }
 
-    Component.onCompleted: if (player.gifLike && player.autoplay && player.revealed) player.play()
+    function autoStart() {
+        if (player.gifLike && player.autoplay && player.revealed) {
+            player.play()
+        }
+    }
+    Component.onCompleted: player.autoStart()
+    // The list reuses its messages for others: nothing of the last video stays.
+    onMxcChanged: {
+        media.stop()
+        player.wantPlay = false
+        player.localFile = ""
+        player.fetchId = ""
+        player.error = ""
+        Qt.callLater(player.autoStart)
+    }
 
     Connections {
         target: player.account.transfers
@@ -120,6 +137,21 @@ Item {
         onClicked: player.play()
         QQC2.ToolTip.text: player.error.length > 0 ? player.error : text
         QQC2.ToolTip.visible: hovered
+    }
+    QQC2.Label {
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.margins: Kirigami.Units.largeSpacing
+        visible: !player.revealed && player.warning.length > 0
+        text: player.warning
+        textFormat: Text.PlainText
+        horizontalAlignment: Text.AlignHCenter
+        elide: Text.ElideRight
+        color: "white"
+        style: Text.Outline
+        styleColor: "black"
+        font.bold: true
     }
     QQC2.BusyIndicator {
         anchors.centerIn: parent

@@ -48,7 +48,21 @@ struct MediaInfo {
     QList<int> waveform;
     /** A video meant to play like a GIF: looping, without sound (fi.mau.gif, from bridges). */
     bool gifLike = false;
+    /**
+     * Hidden until asked for: "spoiler" (MSC4193 or MSC3725), "nsfw", "graphic" or "medical"
+     * (MSC3725's other warnings), and the sender's words for why, if any. Empty if not hidden.
+     */
+    QString warning;
+    QString warningText;
 };
+
+/** Marks a media message's @p content as a spoiler, as gomuks web does. */
+void markAsSpoiler(QJsonObject &content);
+/**
+ * What of media @p content must also go as send_message's "extra": gomuks drops from
+ * "base_content" the fields it doesn't know, a spoiler's among them, in a gallery's items too.
+ */
+QJsonObject spoilerExtra(const QJsonObject &content);
 
 /** An event resolved for display: edits applied, media and relations pulled out. */
 struct DisplayContent {

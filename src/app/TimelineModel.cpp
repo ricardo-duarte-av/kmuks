@@ -2175,6 +2175,10 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
         return content(item).media.mxc;
     case MediaEncryptedRole:
         return content(item).media.encrypted;
+    case MediaWarningRole:
+        return content(item).media.warning;
+    case MediaWarningTextRole:
+        return content(item).media.warningText;
     case BlurhashUrlRole: {
         const QString &hash = content(item).media.blurhash;
         return Blurhash::isValid(hash) ? QUrl(u"image://blurhash/"_s + QString::fromLatin1(hash.toLatin1().toHex())) : QUrl();
@@ -2304,6 +2308,8 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
                 {u"mxc"_s, media.mxc},
                 {u"encrypted"_s, media.encrypted},
                 {u"fileName"_s, media.fileName},
+                {u"warning"_s, media.warning},
+                {u"warningText"_s, media.warningText},
                 {u"duration"_s, seconds > 0 ? QStringLiteral("%1:%2").arg(seconds / 60).arg(seconds % 60, 2, 10, QLatin1Char('0')) : QString()},
             };
         }
@@ -2354,6 +2360,8 @@ QHash<int, QByteArray> TimelineModel::roleNames() const
         {BlurhashUrlRole, "blurhashUrl"},
         {DurationRole, "duration"},
         {GalleryRole, "gallery"},
+        {MediaWarningRole, "mediaWarning"},
+        {MediaWarningTextRole, "mediaWarningText"},
         {IsVoiceRole, "isVoice"},
         {WaveformRole, "waveform"},
         {IsGifRole, "isGif"},

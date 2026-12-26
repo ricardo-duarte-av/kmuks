@@ -63,8 +63,9 @@ public:
     /**
      * Sends @p files to @p roomId: as one gallery message (dm.filament.gallery, as gomuks web
      * does) if @p gallery, or one message each. The caption goes with the gallery, or the first.
+     * With @p spoiler, pictures and videos are hidden until asked for.
      */
-    Q_INVOKABLE void sendFiles(const QString &roomId, const QList<QUrl> &files, const QString &caption, bool gallery, const QString &replyToEventId = {});
+    Q_INVOKABLE void sendFiles(const QString &roomId, const QList<QUrl> &files, const QString &caption, bool gallery, const QString &replyToEventId = {}, bool spoiler = false);
     /**
      * Sends a recorded voice message: as audio marked as voice (MSC3245), with its duration and
      * waveform (gomuks adds them itself only if it has ffmpeg).
@@ -125,6 +126,7 @@ private:
         Thumbnail thumbnail;
         qint64 durationMs = 0;
         bool voice = false;
+        bool spoiler = false;
         QList<int> waveform;
     };
     /** Uploads @p device through gomuks; @p done gets gomuks' content, or an error (empty if cancelled). */
@@ -147,7 +149,8 @@ private:
                       const QString &caption,
                       const QString &replyToEventId,
                       const std::shared_ptr<Gallery> &gallery,
-                      int galleryIndex);
+                      int galleryIndex,
+                      bool spoiler = false);
     void galleryItemDone(const std::shared_ptr<Gallery> &gallery);
     void sendMessage(const QString &roomId, const QJsonObject &content, const QString &caption, const QString &replyTo);
     QString download(const QString &mxc, bool encrypted, const QString &path, bool openWhenDone);

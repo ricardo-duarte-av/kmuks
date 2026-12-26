@@ -25,6 +25,30 @@ const QSet<QString> &shownStateTypes()
     return types;
 }
 
+void readWarning(const QJsonObject &content, MediaInfo &media)
+{
+    const QJsonObject warning = content.value(u"town.robin.msc3725.content_warning"_s).toObject();
+    if (!warning.isEmpty()) {
+        const QString type = warning.value(u"type"_s).toString().section(u'.', -1);
+        media.warning = type == u"nsfw"_s || type == u"graphic"_s || type == u"medical"_s ? type : u"spoiler"_s;
+        media.warningText = warning.value(u"description"_s).toString();
+    }
+    for (const QString &key : {u"m.spoiler"_s, u"page.codeberg.everypizza.msc4193.spoiler"_s}) {
+        if (content.value(key).toBool()) {
+            if (media.warning.isEmpty()) {
+                media.warning = u"spoiler"_s;
+            }
+            if (const QString reason = content.value(key + u".reason"_s).toString(); !reason.isEmpty()) {
+                media.warningText = reason;
+            }
+        }
+    }
+    media.warningText = media.warningText.simplified();
+    if (media.warningText.size() > 80) {
+        media.warningText = media.warningText.left(79) + u'…';
+    }
+}
+
 void readMedia(const QJsonObject &content, MediaInfo &media)
 {
     if (content.contains(u"file"_s)) {
@@ -33,6 +57,7 @@ void readMedia(const QJsonObject &content, MediaInfo &media)
     } else {
         media.mxc = content.value(u"url"_s).toString();
     }
+    readWarning(content, media);
     const QJsonObject info = content.value(u"info"_s).toObject();
     media.width = info.value(u"w"_s).toInt();
     media.height = info.value(u"h"_s).toInt();
@@ -66,6 +91,32 @@ void readMedia(const QJsonObject &content, MediaInfo &media)
     }
     media.gifLike = info.value(u"fi.mau.gif"_s).toBool() || (info.value(u"fi.mau.loop"_s).toBool() && info.value(u"fi.mau.no_audio"_s).toBool());
 }
+}
+
+void markAsSpoiler(QJsonObject &content)
+{
+    content.insert(u"page.codeberg.everypizza.msc4193.spoiler"_s, true);
+    content.insert(u"town.robin.msc3725.content_warning"_s, QJsonObject{{u"type"_s, u"town.robin.msc3725.spoiler"_s}});
+}
+
+QJsonObject spoilerExtra(const QJsonObject &content)
+{
+    const auto marked = [](const QJsonObject &object) {
+        return object.contains(u"page.codeberg.everypizza.msc4193.spoiler"_s);
+    };
+    QJsonObject extra;
+    const QJsonArray items = content.value(u"items"_s).toArray();
+    const bool inItems = std::any_of(items.begin(), items.end(), [&marked](const QJsonValue &item) {
+        return marked(item.toObject());
+    });
+    if (inItems) {
+        extra.insert(u"items"_s, items);
+        extra.insert(u"itemtypes"_s, content.value(u"itemtypes"_s));
+    }
+    if (inItems || marked(content)) {
+        markAsSpoiler(extra);
+    }
+    return extra;
 }
 
 ItemKind kindOf(const QString &eventType, const QString &msgtype)
@@ -248,6 +299,17 @@ DisplayContent resolveContent(const RoomData &room, const Event &event)
         }
         // The caption is the message's own text (gomuks sends it as the body).
         out.caption = out.body;
+        {
+            // A warning on the message is one for all in it.
+            MediaInfo whole;
+            readWarning(content, whole);
+            for (MediaInfo &media : out.galleryItems) {
+                if (media.warning.isEmpty()) {
+                    media.warning = whole.warning;
+                    media.warningText = whole.warningText;
+                }
+            }
+        }
         if (out.galleryItems.isEmpty()) {
             out.kind = ItemKind::Text;
         } else {

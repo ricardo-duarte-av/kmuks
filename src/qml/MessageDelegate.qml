@@ -60,7 +60,25 @@ QQC2.Control {
     required property string viaSender
     /** Whether the reader has revealed this message's spoilers. */
     property bool spoilersShown: false
-    onEventIdChanged: spoilersShown = false
+    /** Whether the reader asked for this message's hidden media (spoilers, or previews turned off). */
+    property bool mediaShown: false
+    onEventIdChanged: {
+        spoilersShown = false
+        mediaShown = false
+    }
+    required property string mediaWarning
+    required property string mediaWarningText
+    readonly property bool showsPreviews: timeline.prefs.show_media_previews !== false
+
+    /** What to say over hidden media: the sender's reason, or the kind of warning. */
+    function warningLabel(warning, reason) {
+        return reason.length > 0 ? reason
+             : warning === "nsfw" ? i18nc("@info hidden picture or video", "Not safe for work")
+             : warning === "graphic" ? i18nc("@info hidden picture or video", "Graphic content")
+             : warning === "medical" ? i18nc("@info hidden picture or video", "Medical content")
+             : warning.length > 0 ? i18nc("@info hidden picture or video", "Spoiler")
+             : ""
+    }
 
     required property bool canEdit
     required property var readBy
@@ -764,7 +782,9 @@ QQC2.Control {
                             columnSpacing: 2
                             rowSpacing: 2
                             readonly property real tile: (maxWidth - (columns - 1) * columnSpacing) / columns
-                            property bool revealed: root.timeline.prefs.show_media_previews !== false
+                            // One spoiler hides them all: a click shows them all, too.
+                            readonly property var warned: root.gallery.find(item => item.warning.length > 0)
+                            readonly property bool revealed: root.mediaShown || (root.showsPreviews && !warned)
 
                             Repeater {
                                 model: galleryGrid.visible ? root.gallery : []
@@ -811,9 +831,11 @@ QQC2.Control {
                                         anchors.centerIn: parent
                                         visible: !galleryGrid.revealed
                                         icon.name: "view-visible"
-                                        text: i18nc("@action:button show pictures", "Show")
+                                        text: galleryGrid.warned ? root.warningLabel(galleryGrid.warned.warning, galleryGrid.warned.warningText).replace(/&/g, "&&")
+                                                                 : i18nc("@action:button show pictures", "Show")
+                                        width: Math.min(implicitWidth, parent.width - Kirigami.Units.smallSpacing * 2)
                                         display: galleryGrid.tile > Kirigami.Units.gridUnit * 6 ? QQC2.AbstractButton.TextBesideIcon : QQC2.AbstractButton.IconOnly
-                                        onClicked: galleryGrid.revealed = true
+                                        onClicked: root.mediaShown = true
                                     }
                                     QQC2.Label {
                                         anchors.right: parent.right
@@ -829,7 +851,7 @@ QQC2.Control {
                                     TapHandler {
                                         onTapped: {
                                             if (!galleryGrid.revealed) {
-                                                galleryGrid.revealed = true
+                                                root.mediaShown = true
                                             } else if (tile.isVideo) {
                                                 root.account.transfers.open(tile.modelData.mxc, tile.modelData.encrypted, tile.modelData.fileName)
                                             } else {
@@ -870,7 +892,8 @@ QQC2.Control {
                             readonly property real maxWidth: Math.min(root.kind === "sticker" ? Kirigami.Units.gridUnit * 10 : (root.timeline.prefs.max_image_width || 320),
                                                                       root.contentMaxWidth)
                             // gomuks' show_media_previews: if off, nothing loads until asked (stickers aside).
-                            property bool revealed: root.kind === "sticker" || root.timeline.prefs.show_media_previews !== false
+                            // Spoilers and other warnings wait for a click whatever the preference.
+                            readonly property bool revealed: root.mediaShown || (root.mediaWarning.length === 0 && (root.kind === "sticker" || root.showsPreviews))
                             readonly property real aspect: root.mediaWidth > 0 && root.mediaHeight > 0 ? root.mediaHeight / root.mediaWidth : 0.75
                             readonly property real wantedWidth: root.mediaWidth > 0 ? Math.min(root.mediaWidth, maxWidth) : maxWidth
                             readonly property real wantedHeight: Math.min(wantedWidth * aspect, maxWidth * 1.25)
@@ -885,8 +908,8 @@ QQC2.Control {
                             horizontalAlignment: Image.AlignLeft
                             asynchronous: true
                             Accessible.role: Accessible.Graphic
-                            Accessible.name: root.fileName
-                            Accessible.onPressAction: openViewer()
+                            Accessible.name: picture.revealed ? root.fileName : root.warningLabel(root.mediaWarning, root.mediaWarningText)
+                            Accessible.onPressAction: picture.revealed ? openViewer() : root.mediaShown = true
                             // Round corners, as RoundAvatar does it.
                             layer.enabled: root.kind === "image" && status === Image.Ready && GraphicsInfo.api !== GraphicsInfo.Software
                             layer.textureSize: Qt.size(width * Screen.devicePixelRatio, height * Screen.devicePixelRatio)
@@ -912,10 +935,10 @@ QQC2.Control {
                             }
 
                             TapHandler {
-                                enabled: root.kind === "image"
+                                enabled: root.kind === "image" || !picture.revealed
                                 onTapped: {
                                     if (!picture.revealed) {
-                                        picture.revealed = true
+                                        root.mediaShown = true
                                     } else if (root.isGif && !gif.playing) {
                                         gif.start()
                                     } else {
@@ -936,11 +959,18 @@ QQC2.Control {
                                     }
                                 }
                                 onWantedChanged: if (wanted) start()
+                                // The list reuses its messages for others: not with this one's GIF.
+                                readonly property string mxc: root.mediaMxc
+                                onMxcChanged: {
+                                    gif.source = ""
+                                    gif.fetchId = ""
+                                    Qt.callLater(() => { if (gif.wanted) gif.start() })
+                                }
                                 Component.onCompleted: if (wanted) start()
                                 anchors.fill: parent
                                 fillMode: Image.PreserveAspectFit
                                 horizontalAlignment: Image.AlignLeft
-                                visible: status === AnimatedImage.Ready
+                                visible: status === AnimatedImage.Ready && picture.revealed
                                 playing: status === AnimatedImage.Ready
                                 Connections {
                                     target: gif.fetchId.length > 0 ? root.account.transfers : null
@@ -993,8 +1023,10 @@ QQC2.Control {
                                     anchors.centerIn: parent
                                     visible: !picture.revealed
                                     icon.name: "view-visible"
-                                    text: i18nc("@action:button show a picture", "Show")
-                                    onClicked: picture.revealed = true
+                                    text: root.mediaWarning.length > 0 ? root.warningLabel(root.mediaWarning, root.mediaWarningText).replace(/&/g, "&&")
+                                                                       : i18nc("@action:button show a picture", "Show")
+                                    width: Math.min(implicitWidth, parent.width - Kirigami.Units.smallSpacing * 2)
+                                    onClicked: root.mediaShown = true
                                 }
                                 Kirigami.Icon {
                                     anchors.centerIn: parent
@@ -1110,7 +1142,9 @@ QQC2.Control {
                             durationText: root.duration
                             gifLike: root.isGif
                             autoplay: root.timeline.prefs.autoplay_gifs === true
-                            revealed: root.timeline.prefs.show_media_previews !== false
+                            revealed: root.mediaShown || (root.showsPreviews && root.mediaWarning.length === 0)
+                            warning: root.warningLabel(root.mediaWarning, root.mediaWarningText)
+                            onRevealRequested: root.mediaShown = true
                             maxWidth: Math.min(root.timeline.prefs.max_image_width || 320,
                                                root.contentMaxWidth)
                         }

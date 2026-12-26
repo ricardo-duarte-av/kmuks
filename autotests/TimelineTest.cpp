@@ -49,6 +49,7 @@ private Q_SLOTS:
     void editsReplacesContentKeepsReply();
     void whatIsShown();
     void encryptedMedia();
+    void mediaWarnings();
     void threadFallbackIsNotAReply();
     void plainCaptionKeepsLines();
 };
@@ -166,6 +167,35 @@ void TimelineTest::encryptedMedia()
     QVERIFY(content.media.thumbnailEncrypted);
     QCOMPARE(content.media.width, 640);
     QCOMPARE(content.media.fileName, u"cat.png"_s);
+}
+
+void TimelineTest::mediaWarnings()
+{
+    const auto media = [](QJsonObject content) {
+        content.insert(u"msgtype"_s, u"m.image"_s);
+        content.insert(u"url"_s, u"mxc://x/cat"_s);
+        const Event event = Event::fromJson({{u"rowid"_s, 1}, {u"type"_s, u"m.room.message"_s}, {u"content"_s, content}});
+        return resolveContent(RoomData(), event).media;
+    };
+    const QString spoiler = u"page.codeberg.everypizza.msc4193.spoiler"_s;
+    const QString warning = u"town.robin.msc3725.content_warning"_s;
+    QCOMPARE(media({}).warning, QString());
+    QCOMPARE(media({{spoiler, false}}).warning, QString());
+    QCOMPARE(media({{spoiler, true}}).warning, u"spoiler"_s);
+    QCOMPARE(media({{spoiler, true}, {spoiler + u".reason"_s, u" the\nending "_s}}).warningText, u"the ending"_s);
+    QCOMPARE(media({{warning, QJsonObject{{u"type"_s, u"town.robin.msc3725.spoiler"_s}}}}).warning, u"spoiler"_s);
+    const MediaInfo nsfw = media({{warning, QJsonObject{{u"type"_s, u"town.robin.msc3725.nsfw"_s}, {u"description"_s, u"why"_s}}}});
+    QCOMPARE(nsfw.warning, u"nsfw"_s);
+    QCOMPARE(nsfw.warningText, u"why"_s);
+    QJsonObject sent;
+    markAsSpoiler(sent);
+    QCOMPARE(media(sent).warning, u"spoiler"_s);
+    QCOMPARE(spoilerExtra(sent), sent);
+    QVERIFY(spoilerExtra({{u"body"_s, u"x"_s}}).isEmpty());
+    const QJsonArray items{sent, QJsonObject()};
+    const QJsonObject extra = spoilerExtra({{u"items"_s, items}, {u"itemtypes"_s, items}, {u"body"_s, u"x"_s}});
+    QCOMPARE(extra.value(u"items"_s).toArray(), items);
+    QVERIFY(extra.contains(spoiler) && !extra.contains(u"body"_s));
 }
 
 void TimelineTest::threadFallbackIsNotAReply()

@@ -52,6 +52,14 @@ QQC2.Control {
         }
     }
 
+    // The list reuses its messages for others: nothing of the last sound stays.
+    onMxcChanged: {
+        media.stop()
+        player.localFile = ""
+        player.fetchId = ""
+        player.error = ""
+    }
+
     MediaPlayer {
         id: media
         source: player.localFile

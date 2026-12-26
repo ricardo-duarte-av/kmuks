@@ -252,10 +252,12 @@ int main(int argc, char *argv[])
                     accounts.accounts().first()->transfers()->sendVoice(line.left(space), QUrl::fromLocalFile(line.mid(space + 7).trimmed()), 0, u"audio/ogg"_s);
                 } else if (space > 0 && !accounts.accounts().isEmpty()) {
                     QList<QUrl> files;
-                    for (const QString &path : line.mid(space + 1).split(u'\n', Qt::SkipEmptyParts)) {
+                    // "spoiler:<path>…": hidden until asked for.
+                    const bool spoiler = line.mid(space + 1).startsWith(u"spoiler:"_s);
+                    for (const QString &path : line.mid(space + (spoiler ? 9 : 1)).split(u'\n', Qt::SkipEmptyParts)) {
                         files << QUrl::fromLocalFile(path.trimmed());
                     }
-                    accounts.accounts().first()->transfers()->sendFiles(line.left(space), files, {}, true);
+                    accounts.accounts().first()->transfers()->sendFiles(line.left(space), files, {}, true, {}, spoiler);
                 }
             }
             if (QFile::remove(grabDir + u"/request"_s)) {

@@ -26,12 +26,14 @@ Kirigami.Dialog {
         dialog.replyTo = replyToEventId || ""
         caption.text = captionText || ""
         gallerySwitch.checked = true
+        spoilerSwitch.checked = false
         dialog.open()
         caption.forceActiveFocus()
     }
 
     function send() {
-        dialog.account.transfers.sendFiles(dialog.roomId, dialog.files, caption.text, dialog.galleryPossible && gallerySwitch.checked, dialog.replyTo)
+        dialog.account.transfers.sendFiles(dialog.roomId, dialog.files, caption.text, dialog.galleryPossible && gallerySwitch.checked, dialog.replyTo,
+                                           spoilerSwitch.visible && spoilerSwitch.checked)
         dialog.files = []
         dialog.close()
         dialog.sent()
@@ -133,6 +135,12 @@ Kirigami.Dialog {
             visible: dialog.galleryPossible
             text: i18nc("@option:check", "Send as one gallery")
             checked: true
+        }
+
+        QQC2.Switch {
+            id: spoilerSwitch
+            visible: dialog.files.some(file => /^(image|video)\//.test(dialog.account.transfers.mimeType(file)))
+            text: i18nc("@option:check pictures or videos hidden until clicked", "Hide as a spoiler")
         }
 
         QQC2.TextField {
