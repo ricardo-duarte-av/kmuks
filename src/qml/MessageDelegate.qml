@@ -268,14 +268,17 @@ QQC2.Control {
     }
 
     /**
-     * Links to users and rooms (a.kmuks-pill, see Pills.h) in the text's colour, with room at both
-     * ends for the pill drawn behind them (TextBoxes).
+     * Links to users and rooms (a.kmuks-pill, see Pills.h) in a colour that reads on their pill,
+     * with room at both ends for it: it is drawn behind them (TextBoxes).
      */
     readonly property int pillPadding: 5
     readonly property bool hasPills: root.text.includes("class=\"kmuks-pill\"")
     function markPills(html) {
         const spaced = "style=\"letter-spacing: " + root.pillPadding + "px\""
-        return html.replace(/class="kmuks-pill"/g, "style=\"text-decoration: none; color: " + Kirigami.Theme.textColor + "\"")
+        return html.replace(/class="kmuks-pill" href="([^"]*)"/g, (match, href) => {
+                       const link = href.replace(/&#(\d+);/g, (m, code) => String.fromCodePoint(code)).replace(/&amp;/g, "&")
+                       return "style=\"text-decoration: none; color: " + Style.textOn(Style.colorFor(root.linkedId(link))) + "\" href=\"" + href + "\""
+                   })
                    .replace(/class="kmuks-pill-(before|end)"/g, spaced)
     }
     /** The user or room a pill's link is to: rooms by ID if known, for the same colour as elsewhere. */
@@ -1375,10 +1378,9 @@ QQC2.Control {
                                         radius: height / 2
                                         // In the colour of the user's name; this account's user stands out.
                                         readonly property string linkedId: root.linkedId(modelData.link)
-                                        readonly property color tint: Style.colorFor(linkedId)
-                                        color: Qt.alpha(tint, 0.35)
+                                        color: Style.colorFor(linkedId)
                                         border.width: linkedId === root.account.userId ? 1 : 0
-                                        border.color: tint
+                                        border.color: Kirigami.Theme.textColor
                                     }
                                 }
                             }

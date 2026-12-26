@@ -64,6 +64,15 @@ QtObject {
         return Kirigami.ColorUtils.linearInterpolation(base, other, amount)
     }
 
+    /** White or black, whichever reads on @p background (one of senderColors, say). */
+    function textOn(background) {
+        const linear = c => c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)
+        const color = Qt.color(background)
+        const luminance = 0.2126 * linear(color.r) + 0.7152 * linear(color.g) + 0.0722 * linear(color.b)
+        // White down to a contrast of 3:1: it looks better on strong colours.
+        return luminance < 0.3 ? "#ffffff" : "#000000"
+    }
+
     /** Always the same colour for the same @p id. */
     function colorFor(id) {
         let sum = 0
