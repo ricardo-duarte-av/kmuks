@@ -47,6 +47,7 @@ qt_add_qml_module(kmuks
         app/MediaImageProvider.cpp app/MediaImageProvider.h
         app/RoomListModel.cpp app/RoomListModel.h
         app/TimelineModel.cpp app/TimelineModel.h
+        app/QuoteBoxes.cpp app/QuoteBoxes.h
         app/EventListModel.cpp app/EventListModel.h
         app/MovingListModel.cpp app/MovingListModel.h
         app/MediaTransfers.cpp app/MediaTransfers.h

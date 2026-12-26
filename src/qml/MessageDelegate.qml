@@ -210,6 +210,46 @@ QQC2.Control {
     }
 
     /**
+     * Quoted text (blockquote) as tables of one cell, with room for the box and the bar drawn
+     * behind them (QuoteBoxes): Qt's rich text only indents quotes. The text is still selected
+     * along with the rest.
+     */
+    readonly property int quoteIndent: Kirigami.Units.largeSpacing + 5
+    function markQuotes(html) {
+        const text = Kirigami.Theme.textColor
+        const rgba = alpha => "rgba(%1,%2,%3,%4)".arg(Math.round(text.r * 255)).arg(Math.round(text.g * 255)).arg(Math.round(text.b * 255)).arg(alpha)
+        const opening = "<table cellspacing=\"0\" cellpadding=\"0\" style=\"margin-top: 4px; margin-bottom: 4px\"><tr><td style=\"color: "
+                      + rgba(0.8) + "; padding-top: 4px; padding-bottom: 4px; padding-left: " + root.quoteIndent
+                      + "px; padding-right: " + Kirigami.Units.largeSpacing + "px\">"
+        const parts = html.split(/(<\/?blockquote[^>]*>)/)
+        let depth = 0
+        // Right after an edge of a quote.
+        let atEdge = false
+        for (let i = 0; i < parts.length; ++i) {
+            if (parts[i].startsWith("<blockquote")) {
+                ++depth
+                atEdge = true
+                parts[i] = opening
+            } else if (parts[i].startsWith("</blockquote")) {
+                --depth
+                atEdge = true
+                parts[i] = "</td></tr></table>"
+            } else {
+                // Paragraphs apart from each other, not from the edges.
+                parts[i] = parts[i].replace(/<p>/g, () => {
+                    if (depth === 0 && !atEdge) {
+                        return "<p>"
+                    }
+                    const top = !atEdge ? 8 : depth === 0 ? 2 : 0
+                    atEdge = false
+                    return "<p style=\"margin-top: " + top + "px; margin-bottom: 0px\">"
+                })
+            }
+        }
+        return parts.join("")
+    }
+
+    /**
      * gomuks' spoilers (span.hicli-spoiler) as links that reveal them, in the colour of their
      * background until then; the reason (span.spoiler-reason) small and grey.
      */
@@ -1208,7 +1248,8 @@ QQC2.Control {
                         Layout.fillWidth: true
                         readonly property bool hasSpoilers: root.text.includes("class=\"hicli-spoiler\"")
                         // Spoilers: the text in the colour of its background until clicked.
-                        readonly property string shownText: hasSpoilers ? root.markSpoilers(root.text, root.spoilersShown) : root.text
+                        readonly property string quotedText: root.text.includes("<blockquote") ? root.markQuotes(root.text) : root.text
+                        readonly property string shownText: hasSpoilers ? root.markSpoilers(quotedText, root.spoilersShown) : quotedText
                         text: (root.kind === "emote" ? "* " + root.senderName.replace(/&/g, "&amp;").replace(/</g, "&lt;") + " " + shownText
                                                      : shownText)
                               + (root.edited ? " <a href=\"kmuks:edits\" style=\"color: " + Kirigami.Theme.disabledTextColor
@@ -1231,6 +1272,44 @@ QQC2.Control {
                                 root.openEditHistory()
                             } else {
                                 applicationWindow().openLink(link)
+                            }
+                        }
+                        onContentSizeChanged: quotes.item?.look()
+                        onWidthChanged: quotes.item?.look()
+                        // Behind the text.
+                        Loader {
+                            id: quotes
+                            z: -1
+                            active: root.text.includes("<blockquote")
+                            sourceComponent: Item {
+                                function look() {
+                                    quoteBoxes.update()
+                                }
+                                QuoteBoxes {
+                                    id: quoteBoxes
+                                    document: body.textDocument
+                                    indent: root.quoteIndent
+                                }
+                                Repeater {
+                                    model: quoteBoxes.boxes
+                                    delegate: Rectangle {
+                                        required property rect modelData
+                                        x: modelData.x
+                                        y: modelData.y
+                                        width: modelData.width
+                                        height: modelData.height
+                                        radius: Style.rowRadius
+                                        color: Qt.alpha(Kirigami.Theme.textColor, 0.06)
+                                        Rectangle {
+                                            x: 4
+                                            y: 4
+                                            width: 3
+                                            height: parent.height - 8
+                                            radius: 1.5
+                                            color: Kirigami.Theme.highlightColor
+                                        }
+                                    }
+                                }
                             }
                         }
                         HoverHandler {
