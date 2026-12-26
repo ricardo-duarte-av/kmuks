@@ -278,9 +278,10 @@ QQC2.Control {
         return html.replace(/class="kmuks-pill"/g, "style=\"text-decoration: none; color: " + Kirigami.Theme.textColor + "\"")
                    .replace(/class="kmuks-pill-(before|end)"/g, spaced)
     }
-    /** Whether a pill's link is to the user of this account. */
-    function isOwnLink(link) {
-        return decodeURIComponent(link.split("?")[0]) === "matrix:u/" + root.account.userId.substring(1)
+    /** The user or room a pill's link is to: rooms by ID if known, for the same colour as elsewhere. */
+    function linkedId(link) {
+        const target = root.account.resolveLink(link)
+        return target.joinedRoomId || target.identifier || ""
     }
 
     /**
@@ -1372,8 +1373,12 @@ QQC2.Control {
                                         width: modelData.rect.width
                                         height: modelData.rect.height
                                         radius: height / 2
-                                        color: root.isOwnLink(modelData.link) ? Qt.alpha(Kirigami.Theme.highlightColor, 0.5)
-                                                                              : Qt.alpha(Kirigami.Theme.textColor, 0.14)
+                                        // In the colour of the user's name; this account's user stands out.
+                                        readonly property string linkedId: root.linkedId(modelData.link)
+                                        readonly property color tint: Style.colorFor(linkedId)
+                                        color: Qt.alpha(tint, 0.35)
+                                        border.width: linkedId === root.account.userId ? 1 : 0
+                                        border.color: tint
                                     }
                                 }
                             }
