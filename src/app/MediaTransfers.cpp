@@ -416,7 +416,7 @@ void MediaTransfers::sendFiles(const QString &roomId, const QList<QUrl> &files, 
     if (files.isEmpty()) {
         return;
     }
-    if (!gallery || files.size() == 1 || !canBeGallery(files)) {
+    if (!gallery || spoiler || files.size() == 1 || !canBeGallery(files)) {
         for (qsizetype i = 0; i < files.size(); ++i) {
             startSend(roomId, files[i], i == 0 ? caption : QString(), i == 0 ? replyToEventId : QString(), nullptr, 0, spoiler);
         }

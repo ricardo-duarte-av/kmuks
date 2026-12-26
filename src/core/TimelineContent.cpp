@@ -101,19 +101,8 @@ void markAsSpoiler(QJsonObject &content)
 
 QJsonObject spoilerExtra(const QJsonObject &content)
 {
-    const auto marked = [](const QJsonObject &object) {
-        return object.contains(u"page.codeberg.everypizza.msc4193.spoiler"_s);
-    };
     QJsonObject extra;
-    const QJsonArray items = content.value(u"items"_s).toArray();
-    const bool inItems = std::any_of(items.begin(), items.end(), [&marked](const QJsonValue &item) {
-        return marked(item.toObject());
-    });
-    if (inItems) {
-        extra.insert(u"items"_s, items);
-        extra.insert(u"itemtypes"_s, content.value(u"itemtypes"_s));
-    }
-    if (inItems || marked(content)) {
+    if (content.contains(u"page.codeberg.everypizza.msc4193.spoiler"_s)) {
         markAsSpoiler(extra);
     }
     return extra;

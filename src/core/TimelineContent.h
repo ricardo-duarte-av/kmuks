@@ -60,7 +60,7 @@ struct MediaInfo {
 void markAsSpoiler(QJsonObject &content);
 /**
  * What of media @p content must also go as send_message's "extra": gomuks drops from
- * "base_content" the fields it doesn't know, a spoiler's among them, in a gallery's items too.
+ * "base_content" the fields it doesn't know, a spoiler's among them.
  */
 QJsonObject spoilerExtra(const QJsonObject &content);
 

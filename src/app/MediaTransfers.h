@@ -63,7 +63,8 @@ public:
     /**
      * Sends @p files to @p roomId: as one gallery message (dm.filament.gallery, as gomuks web
      * does) if @p gallery, or one message each. The caption goes with the gallery, or the first.
-     * With @p spoiler, pictures and videos are hidden until asked for.
+     * With @p spoiler, pictures and videos are hidden until asked for, and go one message each:
+     * gomuks drops the mark from a gallery's items, and other clients would show them.
      */
     Q_INVOKABLE void sendFiles(const QString &roomId, const QList<QUrl> &files, const QString &caption, bool gallery, const QString &replyToEventId = {}, bool spoiler = false);
     /**

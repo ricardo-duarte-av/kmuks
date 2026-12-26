@@ -192,10 +192,6 @@ void TimelineTest::mediaWarnings()
     QCOMPARE(media(sent).warning, u"spoiler"_s);
     QCOMPARE(spoilerExtra(sent), sent);
     QVERIFY(spoilerExtra({{u"body"_s, u"x"_s}}).isEmpty());
-    const QJsonArray items{sent, QJsonObject()};
-    const QJsonObject extra = spoilerExtra({{u"items"_s, items}, {u"itemtypes"_s, items}, {u"body"_s, u"x"_s}});
-    QCOMPARE(extra.value(u"items"_s).toArray(), items);
-    QVERIFY(extra.contains(spoiler) && !extra.contains(u"body"_s));
 }
 
 void TimelineTest::threadFallbackIsNotAReply()

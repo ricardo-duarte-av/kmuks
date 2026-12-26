@@ -20,6 +20,7 @@ Kirigami.Dialog {
     signal sent()
 
     readonly property bool galleryPossible: files.length > 1 && dialog.account.transfers.canBeGallery(files)
+    readonly property bool asGallery: galleryPossible && gallerySwitch.checked && !spoilerSwitch.checked
 
     function openWith(urls, replyToEventId, captionText) {
         dialog.files = Array.from(urls)
@@ -32,7 +33,7 @@ Kirigami.Dialog {
     }
 
     function send() {
-        dialog.account.transfers.sendFiles(dialog.roomId, dialog.files, caption.text, dialog.galleryPossible && gallerySwitch.checked, dialog.replyTo,
+        dialog.account.transfers.sendFiles(dialog.roomId, dialog.files, caption.text, dialog.asGallery, dialog.replyTo,
                                            spoilerSwitch.visible && spoilerSwitch.checked)
         dialog.files = []
         dialog.close()
@@ -133,6 +134,8 @@ Kirigami.Dialog {
         QQC2.Switch {
             id: gallerySwitch
             visible: dialog.galleryPossible
+            // Spoilers go one message each: see MediaTransfers::sendFiles.
+            enabled: !spoilerSwitch.checked
             text: i18nc("@option:check", "Send as one gallery")
             checked: true
         }
@@ -146,7 +149,7 @@ Kirigami.Dialog {
         QQC2.TextField {
             id: caption
             Layout.fillWidth: true
-            placeholderText: dialog.galleryPossible && gallerySwitch.checked
+            placeholderText: dialog.asGallery
                              ? i18nc("@info:placeholder", "Caption for the gallery (optional)")
                              : i18nc("@info:placeholder", "Caption (optional)")
             Accessible.name: i18nc("@label", "Caption")
