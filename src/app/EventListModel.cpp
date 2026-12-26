@@ -4,6 +4,7 @@
 #include "Account.h"
 #include "core/AccountStore.h"
 #include "core/ExecClient.h"
+#include "core/SearchQuery.h"
 #include "core/TimelineContent.h"
 
 #include <KLocalizedString>
@@ -12,6 +13,9 @@
 #include <QJsonArray>
 #include <QLocale>
 #include <QTimer>
+
+#include <algorithm>
+#include <memory>
 
 using namespace Qt::StringLiterals;
 
@@ -114,6 +118,7 @@ void EventListModel::reload()
     Q_EMIT countChanged();
     m_nextBatch.clear();
     m_oldest = 0;
+    m_literalBefore = 0;
     m_error.clear();
     m_loading = false;
     m_hasMore = m_account && (m_mode == Mentions || !m_query.trimmed().isEmpty());
@@ -136,8 +141,21 @@ void EventListModel::loadMore()
             params.insert(u"room_id"_s, m_roomId);
         }
     } else {
-        command = m_serverSearch ? u"search_server"_s : u"search_local"_s;
-        params.insert(u"search_term"_s, m_query.trimmed());
+        if (m_serverSearch) {
+            command = u"search_server"_s;
+            params.insert(u"search_term"_s, m_query.trimmed());
+        } else {
+            command = u"search_local"_s;
+            const QList<QJsonObject> requests = SearchQuery::localParams(m_query);
+            if (SearchQuery::isLiteral(m_query)) {
+                loadLiteral(requests);
+                return;
+            }
+            const QJsonObject terms = requests.value(0);
+            for (auto it = terms.begin(); it != terms.end(); ++it) {
+                params.insert(it.key(), it.value());
+            }
+        }
         params.insert(u"sort_by_time"_s, true);
         if (!m_roomId.isEmpty()) {
             params.insert(u"room_ids"_s, QJsonArray{m_roomId});
@@ -164,6 +182,86 @@ void EventListModel::loadMore()
     });
 }
 
+void EventListModel::loadLiteral(const QList<QJsonObject> &terms)
+{
+    struct Page {
+        int waiting = 0;
+        QString error;
+        QList<QJsonObject> answers;
+    };
+    auto page = std::make_shared<Page>();
+    page->waiting = int(terms.size());
+    m_loading = true;
+    Q_EMIT stateChanged();
+    const int generation = m_generation;
+    for (QJsonObject params : terms) {
+        params.insert(u"limit"_s, PageSize);
+        params.insert(u"sort_by_time"_s, true);
+        if (!m_roomId.isEmpty()) {
+            params.insert(u"room_ids"_s, QJsonArray{m_roomId});
+        }
+        // By time, not next_batch: each request's pages would cover another stretch.
+        if (m_literalBefore > 0) {
+            params.insert(u"max_timestamp"_s, m_literalBefore);
+        }
+        m_account->exec()->exec(u"search_local"_s, params, ExecMode::Read, this, [this, generation, page](const ExecResult &result) {
+            if (generation != m_generation) {
+                return;
+            }
+            if (result.ok()) {
+                page->answers.append(result.data.toObject());
+            } else {
+                page->error = result.message.isEmpty() ? result.errcode : result.message;
+            }
+            if (--page->waiting > 0) {
+                return;
+            }
+            m_loading = false;
+            if (!page->error.isEmpty()) {
+                m_error = page->error;
+                m_hasMore = false;
+                Q_EMIT stateChanged();
+                return;
+            }
+            const auto time = [](const QJsonValue &event) {
+                return event[u"timestamp"_s].toInteger();
+            };
+            // A full answer may have more before its last: the others only count up to there.
+            qint64 since = 0;
+            for (const QJsonObject &answer : std::as_const(page->answers)) {
+                const QJsonArray events = answer.value(u"events"_s).toArray();
+                if (events.size() >= PageSize) {
+                    since = std::max(since, time(events.last()));
+                }
+            }
+            QList<QJsonValue> found;
+            QSet<QString> ids;
+            QJsonArray related;
+            for (const QJsonObject &answer : std::as_const(page->answers)) {
+                for (const QJsonValue &event : answer.value(u"events"_s).toArray()) {
+                    const QString id = event[u"event_id"_s].toString();
+                    if (time(event) >= since && !ids.contains(id)) {
+                        ids.insert(id);
+                        found.append(event);
+                    }
+                }
+                for (const QJsonValue &event : answer.value(u"related_events"_s).toArray()) {
+                    related.append(event);
+                }
+            }
+            std::stable_sort(found.begin(), found.end(), [&time](const QJsonValue &a, const QJsonValue &b) {
+                return time(a) > time(b);
+            });
+            QJsonArray events;
+            for (const QJsonValue &event : std::as_const(found)) {
+                events.append(event);
+            }
+            m_literalBefore = since - 1;
+            receive({{u"events"_s, events}, {u"related_events"_s, related}}, generation);
+        });
+    }
+}
+
 void EventListModel::receive(const QJsonObject &response, int generation)
 {
     Q_UNUSED(generation)
@@ -181,6 +279,7 @@ void EventListModel::receive(const QJsonObject &response, int generation)
     }
     QList<Row> added;
     QHash<QString, QStringList> senders;
+    const bool literal = m_mode == Search && !m_serverSearch && SearchQuery::isLiteral(m_query);
     const QJsonArray events = response.value(u"events"_s).toArray();
     for (const QJsonValue &value : events) {
         const Event event = Event::fromJson(value.toObject());
@@ -191,11 +290,16 @@ void EventListModel::receive(const QJsonObject &response, int generation)
         if (!store->room(event.roomId)) {
             continue;
         }
+        if (literal && !SearchQuery::matchesLiterally(m_query, event.effectiveContent())) {
+            continue;
+        }
         store->mergeEvents(event.roomId, {event});
         added.append({event.roomId, event.eventId});
         senders[event.roomId].append(event.sender);
     }
-    if (m_mode == Mentions) {
+    if (literal) {
+        m_hasMore = m_literalBefore > 0;
+    } else if (m_mode == Mentions) {
         m_hasMore = events.size() >= PageSize;
     } else {
         m_nextBatch = response.value(u"next_batch"_s).toString();
@@ -211,6 +315,15 @@ void EventListModel::receive(const QJsonObject &response, int generation)
         m_account->requestMembers(it.key(), it.value());
     }
     Q_EMIT stateChanged();
+    // Too little left of the page to scroll to its end, which is what asks for more.
+    if (literal && m_rows.size() < PageSize) {
+        loadMore();
+    }
+}
+
+QString EventListModel::marked(const QString &text) const
+{
+    return SearchQuery::marked(text, m_mode == Search ? m_query : QString());
 }
 
 EventPtr EventListModel::eventFor(const Row &row) const

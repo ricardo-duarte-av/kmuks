@@ -105,6 +105,8 @@ public:
     /** Starts over (the parameters also do, when they change). */
     Q_INVOKABLE void reload();
     Q_INVOKABLE void loadMore();
+    /** @p text as HTML, with what is searched for in bold. */
+    Q_INVOKABLE QString marked(const QString &text) const;
 
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
@@ -122,6 +124,8 @@ private:
     };
     void paramChanged();
     void receive(const QJsonObject &response, int generation);
+    /** The next page of a search for symbols, which may take several requests. */
+    void loadLiteral(const QList<QJsonObject> &terms);
     EventPtr eventFor(const Row &row) const;
 
     QPointer<Account> m_account;
@@ -136,6 +140,8 @@ private:
     QString m_error;
     QString m_nextBatch;
     qint64 m_oldest = 0;
+    /** Search for symbols: the next page's newest time, 0 for the first. */
+    qint64 m_literalBefore = 0;
     /** Answers to a request made before the latest reload are dropped. */
     int m_generation = 0;
     bool m_reloadQueued = false;

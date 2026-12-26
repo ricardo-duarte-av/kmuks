@@ -23,6 +23,7 @@ add_library(kmukscore STATIC
     core/AudioWaveform.cpp
     core/PowerLevels.cpp
     core/SpaceOrder.cpp
+    core/SearchQuery.cpp
     core/SvgHtml.cpp
     core/BridgeScanner.cpp
 )

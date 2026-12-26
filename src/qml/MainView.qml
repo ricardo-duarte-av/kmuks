@@ -178,14 +178,17 @@ Kirigami.Page {
         }
     }
 
-    /** Searching messages (in @p roomId, if given) in the side panel: that room's pane's, if shown. */
-    function openSearch(roomId) {
-        view.openSidePanelFor(roomId || "", Qt.resolvedUrl("MessageSearchPage.qml"), { account: view.account, mode: EventListModel.Search, roomId: roomId || "" })
+    /**
+     * Searching messages in the side panel: only @p roomId's (in its pane's panel) with
+     * @p roomOnly, else everywhere, with a way to limit it to @p roomId, if given.
+     */
+    function openSearch(roomId, roomOnly) {
+        view.openSidePanelFor(roomId || "", Qt.resolvedUrl("MessageSearchPage.qml"), { account: view.account, mode: EventListModel.Search, roomId: roomId || "", roomOnly: roomOnly === true })
     }
 
-    /** Past mentions and notifications in the side panel. */
-    function openMentions(roomId) {
-        view.openSidePanel(Qt.resolvedUrl("MessageSearchPage.qml"), { account: view.account, mode: EventListModel.Mentions, roomId: roomId || "" })
+    /** Past mentions and notifications in the side panel: as openSearch(). */
+    function openMentions(roomId, roomOnly) {
+        view.openSidePanelFor(roomId || "", Qt.resolvedUrl("MessageSearchPage.qml"), { account: view.account, mode: EventListModel.Mentions, roomId: roomId || "", roomOnly: roomOnly === true })
     }
 
     function stackAt(index) {
@@ -492,7 +495,7 @@ Kirigami.Page {
                 anchors.bottomMargin: Style.rowInset
                 spacing: 0
 
-                // Rooms side by side: which one this panel is about, marked as its pane is.
+                // Rooms side by side: which one this panel is about (if one), marked as its pane is.
                 QQC2.Control {
                     id: owner
                     readonly property var pane: panes.itemAt(view.activePane)
@@ -500,7 +503,9 @@ Kirigami.Page {
                     Layout.fillWidth: true
                     Layout.margins: Style.rowInset
                     Layout.bottomMargin: 0
-                    visible: view.paneCount > 1 && owner.page !== null
+                    visible: view.paneCount > 1 && owner.page !== null && !owner.everywhere
+                    readonly property bool everywhere: view.sideStack !== null && view.sideStack.currentItem instanceof MessageSearchPage
+                                                       && view.sideStack.currentItem.everywhere
                     leftPadding: Kirigami.Units.largeSpacing
                     rightPadding: Kirigami.Units.largeSpacing
                     topPadding: Kirigami.Units.smallSpacing

@@ -165,7 +165,7 @@ Kirigami.Page {
             icon.name: "search"
             displayHint: Kirigami.DisplayHint.IconOnly
             shortcut: "Ctrl+Shift+F"
-            onTriggered: page.mainView.openSearch("")
+            onTriggered: page.mainView.openSearch(page.mainView.currentRoomId)
         },
         Kirigami.Action {
             text: i18nc("@action:button", "New Direct Message…")

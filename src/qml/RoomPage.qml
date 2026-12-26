@@ -191,6 +191,20 @@ Kirigami.ScrollablePage {
 
     actions: [
         Kirigami.Action {
+            icon.name: "search"
+            text: i18nc("@action:intoolbar", "Search in This Room")
+            displayHint: Kirigami.DisplayHint.IconOnly | Kirigami.DisplayHint.KeepVisible
+            // Several rooms side by side: only the selected one's, or none would work.
+            shortcut: page.selected ? StandardKey.Find : ""
+            onTriggered: applicationWindow().mainView.openSearch(page.roomId, true)
+        },
+        Kirigami.Action {
+            icon.name: "notifications"
+            text: i18nc("@action:intoolbar", "Mentions in This Room")
+            displayHint: Kirigami.DisplayHint.IconOnly | Kirigami.DisplayHint.KeepVisible
+            onTriggered: applicationWindow().mainView.openMentions(page.roomId, true)
+        },
+        Kirigami.Action {
             icon.name: "documentinfo"
             text: i18nc("@action:intoolbar", "Room Details")
             displayHint: Kirigami.DisplayHint.IconOnly | Kirigami.DisplayHint.KeepVisible
@@ -198,14 +212,6 @@ Kirigami.ScrollablePage {
                 const info = page.openSidePanel(roomInfoComponent, { account: page.account, roomId: page.roomId, timeline: timeline })
                 info.mentionRequested.connect(page.insertMention)
             }
-        },
-        Kirigami.Action {
-            text: i18nc("@action:inmenu", "Search in This Room…")
-            icon.name: "search"
-            displayHint: Kirigami.DisplayHint.AlwaysHide
-            // Several rooms side by side: only the selected one's, or none would work.
-            shortcut: page.selected ? StandardKey.Find : ""
-            onTriggered: applicationWindow().mainView.openSearch(page.roomId)
         },
         Kirigami.Action {
             text: i18nc("@action:inmenu", "Pinned Messages…")

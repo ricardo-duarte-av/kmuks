@@ -107,6 +107,9 @@ QQC2.Control {
         }
         Kirigami.ActionToolBar {
             Layout.fillWidth: true
+            // The buttons that must stay (and the overflow menu's) come before the whole title.
+            readonly property int keptCount: Array.from(bar.page.actions).filter(a => a.visible && (a.displayHint & Kirigami.DisplayHint.KeepVisible)).length
+            Layout.minimumWidth: keptCount > 0 ? (keptCount + 1) * (Kirigami.Units.gridUnit * 2 + Kirigami.Units.smallSpacing) : 0
             Layout.fillHeight: true
             alignment: Qt.AlignRight
             actions: bar.page.actions

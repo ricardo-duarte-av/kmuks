@@ -15,9 +15,13 @@ Kirigami.Page {
     required property Account account
     /** EventListModel.Search or EventListModel.Mentions. */
     property int mode: EventListModel.Search
-    /** The room open when this was opened, if any: the search can be limited to it. */
+    /** The room this was opened from, if any: what's listed can be limited to it. */
     property string roomId: ""
-    property bool roomOnly: roomId.length > 0 && mode === EventListModel.Search
+    /** Limited to that room. */
+    property bool roomOnly: false
+    /** Not about the room of the pane this belongs to (the side panel's heading then doesn't name it). */
+    readonly property bool everywhere: !roomOnly && context === null
+    readonly property string roomName: roomId.length > 0 ? account.roomDisplayName(roomId) : ""
 
     /** A result whose surroundings are shown: { roomId, eventId }. */
     property var context: null
@@ -25,12 +29,15 @@ Kirigami.Page {
     readonly property bool searching: mode === EventListModel.Search
 
     title: context ? context.roomName
-         : searching ? i18nc("@title", "Search Messages")
-         : i18nc("@title", "Mentions")
+         : searching ? (roomOnly ? i18nc("@title", "Search in Room") : i18nc("@title", "Search Messages"))
+         : (roomOnly ? i18nc("@title", "Mentions in Room") : i18nc("@title", "Mentions"))
     padding: 0
     globalToolBarStyle: Kirigami.ApplicationHeaderStyle.None
     header: PaneHeader {
         page: page
+        subtitle: page.context ? ""
+                : page.roomOnly ? i18nc("@info:status what is searched: %1 is a room", "Only in %1", page.roomName)
+                : i18nc("@info:status what is searched", "In all rooms")
     }
 
     actions: [
@@ -68,7 +75,7 @@ Kirigami.Page {
         account: page.account
         mode: page.mode
         query: page.searching ? searchField.committed : ""
-        roomId: page.roomOnly || (!page.searching && scopeBox.checked) ? page.roomId : ""
+        roomId: page.roomOnly ? page.roomId : ""
         allNotifications: !page.searching && kindBox.currentIndex === 1
         serverSearch: page.searching && serverBox.checked
     }
@@ -89,6 +96,7 @@ Kirigami.Page {
                 id: searchField
                 Layout.fillWidth: true
                 visible: page.searching
+                placeholderText: page.roomOnly ? i18nc("@info:placeholder", "Search in %1…", page.roomName) : i18nc("@info:placeholder", "Search in all rooms…")
                 // Searches on Return (or after a pause in typing), not on every key.
                 property string committed: ""
                 autoAccept: false
@@ -155,17 +163,6 @@ Kirigami.Page {
                 onClicked: page.context = { roomId: roomId, eventId: eventId, roomName: roomName }
                 Accessible.name: i18nc("@info a search result: sender, room, text", "%1 in %2: %3", senderName, roomName, body)
 
-                /** The text, escaped, with the searched words in bold. */
-                function marked(text) {
-                    const escaped = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, "<br>")
-                    const words = page.searching ? searchField.committed.trim().split(/\s+/).filter(w => w.length > 1) : []
-                    if (words.length === 0) {
-                        return escaped
-                    }
-                    const pattern = new RegExp("(" + words.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")", "gi")
-                    return escaped.replace(pattern, "<b>$1</b>")
-                }
-
                 contentItem: RowLayout {
                     spacing: Kirigami.Units.largeSpacing
                     RoundAvatar {
@@ -196,7 +193,7 @@ Kirigami.Page {
                         }
                         QQC2.Label {
                             Layout.fillWidth: true
-                            visible: !page.roomOnly && !(scopeBox.visible && scopeBox.checked)
+                            visible: !page.roomOnly
                             text: result.roomName
                             textFormat: Text.PlainText
                             elide: Text.ElideRight
@@ -205,7 +202,7 @@ Kirigami.Page {
                         }
                         QQC2.Label {
                             Layout.fillWidth: true
-                            text: result.marked(result.body)
+                            text: results.marked(result.body)
                             textFormat: Text.StyledText
                             wrapMode: Text.WrapAtWordBoundaryOrAnywhere
                             elide: Text.ElideRight
