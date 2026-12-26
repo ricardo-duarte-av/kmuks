@@ -74,10 +74,10 @@ QString kindName(ItemKind kind)
     return u"unknown"_s;
 }
 
-/** Plain text as rich text: escaped, links made clickable, line breaks kept. */
+/** Plain text as rich text: escaped, links (mxc:// too) made clickable, line breaks kept. */
 QString plainToRich(const QString &text)
 {
-    static const QRegularExpression url(uR"((https?://[^\s<>"]+[^\s<>".,;:!?)\]'])|(https?://[^\s<>"]+))"_s);
+    static const QRegularExpression url(uR"((https?://[^\s<>"]+[^\s<>".,;:!?)\]'])|(https?://[^\s<>"]+)|(mxc://[^\s<>"/]+/[A-Za-z0-9_-]+))"_s);
     QString out;
     qsizetype last = 0;
     auto it = url.globalMatch(text);

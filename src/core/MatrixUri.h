@@ -41,6 +41,12 @@ struct MatrixUri {
     QString toMatrixUri() const;
 };
 
+/**
+ * The mxc:// URI a link leads to: itself one, or gomuks' own address for it, which it puts in
+ * the messages it formats ("_gomuks/media/server/id?encrypted=false"). Empty for other links.
+ */
+QString mxcFromLink(const QString &link);
+
 /** Whether @p id looks like an ID with @p sigil: sigil, localpart, ':' and a server name. */
 bool isMatrixId(const QString &id, QChar sigil);
 /** Whether @p name is a server name (host, IPv4 or [IPv6], optional port). */

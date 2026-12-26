@@ -45,6 +45,13 @@ public:
      */
     Q_INVOKABLE QString fetch(const QString &mxc, bool encrypted, const QString &fileName);
     /**
+     * Downloads media known only by its URI (an mxc:// link in a message), to see what it is:
+     * @p done({kind, mxc, encrypted, fileName, file, source}, error). "kind" is "image" (to show
+     * "source" here), "file" (to open the local "file"), or "unknown": not something to open by
+     * a click on a link (programs, or who knows what), only to save.
+     */
+    Q_INVOKABLE void inspect(const QString &mxc, const QJSValue &done);
+    /**
      * Uploads @p file unencrypted (an avatar), pictures over 1024 px scaled down first:
      * @p done(mxc, error).
      */
@@ -82,6 +89,8 @@ Q_SIGNALS:
     /** @p error is empty on success. */
     void finished(const QString &transferId, const QString &error);
     void uploadsChanged();
+    /** A file could not be sent. */
+    void sendFailed(const QString &error);
     /** A fetch() is done: @p file is the local copy, or empty with @p error. */
     void fetched(const QString &transferId, const QUrl &file, const QString &error);
 

@@ -15,6 +15,21 @@ bool isServerName(const QString &name)
     return !name.isEmpty() && re.match(name).hasMatch();
 }
 
+QString mxcFromLink(const QString &link)
+{
+    static const QRegularExpression re(uR"re(^(?:mxc://|/?_gomuks/media/)([^/?#]+)/([^/?#]+)(?:[?#].*)?$)re"_s);
+    const QRegularExpressionMatch match = re.match(link.trimmed());
+    if (!match.hasMatch()) {
+        return {};
+    }
+    const QString server = QUrl::fromPercentEncoding(match.captured(1).toUtf8());
+    const QString id = QUrl::fromPercentEncoding(match.captured(2).toUtf8());
+    if (!isServerName(server) || id.contains(u'/') || id == u"."_s || id == u".."_s) {
+        return {};
+    }
+    return u"mxc://"_s + server + u'/' + id;
+}
+
 bool isMatrixId(const QString &id, QChar sigil)
 {
     if (id.size() < 4 || id.front() != sigil) {

@@ -999,10 +999,8 @@ Kirigami.ScrollablePage {
 
     Connections {
         target: page.account.transfers
-        function onFinished(transferId, error) {
-            if (error.length > 0) {
-                applicationWindow().showPassiveNotification(i18nc("@info", "Could not send the file: %1", error))
-            }
+        function onSendFailed(error) {
+            applicationWindow().showPassiveNotification(i18nc("@info", "Could not send the file: %1", error))
         }
     }
 

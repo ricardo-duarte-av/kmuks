@@ -57,6 +57,19 @@ private Q_SLOTS:
         QVERIFY(!isServerName(u"exa mple"_s));
     }
 
+    void mxcLinks()
+    {
+        const QString mxc = u"mxc://example.org:8448/Abc_d-1"_s;
+        QCOMPARE(mxcFromLink(mxc), mxc);
+        QCOMPARE(mxcFromLink(mxc + u"#x"_s), mxc);
+        QCOMPARE(mxcFromLink(u"_gomuks/media/example.org:8448/Abc_d-1?encrypted=false"_s), mxc);
+        QCOMPARE(mxcFromLink(u"mxc://example.org"_s), QString());
+        QCOMPARE(mxcFromLink(u"mxc://example.org/a/b"_s), QString());
+        QCOMPARE(mxcFromLink(u"mxc://example.org/%2E%2E"_s), QString());
+        QCOMPARE(mxcFromLink(u"mxc://example.org/a%2Fb"_s), QString());
+        QCOMPARE(mxcFromLink(u"https://example.org/_gomuks/media/a/b"_s), QString());
+    }
+
     void quoting()
     {
         QuotedSplit split = parseQuoted(u"one two"_s);

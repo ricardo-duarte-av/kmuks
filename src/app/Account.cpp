@@ -426,6 +426,9 @@ void Account::joinRoomVia(const QString &roomIdOrAlias, const QStringList &via, 
 
 QVariantMap Account::resolveLink(const QString &link) const
 {
+    if (const QString mxc = mxcFromLink(link); !mxc.isEmpty()) {
+        return {{u"kind"_s, u"media"_s}, {u"mxc"_s, mxc}};
+    }
     const auto uri = MatrixUri::parseAny(link);
     if (!uri) {
         return {};

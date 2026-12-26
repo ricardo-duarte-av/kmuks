@@ -25,6 +25,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJSEngine>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -108,6 +109,83 @@ QString MediaTransfers::fetch(const QString &mxc, bool encrypted, const QString 
     m_fetchPaths.insert(id, path);
     m_fetchIds.insert(path, id);
     return id;
+}
+
+void MediaTransfers::inspect(const QString &mxc, const QJSValue &done)
+{
+    const auto answer = [this, mxc, done](const QString &path, bool encrypted, const QString &error) {
+        QVariantMap result;
+        if (error.isEmpty()) {
+            // The link says nothing of what it is, so go by the content.
+            const QMimeType mime = QMimeDatabase().mimeTypeForFile(path, QMimeDatabase::MatchContent);
+            const auto is = [&mime](const QString &type) {
+                return mime.inherits(type);
+            };
+            const bool safe = !mime.isDefault() && !is(u"application/x-executable"_s) && !is(u"application/x-desktop"_s)
+                && !is(u"application/x-msdownload"_s) && !is(u"application/x-ms-dos-executable"_s)
+                && !is(u"application/vnd.microsoft.portable-executable"_s) && !is(u"application/x-java-archive"_s)
+                && !is(u"application/x-msi"_s);
+            QString file = path;
+            const QString suffix = mime.preferredSuffix();
+            // With its suffix, other programs know what it is.
+            if (safe && !suffix.isEmpty() && !path.endsWith(u'.' + suffix) && QFile::rename(path, path + u'.' + suffix)) {
+                file += u'.' + suffix;
+            }
+            result = {
+                {u"kind"_s, !safe ? u"unknown"_s : mime.name().startsWith(u"image/"_s) ? u"image"_s : u"file"_s},
+                {u"mxc"_s, mxc},
+                {u"encrypted"_s, encrypted},
+                {u"fileName"_s, QFileInfo(file).fileName()},
+                {u"file"_s, QUrl::fromLocalFile(file)},
+                {u"source"_s, m_account->mediaUrl(mxc, encrypted)},
+            };
+        }
+        QJSValue callback = done;
+        QJSEngine *engine = qjsEngine(m_account);
+        if (callback.isCallable() && engine) {
+            // Qt's message starts with gomuks' address: the server's reason is enough.
+            const QString reply = u" - server replied: "_s;
+            const qsizetype at = error.lastIndexOf(reply);
+            callback.call({engine->toScriptValue(result), QJSValue(at < 0 ? error : error.mid(at + reply.size()))});
+        }
+    };
+
+    // In a folder of its own: not to be mistaken for an attachment, whose name its sender chose.
+    const QString path = cachePath(mxc, mxc.section(u'/', -1));
+    const QDir dir(QFileInfo(path).absolutePath() + u"/link"_s);
+    const QString target = dir.filePath(QFileInfo(path).fileName());
+    // Here since an earlier click: whether encrypted is in the folder's name.
+    for (const bool encrypted : {false, true}) {
+        const QFileInfoList files = QDir(dir.path() + (encrypted ? u"-e2ee"_s : QString())).entryInfoList(QDir::Files);
+        if (!files.isEmpty()) {
+            answer(files.first().absoluteFilePath(), encrypted, {});
+            return;
+        }
+    }
+    const auto get = [this](const QString &mxc, bool encrypted, const QString &path, std::function<void(const QString &)> then) {
+        QDir().mkpath(QFileInfo(path).absolutePath());
+        const QString id = download(mxc, encrypted, path, false);
+        auto connection = std::make_shared<QMetaObject::Connection>();
+        *connection = connect(this, &MediaTransfers::finished, this, [id, connection, then](const QString &transfer, const QString &error) {
+            if (transfer == id) {
+                const auto next = then;
+                const QString why = error;
+                disconnect(*connection);
+                next(why);
+            }
+        });
+    };
+    get(mxc, false, target, [get, answer, mxc, target, dir](const QString &error) {
+        if (error.isEmpty()) {
+            answer(target, false, {});
+            return;
+        }
+        // Media sent encrypted: gomuks has the key if it has seen the message, but wants to be told.
+        const QString decrypted = dir.path() + u"-e2ee/"_s + QFileInfo(target).fileName();
+        get(mxc, true, decrypted, [answer, decrypted, error](const QString &second) {
+            answer(decrypted, true, second.isEmpty() ? QString() : error);
+        });
+    });
 }
 
 QString MediaTransfers::open(const QString &mxc, bool encrypted, const QString &fileName)
@@ -689,6 +767,9 @@ void MediaTransfers::finish(const QString &id, const QString &error)
     }
     Q_EMIT finished(id, error);
     if (upload) {
+        if (!error.isEmpty()) {
+            Q_EMIT sendFailed(error);
+        }
         Q_EMIT uploadsChanged();
     }
 }

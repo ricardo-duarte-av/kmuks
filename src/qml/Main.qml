@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
 import QtQuick.Controls as QQC2
+import QtQuick.Dialogs as Dialogs
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import pt.aguiarvieira.kmuks
@@ -27,18 +28,59 @@ Kirigami.ApplicationWindow {
     }
 
     /**
-     * Follows a link: Matrix links (matrix:, matrix.to) open here (the person, the room, or an
-     * offer to join it); others in the browser.
+     * Shows the media at @p mxc: pictures here, the rest in its program. What it is isn't known
+     * until it's downloaded; programs and unknown files are only offered to be saved.
      */
+    function openMedia(account, mxc) {
+        openingMedia.restart()
+        account.transfers.inspect(mxc, (media, error) => {
+            openingMedia.stop()
+            if (error) {
+                root.showPassiveNotification(i18nc("@info", "Could not open the media: %1", error))
+            } else if (media.kind === "image") {
+                root.openImage({ account: account, source: media.source, mxc: media.mxc, encrypted: media.encrypted, fileName: media.fileName })
+            } else if (media.kind === "file") {
+                if (!Qt.openUrlExternally(media.file)) {
+                    root.showPassiveNotification(i18nc("@info", "No program could open %1", media.fileName))
+                }
+            } else {
+                root.showPassiveNotification(i18nc("@info", "This link leads to a program or an unknown kind of file"), "long",
+                                             i18nc("@action:button", "Save As…"), () => {
+                    saveMediaDialog.account = account
+                    saveMediaDialog.media = media
+                    saveMediaDialog.selectedFile = media.fileName
+                    saveMediaDialog.open()
+                })
+            }
+        })
+    }
+    // Only said if it takes a while.
+    Timer {
+        id: openingMedia
+        interval: 1000
+        onTriggered: root.showPassiveNotification(i18nc("@info", "Opening the media…"), "short")
+    }
+    Dialogs.FileDialog {
+        id: saveMediaDialog
+        property Account account
+        property var media
+        fileMode: Dialogs.FileDialog.SaveFile
+        onAccepted: account.transfers.save(media.mxc, media.encrypted, selectedFile)
+    }
+
     /**
-     * Follows a link: matrix: URIs, matrix.to links and bare IDs open here, with the account that
-     * is in the room (the active one first); anything else goes to the browser.
+     * Follows a link: matrix: URIs, matrix.to links, bare IDs and mxc:// media open here, with the
+     * account that is in the room (the active one first); anything else goes to the browser.
      */
     function openLink(link) {
         const active = AccountManager.activeAccount
         const target = active ? active.resolveLink(link) : ({})
         if (!target.kind || !root.mainView) {
             Qt.openUrlExternally(link)
+            return
+        }
+        if (target.kind === "media") {
+            root.openMedia(active, target.mxc)
             return
         }
         if (target.kind === "user") {
