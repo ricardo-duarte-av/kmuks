@@ -43,6 +43,8 @@ class TimelineModel : public QAbstractListModel, public QQmlParserStatus
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
     Q_PROPERTY(QString roomName READ roomName NOTIFY roomChanged)
     Q_PROPERTY(QString topic READ topic NOTIFY roomChanged)
+    /** The topic for LinkedText: links, and pills for the users and rooms it names. */
+    Q_PROPERTY(QString topicHtml READ topicHtml NOTIFY roomChanged)
     Q_PROPERTY(QUrl roomAvatar READ roomAvatar NOTIFY roomChanged)
     Q_PROPERTY(bool encrypted READ encrypted NOTIFY roomChanged)
     Q_PROPERTY(QString typingText READ typingText NOTIFY typingChanged)
@@ -193,6 +195,7 @@ public:
     }
     QString roomName() const;
     QString topic() const;
+    QString topicHtml() const;
     QUrl roomAvatar() const;
     bool encrypted() const;
     QString typingText() const;
@@ -289,9 +292,7 @@ private:
     QString hiddenText(const Event &event) const;
     /** Re-reads the preferences; reloads if what the timeline shows changed and @p reloadIfNeeded. */
     void updatePreferences(bool reloadIfNeeded);
-    /** gomuks' HTML with its inline images (custom emoji) as Qt's rich text can show them. */
-    QString inlineImages(const QString &html) const;
-    /** gomuks' HTML ready to show: inlineImages, and links to users and rooms as pills. */
+    /** gomuks' HTML ready to show: inline images as the preferences say, and links to users and rooms as pills. */
     QString richText(const QString &html) const;
     QList<Item> timelineItems(const QList<TimelineRow> &rows) const;
     QList<Item> frontItems() const;

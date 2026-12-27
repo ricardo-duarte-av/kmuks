@@ -75,25 +75,6 @@ QString kindName(ItemKind kind)
     return u"unknown"_s;
 }
 
-/** Plain text as rich text: escaped, links (mxc:// too) made clickable, line breaks kept. */
-QString plainToRich(const QString &text)
-{
-    static const QRegularExpression url(uR"((https?://[^\s<>"]+[^\s<>".,;:!?)\]'])|(https?://[^\s<>"]+)|(mxc://[^\s<>"/]+/[A-Za-z0-9_-]+))"_s);
-    QString out;
-    qsizetype last = 0;
-    auto it = url.globalMatch(text);
-    while (it.hasNext()) {
-        const QRegularExpressionMatch match = it.next();
-        out += text.mid(last, match.capturedStart() - last).toHtmlEscaped();
-        const QString link = match.captured();
-        out += u"<a href=\""_s + link.toHtmlEscaped() + u"\">"_s + link.toHtmlEscaped() + u"</a>"_s;
-        last = match.capturedEnd();
-    }
-    out += text.mid(last).toHtmlEscaped();
-    out.replace(u'\n', u"<br>"_s);
-    return out;
-}
-
 QString dayLabel(const QDate &date)
 {
     const QDate today = QDate::currentDate();
@@ -470,6 +451,11 @@ QString TimelineModel::topic() const
     return data ? data->meta.topic : QString();
 }
 
+QString TimelineModel::topicHtml() const
+{
+    return m_account ? m_account->richText(plainToRich(topic(), true), m_roomId) : QString();
+}
+
 QUrl TimelineModel::roomAvatar() const
 {
     const RoomData *data = room();
@@ -569,6 +555,8 @@ void TimelineModel::connectStore()
     m_connections << connect(s, &AccountStore::membersChanged, this, [this](const QString &roomId, const QStringList &userIds) {
         if (roomId == m_roomId) {
             refreshMembers(QSet<QString>(userIds.cbegin(), userIds.cend()));
+            // The topic may name them.
+            Q_EMIT roomChanged();
         }
     });
     m_connections << connect(s, &AccountStore::roomsChanged, this, [this](const QSet<QString> &roomIds) {
@@ -671,24 +659,9 @@ QString TimelineModel::messageSender(const QString &eventId) const
     return event ? senderName(event->sender) : QString();
 }
 
-QString TimelineModel::inlineImages(const QString &html) const
-{
-    return m_account->inlineImages(html, m_prefs.value(u"show_inline_images"_s, true).toBool());
-}
-
 QString TimelineModel::richText(const QString &html) const
 {
-    return inlineImages(markPills(html, [this](const MatrixUri &uri) -> QString {
-        if (uri.isUser()) {
-            return senderName(uri.identifier);
-        }
-        const QString roomId = m_account->resolveLink(uri.identifier).value(u"joinedRoomId"_s).toString();
-        const QString name = roomId.isEmpty() ? uri.isRoomAlias() ? uri.identifier : QString() : store()->roomDisplayName(roomId);
-        if (uri.eventId.isEmpty() || name.isEmpty()) {
-            return name;
-        }
-        return i18nc("@info a link to a message; %1 is a room's name", "Message in %1", name);
-    }));
+    return m_account->richText(html, m_roomId, m_prefs.value(u"show_inline_images"_s, true).toBool());
 }
 
 void TimelineModel::updatePreferences(bool reloadIfNeeded)

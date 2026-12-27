@@ -58,13 +58,12 @@ Kirigami.ScrollablePage {
                     wrapMode: Text.Wrap
                     textFormat: Text.PlainText
                 }
-                QQC2.Label {
+                LinkedText {
                     Layout.fillWidth: true
                     visible: page.timeline.topic.length > 0
-                    text: page.timeline.topic
-                    textFormat: Text.PlainText
-                    wrapMode: Text.Wrap
-                    opacity: 0.8
+                    account: page.account
+                    html: page.timeline.topicHtml
+                    color: Qt.alpha(Kirigami.Theme.textColor, 0.8)
                 }
                 RowLayout {
                     spacing: Kirigami.Units.smallSpacing

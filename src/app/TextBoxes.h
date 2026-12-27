@@ -15,7 +15,7 @@ namespace kmuks
  * Where the quotes and pills of a message are in its TextEdit, to draw boxes behind them: Qt Quick
  * draws no borders or rounded backgrounds of its own there. A quote is a table of one cell whose
  * left padding is `indent` (MessageDelegate.markQuotes makes them so); a pill is a matrix: link
- * that isn't underlined (MessageDelegate.markPills).
+ * that isn't underlined (Style.markPills).
  */
 class TextBoxes : public QObject
 {

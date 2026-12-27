@@ -70,6 +70,24 @@ private Q_SLOTS:
         QCOMPARE(mark(bare, u"In X"_s), pill(event, u"In\u00a0"_s, u"X"_s));
     }
 
+    void plainText()
+    {
+        QCOMPARE(plainToRich(u"a <b>\nc"_s, true), u"a &lt;b&gt;<br>c"_s);
+        const auto user = [](const QString &label) {
+            return u"<a class=\"hicli-matrix-uri hicli-matrix-uri-user\" href=\"matrix:u/al:a.org\">"_s + label + u"</a>"_s;
+        };
+        QCOMPARE(plainToRich(u"By @al:a.org."_s, true), u"By "_s + user(u"@al:a.org"_s) + u"."_s);
+        QCOMPARE(plainToRich(u"By @al:a.org."_s), u"By @al:a.org."_s);
+        QCOMPARE(plainToRich(u"https:/"_s + u"/matrix.to/#/@al:a.org, x"_s, true), user(u"https:/"_s + u"/matrix.to/#/@al:a.org"_s) + u", x"_s);
+        QCOMPARE(plainToRich(u"(#r:a.org:8448)"_s, true),
+                 u"(<a class=\"hicli-matrix-uri hicli-matrix-uri-room\" href=\"matrix:r/r:a.org:8448\">#r:a.org:8448</a>)"_s);
+        // Neither e-mail addresses nor parts of other links.
+        QCOMPARE(plainToRich(u"me@al:a.org"_s, true), u"me@al:a.org"_s);
+        const QString page = u"https:/"_s + u"/a.org/@al:a.org"_s;
+        QCOMPARE(plainToRich(page, true), u"<a href=\""_s + page + u"\">"_s + page + u"</a>"_s);
+        QCOMPARE(mark(plainToRich(u"@al:a.org"_s, true), u"Al"_s), pill(u"matrix:u/al:a.org"_s, u"A"_s, u"l"_s));
+    }
+
     void edges()
     {
         const QString p = pill(Penny, u"penn"_s, u"y"_s);

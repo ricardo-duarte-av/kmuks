@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
+import pt.aguiarvieira.kmuks
 
 /**
  * The top of each panel of the main view: the page's title and its actions, and a back button when
@@ -18,6 +19,9 @@ QQC2.Control {
     property alias leading: leadingHolder.data
     /** A line under the title, if any; clicking it shows all of it. */
     property string subtitle: ""
+    /** The same as rich text, for its links and pills (needs account). */
+    property string subtitleHtml: ""
+    property Account account: null
 
     readonly property bool canGoBack: page.QQC2.StackView.view !== null && page.QQC2.StackView.index > 0
 
@@ -53,7 +57,7 @@ QQC2.Control {
             Layout.fillWidth: true
             Layout.minimumWidth: 0
             Layout.preferredWidth: Layout.maximumWidth
-            Layout.maximumWidth: Math.ceil(Math.max(heading.implicitWidth, bar.subtitle.length > 0 ? Math.min(subtitleLabel.implicitWidth, bar.width * 0.5) : 0))
+            Layout.maximumWidth: Math.ceil(Math.max(heading.implicitWidth, bar.subtitle.length > 0 ? Math.min(subtitleLine.implicitWidth, bar.width * 0.5) : 0))
             spacing: 0
             Kirigami.Heading {
                 id: heading
@@ -68,19 +72,57 @@ QQC2.Control {
             QQC2.AbstractButton {
                 id: subtitleButton
                 Layout.fillWidth: true
-                Layout.maximumWidth: Math.ceil(subtitleLabel.implicitWidth)
+                Layout.maximumWidth: Math.ceil(subtitleLine.implicitWidth)
                 visible: bar.subtitle.length > 0
                 hoverEnabled: true
                 Accessible.name: bar.subtitle
                 onClicked: subtitlePopup.open()
-                contentItem: QQC2.Label {
-                    id: subtitleLabel
-                    text: bar.subtitle.replace(/\s+/g, " ")
-                    textFormat: Text.PlainText
-                    elide: Text.ElideRight
-                    maximumLineCount: 1
-                    font: Style.smallFont
-                    opacity: subtitleButton.hovered || subtitleButton.visualFocus ? 1 : 0.7
+                contentItem: Item {
+                    id: subtitleLine
+                    readonly property color textColor: Qt.alpha(Kirigami.Theme.textColor, subtitleButton.hovered || subtitleButton.visualFocus ? 1 : 0.7)
+                    implicitWidth: pillLine.item ? pillLine.item.implicitWidth : subtitleLabel.implicitWidth
+                    implicitHeight: subtitleLabel.implicitHeight
+                    QQC2.Label {
+                        id: subtitleLabel
+                        anchors.fill: parent
+                        visible: !pillLine.active
+                        text: bar.subtitle.replace(/\s+/g, " ")
+                        textFormat: Text.PlainText
+                        elide: Text.ElideRight
+                        maximumLineCount: 1
+                        font: Style.smallFont
+                        color: subtitleLine.textColor
+                    }
+                    // With pills: a TextEdit, which can't elide. Cut, with an ellipsis after it.
+                    Item {
+                        anchors.fill: parent
+                        // A pill at the start sticks out.
+                        anchors.leftMargin: -Style.pillPadding
+                        anchors.rightMargin: ellipsis.visible ? ellipsis.width : 0
+                        clip: true
+                        Loader {
+                            id: pillLine
+                            x: Style.pillPadding
+                            active: bar.account !== null && Style.hasPills(bar.subtitleHtml)
+                            sourceComponent: LinkedText {
+                                account: bar.account
+                                html: bar.subtitleHtml.replace(/<br>/g, " ")
+                                wrapMode: TextEdit.NoWrap
+                                font: Style.smallFont
+                                color: subtitleLine.textColor
+                                // Clicks are for the button: it shows all of it, with its links.
+                                enabled: false
+                            }
+                        }
+                    }
+                    QQC2.Label {
+                        id: ellipsis
+                        anchors.right: parent.right
+                        visible: pillLine.item !== null && Math.floor(pillLine.item.implicitWidth) > Math.ceil(subtitleLine.width)
+                        text: "…"
+                        font: Style.smallFont
+                        color: subtitleLine.textColor
+                    }
                 }
                 HoverHandler {
                     cursorShape: Qt.PointingHandCursor
@@ -94,12 +136,29 @@ QQC2.Control {
                     contentItem: QQC2.ScrollView {
                         implicitHeight: Math.min(fullSubtitle.implicitHeight, Kirigami.Units.gridUnit * 16)
                         contentWidth: availableWidth
-                        QQC2.Label {
+                        Loader {
                             id: fullSubtitle
-                            width: parent.width
-                            text: bar.subtitle
-                            textFormat: Text.PlainText
-                            wrapMode: Text.Wrap
+                            readonly property bool rich: bar.account !== null && bar.subtitleHtml.length > 0
+                            // Pills at the start of a line stick out: not cut off here.
+                            x: rich ? Style.pillPadding : 0
+                            width: parent.width - x
+                            sourceComponent: rich ? richSubtitle : plainSubtitle
+                            Component {
+                                id: plainSubtitle
+                                QQC2.Label {
+                                    text: bar.subtitle
+                                    textFormat: Text.PlainText
+                                    wrapMode: Text.Wrap
+                                }
+                            }
+                            Component {
+                                id: richSubtitle
+                                LinkedText {
+                                    account: bar.account
+                                    html: bar.subtitleHtml
+                                    onLinkActivated: subtitlePopup.close()
+                                }
+                            }
                         }
                     }
                 }

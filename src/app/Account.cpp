@@ -13,6 +13,7 @@
 #include "core/Blurhash.h"
 #include "core/BridgeScanner.h"
 #include "core/MatrixUri.h"
+#include "core/Pills.h"
 #include "core/Preferences.h"
 #include "core/ExecClient.h"
 #include "core/GomuksHttp.h"
@@ -906,6 +907,23 @@ QString Account::inlineImages(const QString &html, bool show, int emojiHeight) c
     }
     result += QStringView(out).mid(last);
     return result;
+}
+
+QString Account::richText(const QString &html, const QString &roomId, bool showImages, int emojiHeight)
+{
+    requestMembers(roomId, unnamedMentions(html));
+    const QString marked = markPills(html, [this, &roomId](const MatrixUri &uri) -> QString {
+        if (uri.isUser()) {
+            return m_store->memberDisplayName(roomId, uri.identifier);
+        }
+        const QString joined = resolveLink(uri.identifier).value(u"joinedRoomId"_s).toString();
+        const QString name = !joined.isEmpty() ? m_store->roomDisplayName(joined) : uri.isRoomAlias() ? uri.identifier : QString();
+        if (uri.eventId.isEmpty() || name.isEmpty()) {
+            return name;
+        }
+        return i18nc("@info a link to a message; %1 is a room's name", "Message in %1", name);
+    });
+    return inlineImages(marked, showImages, emojiHeight);
 }
 
 QUrl Account::mediaUrl(const QString &mxc, bool encrypted, bool avatarThumbnail) const

@@ -369,6 +369,8 @@ Kirigami.ScrollablePage {
                 Layout.fillWidth: true
                 page: page
                 subtitle: timeline.topic
+                subtitleHtml: timeline.topicHtml
+                account: page.account
                 leading: RoundAvatar {
                     id: roomAvatar
                     width: Kirigami.Units.iconSizes.medium

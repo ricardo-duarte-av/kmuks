@@ -64,6 +64,32 @@ QtObject {
         return Kirigami.ColorUtils.linearInterpolation(base, other, amount)
     }
 
+    /** Room at both ends of a pill, inside it. */
+    readonly property int pillPadding: 5
+    function hasPills(html) {
+        return html.includes("class=\"kmuks-pill\"")
+    }
+    /** The user or room a pill's link is to: rooms by ID if known, for the same colour as elsewhere. */
+    function linkedId(account, link) {
+        const target = account.resolveLink(link)
+        return target.joinedRoomId || target.identifier || ""
+    }
+    /**
+     * Links to users and rooms (a.kmuks-pill, see Pills.h) in a colour that reads on their pill,
+     * with room at both ends for it: it is drawn behind them (TextBackground).
+     */
+    function markPills(account, html) {
+        if (!hasPills(html)) {
+            return html
+        }
+        const spaced = "style=\"letter-spacing: " + pillPadding + "px\""
+        return html.replace(/class="kmuks-pill" href="([^"]*)"/g, (match, href) => {
+                       const link = href.replace(/&#(\d+);/g, (m, code) => String.fromCodePoint(code)).replace(/&amp;/g, "&")
+                       return "style=\"text-decoration: none; color: " + textOn(colorFor(linkedId(account, link))) + "\" href=\"" + href + "\""
+                   })
+                   .replace(/class="kmuks-pill-(before|end)"/g, spaced)
+    }
+
     /** White or black, whichever reads on @p background (one of senderColors, say). */
     function textOn(background) {
         const linear = c => c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)

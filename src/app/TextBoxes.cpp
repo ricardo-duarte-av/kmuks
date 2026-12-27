@@ -55,7 +55,7 @@ void TextBoxes::find()
         const std::function<void(const QTextFrame *)> look = [&](const QTextFrame *frame) {
             for (QTextFrame *child : frame->childFrames()) {
                 const auto *table = qobject_cast<QTextTable *>(child);
-                if (table && table->rows() == 1 && table->columns() == 1) {
+                if (m_indent > 0 && table && table->rows() == 1 && table->columns() == 1) {
                     const QTextTableCellFormat cell = table->cellAt(0, 0).format().toTableCellFormat();
                     if (qRound(cell.leftPadding()) == m_indent) {
                         // Qt's position is that of the text in the cell, its size that of the

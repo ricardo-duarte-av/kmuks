@@ -22,6 +22,12 @@ namespace kmuks
  */
 QString markPills(const QString &html, const std::function<QString(const MatrixUri &)> &name);
 
+/**
+ * Plain text as rich text: escaped, links (mxc:// too) made clickable, line breaks kept. With
+ * @p matrixLinks, IDs and matrix.to links are marked as gomuks does in messages, for markPills.
+ */
+QString plainToRich(const QString &text, bool matrixLinks = false);
+
 /** Users linked to in @p html without a name of their own: markPills will ask for one. */
 QStringList unnamedMentions(const QString &html);
 }

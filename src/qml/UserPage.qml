@@ -346,25 +346,15 @@ Kirigami.ScrollablePage {
                 font.italic: true
             }
             // Their biography.
-            TextEdit {
-                id: bio
+            LinkedText {
                 Layout.fillWidth: true
                 Layout.topMargin: Kirigami.Units.smallSpacing
                 visible: page.bioHtml.length > 0
+                account: page.account
                 // gomuks points its pictures at its own media URLs: load them from here. Custom
-                // emoji at the size such bios are drawn for.
-                text: page.account.inlineImages(page.bioHtml, true, Kirigami.Units.gridUnit * 2)
-                textFormat: TextEdit.RichText
-                wrapMode: TextEdit.Wrap
-                readOnly: true
-                selectByMouse: true
-                color: Kirigami.Theme.textColor
-                selectedTextColor: Kirigami.Theme.highlightedTextColor
-                selectionColor: Kirigami.Theme.highlightColor
-                onLinkActivated: link => applicationWindow().openLink(link)
-                HoverHandler {
-                    cursorShape: bio.hoveredLink.length > 0 ? Qt.PointingHandCursor : Qt.IBeamCursor
-                }
+                // emoji at the size such bios are drawn for. (Read again with info: the names of
+                // those it mentions may have come.)
+                html: page.info, page.account.richText(page.bioHtml, page.roomId, true, Kirigami.Units.gridUnit * 2)
             }
             // Every other profile field, as it is.
             Kirigami.LinkButton {

@@ -229,7 +229,7 @@ QQC2.Control {
 
     /**
      * Quoted text (blockquote) as tables of one cell, with room for the box and the bar drawn
-     * behind them (TextBoxes): Qt's rich text only indents quotes. The text is still selected
+     * behind them (TextBackground): Qt's rich text only indents quotes. The text is still selected
      * along with the rest.
      */
     readonly property int quoteIndent: Kirigami.Units.largeSpacing + 5
@@ -267,25 +267,7 @@ QQC2.Control {
         return parts.join("")
     }
 
-    /**
-     * Links to users and rooms (a.kmuks-pill, see Pills.h) in a colour that reads on their pill,
-     * with room at both ends for it: it is drawn behind them (TextBoxes).
-     */
-    readonly property int pillPadding: 5
-    readonly property bool hasPills: root.text.includes("class=\"kmuks-pill\"")
-    function markPills(html) {
-        const spaced = "style=\"letter-spacing: " + root.pillPadding + "px\""
-        return html.replace(/class="kmuks-pill" href="([^"]*)"/g, (match, href) => {
-                       const link = href.replace(/&#(\d+);/g, (m, code) => String.fromCodePoint(code)).replace(/&amp;/g, "&")
-                       return "style=\"text-decoration: none; color: " + Style.textOn(Style.colorFor(root.linkedId(link))) + "\" href=\"" + href + "\""
-                   })
-                   .replace(/class="kmuks-pill-(before|end)"/g, spaced)
-    }
-    /** The user or room a pill's link is to: rooms by ID if known, for the same colour as elsewhere. */
-    function linkedId(link) {
-        const target = root.account.resolveLink(link)
-        return target.joinedRoomId || target.identifier || ""
-    }
+    readonly property bool hasPills: Style.hasPills(root.text)
 
     /**
      * gomuks' spoilers (span.hicli-spoiler) as links that reveal them, in the colour of their
@@ -1301,7 +1283,7 @@ QQC2.Control {
                         id: body
                         Layout.fillWidth: true
                         readonly property bool hasSpoilers: root.text.includes("class=\"hicli-spoiler\"")
-                        readonly property string pilledText: root.hasPills ? root.markPills(root.text) : root.text
+                        readonly property string pilledText: root.hasPills ? Style.markPills(root.account, root.text) : root.text
                         readonly property string quotedText: root.text.includes("<blockquote") ? root.markQuotes(pilledText) : pilledText
                         // Spoilers: the text in the colour of its background until clicked.
                         readonly property string shownText: hasSpoilers ? root.markSpoilers(quotedText, root.spoilersShown) : quotedText
@@ -1329,60 +1311,14 @@ QQC2.Control {
                                 applicationWindow().openLink(link)
                             }
                         }
-                        onContentSizeChanged: boxes.item?.look()
-                        onWidthChanged: boxes.item?.look()
                         // Behind the text.
                         Loader {
-                            id: boxes
                             z: -1
                             active: root.hasPills || root.text.includes("<blockquote")
-                            sourceComponent: Item {
-                                function look() {
-                                    textBoxes.update()
-                                }
-                                TextBoxes {
-                                    id: textBoxes
-                                    document: body.textDocument
-                                    indent: root.quoteIndent
-                                    pillPadding: root.pillPadding
-                                }
-                                Repeater {
-                                    model: textBoxes.boxes
-                                    delegate: Rectangle {
-                                        required property rect modelData
-                                        x: modelData.x
-                                        y: modelData.y
-                                        width: modelData.width
-                                        height: modelData.height
-                                        radius: Style.rowRadius
-                                        color: Qt.alpha(Kirigami.Theme.textColor, 0.06)
-                                        Rectangle {
-                                            x: 4
-                                            y: 4
-                                            width: 3
-                                            height: parent.height - 8
-                                            radius: 1.5
-                                            color: Kirigami.Theme.highlightColor
-                                        }
-                                    }
-                                }
-                                // Over the quotes' boxes.
-                                Repeater {
-                                    model: textBoxes.pills
-                                    delegate: Rectangle {
-                                        required property var modelData
-                                        x: modelData.rect.x
-                                        y: modelData.rect.y
-                                        width: modelData.rect.width
-                                        height: modelData.rect.height
-                                        radius: height / 2
-                                        // In the colour of the user's name; this account's user stands out.
-                                        readonly property string linkedId: root.linkedId(modelData.link)
-                                        color: Style.colorFor(linkedId)
-                                        border.width: linkedId === root.account.userId ? 1 : 0
-                                        border.color: Kirigami.Theme.textColor
-                                    }
-                                }
+                            sourceComponent: TextBackground {
+                                edit: body
+                                account: root.account
+                                quoteIndent: root.quoteIndent
                             }
                         }
                         HoverHandler {

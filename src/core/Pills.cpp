@@ -106,6 +106,35 @@ QString markPills(const QString &html, const std::function<QString(const MatrixU
     return out;
 }
 
+QString plainToRich(const QString &text, bool matrixLinks)
+{
+    static const QString urls = uR"((https?://[^\s<>"]+[^\s<>".,;:!?)\]'])|(https?://[^\s<>"]+)|(mxc://[^\s<>"/]+/[A-Za-z0-9_-]+))"_s;
+    static const QRegularExpression url(urls);
+    // User IDs and room addresses, as gomuks finds them; not in the middle of a word.
+    static const QRegularExpression urlOrId(urls + uR"(|(?<![\w@#/.:=+-])[@#][a-zA-Z0-9._=/+-]{1,254}:[a-zA-Z0-9.-]*[a-zA-Z0-9](?::\d{1,5})?)"_s);
+    QString out;
+    qsizetype last = 0;
+    auto it = (matrixLinks ? urlOrId : url).globalMatch(text);
+    while (it.hasNext()) {
+        const QRegularExpressionMatch match = it.next();
+        out += text.mid(last, match.capturedStart() - last).toHtmlEscaped();
+        last = match.capturedEnd();
+        const QString link = match.captured();
+        if (const auto uri = matrixLinks ? MatrixUri::parseAny(link) : std::nullopt) {
+            const QString kind = uri->isUser() ? u"user"_s : u"room"_s;
+            out += u"<a class=\"hicli-matrix-uri hicli-matrix-uri-"_s + kind + u"\" href=\""_s + uri->toMatrixUri().toHtmlEscaped() + u"\">"_s
+                + link.toHtmlEscaped() + u"</a>"_s;
+        } else if (link.startsWith(u'@') || link.startsWith(u'#')) {
+            out += link.toHtmlEscaped();
+        } else {
+            out += u"<a href=\""_s + link.toHtmlEscaped() + u"\">"_s + link.toHtmlEscaped() + u"</a>"_s;
+        }
+    }
+    out += text.mid(last).toHtmlEscaped();
+    out.replace(u'\n', u"<br>"_s);
+    return out;
+}
+
 QStringList unnamedMentions(const QString &html)
 {
     QStringList users;

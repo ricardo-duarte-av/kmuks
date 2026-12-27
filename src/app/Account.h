@@ -176,6 +176,11 @@ public:
      * @p show false, their alt text instead. Custom emoji are @p emojiHeight tall (0: a line).
      */
     Q_INVOKABLE QString inlineImages(const QString &html, bool show = true, int emojiHeight = 0) const;
+    /**
+     * inlineImages, and links to users and rooms as pills (see Pills.h). Users go by their name in
+     * @p roomId, asked for if it isn't known yet.
+     */
+    Q_INVOKABLE QString richText(const QString &html, const QString &roomId, bool showImages = true, int emojiHeight = 0);
     /** Like mediaImageUrl, for media in an event (possibly end-to-end encrypted). */
     QUrl mediaUrl(const QString &mxc, bool encrypted, bool avatarThumbnail = false) const;
     /** Data to drop when the account is removed (the outbox). */

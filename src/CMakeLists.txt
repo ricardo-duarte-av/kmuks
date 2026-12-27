@@ -63,6 +63,8 @@ qt_add_qml_module(kmuks
         app/TrayIcon.cpp app/TrayIcon.h
     QML_FILES
         qml/Main.qml
+        qml/TextBackground.qml
+        qml/LinkedText.qml
         qml/AboutPage.qml
         qml/ConnectionBanner.qml
         qml/LoginPage.qml
