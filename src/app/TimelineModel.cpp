@@ -1563,21 +1563,14 @@ void TimelineModel::markRead()
             return;
         }
         const bool unread = data->meta.unreadMessages > 0 || data->meta.unreadNotifications > 0 || data->meta.markedUnread;
-        const Receipt own = data->receipts.value(u"m.read\n"_s + m_account->userId());
-        if (!unread && own.eventId == event->eventId) {
-            m_lastMarkedRead = event->rowId;
-            return;
-        }
+        // Ours is a private one where public receipts are off.
+        const auto isOwn = [&](const QString &type) {
+            return data->receipts.value(type + u'\n' + m_account->userId()).eventId == event->eventId;
+        };
         m_lastMarkedRead = event->rowId;
-        m_account->exec()->exec(u"mark_read"_s,
-                                QJsonObject{{u"room_id"_s, m_roomId}, {u"event_id"_s, event->eventId}, {u"receipt_type"_s, u"m.read"_s}},
-                                ExecMode::Write,
-                                this,
-                                [](const ExecResult &result) {
-                                    if (!result.ok()) {
-                                        qCWarning(lcTimeline) << "mark_read failed:" << result.message;
-                                    }
-                                });
+        if (unread || !(isOwn(u"m.read"_s) || isOwn(u"m.read.private"_s))) {
+            m_account->markRead(m_roomId, event->eventId);
+        }
         return;
     }
 }

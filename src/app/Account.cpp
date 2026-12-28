@@ -238,7 +238,11 @@ void Account::markRead(const QString &roomId, const QString &eventId)
                              {u"receipt_type"_s, m_preferences->boolValue(u"send_read_receipts"_s, roomId) ? u"m.read"_s : u"m.read.private"_s}},
                  ExecMode::Write,
                  this,
-                 [](const ExecResult &) { });
+                 [](const ExecResult &result) {
+                     if (!result.ok()) {
+                         qCWarning(lcAccount) << "mark_read failed:" << result.message;
+                     }
+                 });
 }
 
 void Account::sendText(const QString &roomId, const QString &text)
