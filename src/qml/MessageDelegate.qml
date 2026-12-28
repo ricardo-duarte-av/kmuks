@@ -903,7 +903,9 @@ QQC2.Control {
                             // Stickers are small anyway, and a thumbnail that fails falls back to the full one.
                             property bool thumbnailFailed: false
                             readonly property bool useThumbnail: root.kind === "image" && root.thumbnailUrl.toString().length > 0 && !thumbnailFailed
-                            source: !root.isMedia || !revealed ? "" : (useThumbnail ? root.thumbnailUrl : root.mediaUrl)
+                            // A moving sticker takes its place: the still one would show through where it's transparent.
+                            readonly property bool replaced: root.kind === "sticker" && gif.status === AnimatedImage.Ready
+                            source: !root.isMedia || !revealed || replaced ? "" : (useThumbnail ? root.thumbnailUrl : root.mediaUrl)
                             onStatusChanged: if (status === Image.Error && useThumbnail) thumbnailFailed = true
                             sourceSize.width: wantedWidth * Screen.devicePixelRatio
                             fillMode: Image.PreserveAspectFit
@@ -911,7 +913,15 @@ QQC2.Control {
                             asynchronous: true
                             Accessible.role: Accessible.Graphic
                             Accessible.name: picture.revealed ? root.fileName : root.warningLabel(root.mediaWarning, root.mediaWarningText)
-                            Accessible.onPressAction: picture.revealed ? openViewer() : root.mediaShown = true
+                            Accessible.onPressAction: {
+                                if (!picture.revealed) {
+                                    root.mediaShown = true
+                                } else if (root.kind === "sticker" && root.isGif) {
+                                    gif.start()
+                                } else {
+                                    openViewer()
+                                }
+                            }
                             // Round corners, as RoundAvatar does it.
                             layer.enabled: root.kind === "image" && status === Image.Ready && GraphicsInfo.api !== GraphicsInfo.Software
                             layer.textureSize: Qt.size(width * Screen.devicePixelRatio, height * Screen.devicePixelRatio)
@@ -937,7 +947,7 @@ QQC2.Control {
                             }
 
                             TapHandler {
-                                enabled: root.kind === "image" || !picture.revealed
+                                enabled: root.kind === "image" || root.isGif || !picture.revealed
                                 onTapped: {
                                     if (!picture.revealed) {
                                         root.mediaShown = true
@@ -949,11 +959,11 @@ QQC2.Control {
                                 }
                             }
 
-                            // A GIF moves: by itself (gomuks' autoplay_gifs), or once clicked.
+                            // A GIF (sticker or picture) moves: by itself (gomuks' autoplay_gifs), or once clicked.
                             AnimatedImage {
                                 id: gif
                                 property string fetchId: ""
-                                readonly property bool wanted: root.isGif && root.kind === "image" && picture.revealed
+                                readonly property bool wanted: root.isGif && picture.revealed
                                                                && root.timeline.prefs.autoplay_gifs === true
                                 function start() {
                                     if (gif.fetchId.length === 0) {
@@ -987,7 +997,7 @@ QQC2.Control {
                                 anchors.left: parent.left
                                 anchors.bottom: parent.bottom
                                 anchors.margins: Kirigami.Units.smallSpacing
-                                visible: root.isGif && root.kind === "image" && picture.revealed && gif.status !== AnimatedImage.Ready
+                                visible: root.isGif && picture.revealed && gif.status !== AnimatedImage.Ready
                                 text: "GIF"
                                 color: "white"
                                 font.bold: true
@@ -998,12 +1008,12 @@ QQC2.Control {
                                 }
                             }
                             HoverHandler {
-                                cursorShape: root.kind === "image" ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                cursorShape: root.kind === "image" || (root.isGif && !gif.playing) ? Qt.PointingHandCursor : Qt.ArrowCursor
                             }
 
                             Rectangle {
                                 anchors.fill: parent
-                                visible: picture.status !== Image.Ready
+                                visible: picture.status !== Image.Ready && !picture.replaced
                                 color: Kirigami.Theme.alternateBackgroundColor
                                 radius: Style.rowRadius
                                 // The sender's blurhash, at the picture's size, until the picture is in.
