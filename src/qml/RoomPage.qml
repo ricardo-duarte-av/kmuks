@@ -183,8 +183,10 @@ Kirigami.ScrollablePage {
         AccountManager.clearVisibleRoom(page.account, page.roomId)
     }
 
+    // Only what the user can be looking at: not while kmuks is in the background, hidden or
+    // minimised, nor under the lock screen. Marked once it's back.
     function markReadIfVisible() {
-        if (Qt.application.state === Qt.ApplicationActive && page.visible && page.isCurrentPage && list.atYEnd) {
+        if (AccountManager.foreground && page.visible && page.isCurrentPage && list.atYEnd) {
             timeline.markRead()
         }
     }
@@ -1029,8 +1031,8 @@ Kirigami.ScrollablePage {
     }
 
     Connections {
-        target: Qt.application
-        function onStateChanged() {
+        target: AccountManager
+        function onForegroundChanged() {
             page.markReadIfVisible()
         }
     }

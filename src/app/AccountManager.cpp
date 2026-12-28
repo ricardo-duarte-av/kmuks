@@ -15,7 +15,6 @@
 
 #include <QDBusConnection>
 #include <QDir>
-#include <QGuiApplication>
 #include <QLoggingCategory>
 #include <QNetworkAccessManager>
 #include <QNetworkDiskCache>
@@ -69,6 +68,7 @@ AccountManager::AccountManager(QObject *parent)
 {
     Q_ASSERT(!s_instance);
     s_instance = this;
+    connect(&m_foreground, &Foreground::activeChanged, this, &AccountManager::foregroundChanged);
     watchSystem();
 }
 
@@ -333,7 +333,7 @@ void AccountManager::clearVisibleRoom(Account *account, const QString &roomId)
 
 bool AccountManager::isRoomVisible(const Account *account, const QString &roomId) const
 {
-    return m_visibleRooms.contains({account, roomId}) && QGuiApplication::applicationState() == Qt::ApplicationActive;
+    return m_visibleRooms.contains({account, roomId}) && isForeground();
 }
 
 void AccountManager::requestLink(const QString &link)

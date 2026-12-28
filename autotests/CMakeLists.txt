@@ -26,3 +26,9 @@ ecm_add_test(MovingListModelTest.cpp ${CMAKE_SOURCE_DIR}/src/app/MovingListModel
     LINK_LIBRARIES Qt6::Gui Qt6::Qml Qt6::Test
 )
 target_include_directories(MovingListModelTest PRIVATE ${CMAKE_SOURCE_DIR}/src/app)
+
+ecm_add_test(ForegroundTest.cpp ${CMAKE_SOURCE_DIR}/src/app/Foreground.cpp
+    TEST_NAME ForegroundTest
+    LINK_LIBRARIES Qt6::Gui Qt6::DBus Qt6::Test
+)
+target_include_directories(ForegroundTest PRIVATE ${CMAKE_SOURCE_DIR}/src/app)

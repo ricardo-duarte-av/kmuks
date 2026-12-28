@@ -128,6 +128,10 @@ int main(int argc, char *argv[])
     }, Qt::QueuedConnection);
     engine.loadFromModule("pt.aguiarvieira.kmuks", "Main");
 
+    if (!engine.rootObjects().isEmpty()) {
+        accounts.setWindow(qobject_cast<QQuickWindow *>(engine.rootObjects().first()));
+    }
+
     kmuks::Notifier notifier(&accounts);
     QObject::connect(&notifier, &kmuks::Notifier::raiseRequested, &app, [&engine](const QString &token) {
         raiseWindow(engine, token);

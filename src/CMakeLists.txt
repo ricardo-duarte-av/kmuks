@@ -59,6 +59,7 @@ qt_add_qml_module(kmuks
         app/VoiceRecorder.cpp app/VoiceRecorder.h
         app/BlurhashImageProvider.cpp app/BlurhashImageProvider.h
         app/MapTileProvider.cpp app/MapTileProvider.h
+        app/Foreground.cpp app/Foreground.h
         app/Notifier.cpp app/Notifier.h
         app/TrayIcon.cpp app/TrayIcon.h
     QML_FILES

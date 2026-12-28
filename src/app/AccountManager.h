@@ -2,6 +2,7 @@
 #pragma once
 
 #include "Account.h"
+#include "Foreground.h"
 
 #include <QAbstractListModel>
 #include <QPointer>
@@ -27,6 +28,8 @@ class AccountManager : public QAbstractListModel
     Q_PROPERTY(kmuks::Account *activeAccount READ activeAccount NOTIFY activeAccountChanged)
     Q_PROPERTY(bool loaded READ loaded NOTIFY loadedChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
+    /** The user can be looking at the main window; only then are open rooms marked read. */
+    Q_PROPERTY(bool foreground READ isForeground NOTIFY foregroundChanged)
 
 public:
     enum Roles {
@@ -58,6 +61,15 @@ public:
     bool busy() const
     {
         return m_busy;
+    }
+    bool isForeground() const
+    {
+        return m_foreground.isActive();
+    }
+    /** The main window, showing the rooms. */
+    void setWindow(QWindow *window)
+    {
+        m_foreground.setWindow(window);
     }
     Account *account(const QString &id) const;
     const QList<Account *> &accounts() const
@@ -101,6 +113,7 @@ Q_SIGNALS:
     void activeAccountChanged();
     void loadedChanged();
     void busyChanged();
+    void foregroundChanged();
     void loginFailed(const QString &message);
     void loginSucceeded();
     void accountAdded(kmuks::Account *account);
@@ -125,6 +138,7 @@ private:
     Account *m_active = nullptr;
     /** Rooms on screen: account (by address, only compared) and room ID. */
     QSet<std::pair<const Account *, QString>> m_visibleRooms;
+    Foreground m_foreground;
     bool m_loaded = false;
     bool m_busy = false;
     QString m_pendingLink;
