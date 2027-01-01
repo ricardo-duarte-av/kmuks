@@ -86,6 +86,7 @@ void GomuksHttp::authenticate(std::function<void(const AuthResult &)> done)
     url.setQuery(query);
 
     QNetworkRequest request = GomuksHttp::request(url);
+    request.setAttribute(QNetworkRequest::Http2AllowedAttribute, m_http2Allowed);
     const QByteArray basic = (credentials.username + u':' + credentials.password).toUtf8().toBase64();
     request.setRawHeader("Authorization", "Basic " + basic);
     request.setTransferTimeout(AuthTimeoutMs);
@@ -125,7 +126,7 @@ QNetworkRequest GomuksHttp::request(const QUrl &url)
     QNetworkRequest request(url);
     // TCP keepalive: probes after 15 s of quiet, every 5 s; 3 unanswered (about 30 s) and the
     // kernel drops the connection. It is what notices that the event stream died (gomuks doesn't
-    // keep pinging a quiet one). Set on every request, as they share connections (HTTP/2) and the
+    // keep pinging a quiet one), which only works over HTTP/1.1: see GomuksConnection::start(). Set on every request, as they share connections (HTTP/2) and the
     // one that opens a connection decides.
     request.setTcpKeepAliveIdleTimeBeforeProbes(std::chrono::seconds(15));
     request.setTcpKeepAliveIntervalBetweenProbes(std::chrono::seconds(5));
@@ -136,6 +137,7 @@ QNetworkRequest GomuksHttp::request(const QUrl &url)
 QNetworkRequest GomuksHttp::authorizedRequest(const QUrl &url) const
 {
     QNetworkRequest request = GomuksHttp::request(url);
+    request.setAttribute(QNetworkRequest::Http2AllowedAttribute, m_http2Allowed);
     if (isSameOrigin(url, m_session->server())) {
         if (const QString token = m_session->token(); !token.isEmpty()) {
             request.setRawHeader("Cookie", "gomuks_auth=" + token.toUtf8());

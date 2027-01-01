@@ -113,7 +113,6 @@ private:
 
     ConnectionStatus m_status;
     ResumePoint m_resume;
-    qint64 m_ackedRequestId = 0;
     QByteArray m_buffer;
     bool m_running = false;
     bool m_statusChecked = false;

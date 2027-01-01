@@ -5,6 +5,7 @@
 #include "ServerUrl.h"
 #include "Session.h"
 
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <QLoggingCategory>
 #include <QNetworkAccessManager>
@@ -28,7 +29,8 @@ constexpr qint64 MaxBackoffMs = 30'000;
 constexpr int WatchdogMs = 45'000;
 /** On reconnectNow() (the network changed), a stream quiet this long may have died with it. */
 constexpr qint64 StaleMs = 20'000;
-/** gomuks' docs recommend acking about once a minute. */
+/** gomuks' docs recommend acking about once a minute. Acks also go out with nothing new to
+ * acknowledge: the answer tells whether gomuks restarted without the stream noticing. */
 constexpr int AckIntervalMs = 30'000;
 }
 
@@ -46,6 +48,11 @@ void GomuksConnection::start()
 {
     if (!m_http) {
         m_http = new GomuksHttp(m_session, this);
+        // Qt (6.12) doesn't tell an HTTP/2 stream that its connection timed out: the event stream
+        // would stay "live" forever, receiving nothing. And once the proxy retires the connection
+        // (GOAWAY; nginx does after an hour), Qt holds new requests until the event stream ends,
+        // so acks never leave.
+        m_http->disableHttp2();
         m_retryTimer = new QTimer(this);
         m_retryTimer->setSingleShot(true);
         connect(m_retryTimer, &QTimer::timeout, this, &GomuksConnection::connectStream);
@@ -129,7 +136,6 @@ void GomuksConnection::setCatchupTimestamp(qint64 serverTs)
 void GomuksConnection::resetResume()
 {
     m_resume = {};
-    m_ackedRequestId = 0;
 }
 
 void GomuksConnection::connectStream()
@@ -241,7 +247,6 @@ void GomuksConnection::handleLine(QByteArrayView line, QList<Frame> &batch)
         if (runId != m_resume.runId) {
             // A new backend run invalidates buffered request IDs.
             m_resume.lastRequestId = 0;
-            m_ackedRequestId = 0;
         }
         m_resume.runId = runId;
         m_resume.listenerId = data.value(u"listener_id"_s).toInteger();
@@ -337,7 +342,7 @@ void GomuksConnection::setStatus(ConnectionStatus::State state, const QString &e
 void GomuksConnection::sendAck()
 {
     const ResumePoint point = m_resume;
-    if (point.runId.isEmpty() || point.listenerId == 0 || point.lastRequestId == 0 || point.lastRequestId == m_ackedRequestId) {
+    if (point.runId.isEmpty() || point.listenerId == 0 || point.lastRequestId == 0 || m_status.state != ConnectionStatus::Live) {
         return;
     }
     QUrl url = gomuksUrl(m_session->server(), {u"sse"_s, u"ping"_s});
@@ -347,8 +352,17 @@ void GomuksConnection::sendAck()
     query.addQueryItem(u"last_received_event"_s, QString::number(point.lastRequestId));
     url.setQuery(query);
     m_http->post(url, QByteArray(), 15'000, [this, point](const HttpResponse &response) {
-        if (response.isSuccess() && point.runId == m_resume.runId) {
-            m_ackedRequestId = point.lastRequestId;
+        if (response.isSuccess()) {
+            return;
+        }
+        qCInfo(lcConnection) << "Ack failed:" << response.status << response.errorString;
+        // Another run of gomuks answered: the one this stream belongs to is gone. Unless the stream
+        // was already replaced while the ack was on its way.
+        const QString errcode = QJsonDocument::fromJson(response.body).object().value(u"errcode"_s).toString();
+        if (errcode == u"M_BAD_STATE"_s && m_status.state == ConnectionStatus::Live && point.runId == m_resume.runId
+            && point.listenerId == m_resume.listenerId) {
+            qCWarning(lcConnection) << "gomuks restarted and the stream didn't notice, reconnecting";
+            reconnectNow(true);
         }
     });
 }

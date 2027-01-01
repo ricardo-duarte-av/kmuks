@@ -30,8 +30,8 @@ Licence GPL-3.0-or-later (kept compatible with gomuks' AGPL-3.0 for a future emb
 ## Layout
 
 - `src/core/`: `kmukscore` static library, no UI: auth/session (`GomuksHttp`), `ExecClient`
-  (`/exec`, txn envelope), `GomuksConnection` (SSE on a worker thread: resume, backoff,
-  watchdog, acks), `AccountStore` (applies frames on the GUI thread, emits fine-grained signals),
+  (`/exec`, txn envelope), `GomuksConnection` (SSE on a worker thread, HTTP/1.1 only as Qt loses
+  dead HTTP/2 streams silently: resume, backoff, watchdog, acks), `AccountStore` (applies frames on the GUI thread, emits fine-grained signals),
   wire types in `Protocol.h`. Unit-tested in `autotests/` (incl. a fake gomuks over QTcpServer).
 - `src/app/`: QML-facing classes (`AccountManager` singleton, `Account`, models, image provider).
 - `src/qml/`: Kirigami pages.

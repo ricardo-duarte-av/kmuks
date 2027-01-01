@@ -65,6 +65,15 @@ public:
         return m_session;
     }
 
+    /**
+     * Makes every request from here use HTTP/1.1. All of them, and before the first one: Qt shares
+     * connections by host only, so a single HTTP/2 request would bring the others along.
+     */
+    void disableHttp2()
+    {
+        m_http2Allowed = false;
+    }
+
     /** `POST /_gomuks/auth?output=json` with HTTP Basic; stores the token on success. */
     void authenticate(std::function<void(const AuthResult &)> done);
 
@@ -86,6 +95,7 @@ private:
 
     std::shared_ptr<Session> m_session;
     QNetworkAccessManager *m_nam;
+    bool m_http2Allowed = true;
     bool m_authenticating = false;
     std::vector<std::function<void(const AuthResult &)>> m_authWaiters;
 };

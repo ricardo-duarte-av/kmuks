@@ -30,6 +30,8 @@ public:
     int authCount = 0;
     QList<Request> sseRequests;
     QList<Request> pings;
+    /** Answer acks as a gomuks that restarted since the stream opened. */
+    bool restarted = false;
     QPointer<QTcpSocket> stream;
     /** Lines sent right after a stream opens. */
     QList<QByteArray> greeting;
@@ -109,7 +111,11 @@ private:
             Q_EMIT streamOpened();
         } else if (path == u"/_gomuks/sse/ping"_s) {
             pings.append(request);
-            reply(socket, 200, "{}");
+            if (restarted) {
+                reply(socket, 400, R"({"errcode":"M_BAD_STATE","error":"Run ID mismatch"})");
+            } else {
+                reply(socket, 200, "{}");
+            }
         } else {
             reply(socket, 404, "{}");
         }
@@ -232,6 +238,30 @@ private Q_SLOTS:
         QCOMPARE(query.queryItemValue(u"run_id"_s), u"77"_s);
         QCOMPARE(query.queryItemValue(u"listener_id"_s), u"5"_s);
         QCOMPARE(query.queryItemValue(u"last_received_event"_s), u"-4"_s);
+
+        // Nothing new to acknowledge: still sent, to check on gomuks. All is well, so no reconnect.
+        QMetaObject::invokeMethod(&connection, "sendAck");
+        QTRY_COMPARE(gomuks.pings.size(), 2);
+        QTest::qWait(100);
+        QCOMPARE(gomuks.sseRequests.size(), 1);
+    }
+
+    void reconnectsWhenGomuksRestartedUnnoticed()
+    {
+        FakeGomuks gomuks;
+        gomuks.greeting = {RunId, R"({"command":"typing","request_id":-4,"data":{}})", Init};
+        auto session = std::make_shared<Session>(Credentials{gomuks.url(), u"alice"_s, u"secret"_s});
+        GomuksConnection connection(session);
+        QSignalSpy status(&connection, &GomuksConnection::statusChanged);
+        connection.start();
+        QTRY_COMPARE(lastState(status), ConnectionStatus::Live);
+
+        // The old stream stays open and silent; only the ack's answer gives the restart away.
+        gomuks.restarted = true;
+        gomuks.greeting = {R"({"command":"run_id","request_id":0,"data":{"run_id":"78","listener_id":1}})", Init};
+        QMetaObject::invokeMethod(&connection, "sendAck");
+        QTRY_COMPARE(gomuks.sseRequests.size(), 2);
+        QTRY_COMPARE(lastState(status), ConnectionStatus::Live);
     }
 };
 
