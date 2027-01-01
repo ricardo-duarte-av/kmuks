@@ -33,3 +33,9 @@ ecm_add_test(ForegroundTest.cpp ${CMAKE_SOURCE_DIR}/src/app/Foreground.cpp
     LINK_LIBRARIES Qt6::Gui Qt6::DBus Qt6::Test
 )
 target_include_directories(ForegroundTest PRIVATE ${CMAKE_SOURCE_DIR}/src/app)
+
+ecm_add_test(MessageSenderTest.cpp ${CMAKE_SOURCE_DIR}/src/app/MessageSender.cpp
+    TEST_NAME MessageSenderTest
+    LINK_LIBRARIES kmukscore KF6::I18n Qt6::Test
+)
+target_include_directories(MessageSenderTest PRIVATE ${CMAKE_SOURCE_DIR}/src/app)

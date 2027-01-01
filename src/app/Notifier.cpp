@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "Notifier.h"
+#include "MessageSender.h"
 
 #include "Account.h"
 #include "AccountManager.h"
@@ -132,7 +133,7 @@ void Notifier::show(Account *account, const QString &roomId, const QList<SyncNot
         }
         sound = sound || notification.sound;
         highlight = highlight || notification.highlight;
-        const QString sender = store->memberDisplayName(roomId, event->sender);
+        const QString sender = fullSenderName(*store, roomId, *event);
         lastSender = sender;
         senderMxc = room->memberProfile(event->sender).value(u"avatar_url"_s).toString();
         QString text = event->previewText();

@@ -53,6 +53,8 @@ struct Event {
         return decryptedType.isEmpty() ? content : decrypted;
     }
     QString previewText() const;
+    /** MSC4144: the profile a message is sent as (bridges, bots speaking for others), if valid. */
+    QJsonObject perMessageProfile() const;
 
     static Event fromJson(const QJsonObject &json);
 };

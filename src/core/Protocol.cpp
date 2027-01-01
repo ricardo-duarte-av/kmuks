@@ -7,6 +7,22 @@ using namespace Qt::StringLiterals;
 
 namespace kmuks
 {
+QJsonObject Event::perMessageProfile() const
+{
+    const QString type = effectiveType();
+    if (type != u"m.room.message"_s && type != u"m.sticker"_s) {
+        return {};
+    }
+    const QJsonObject profile = effectiveContent().value(u"com.beeper.per_message_profile"_s).toObject();
+    for (const char *key : {"id", "displayname", "avatar_url"}) {
+        const QJsonValue field = profile.value(QLatin1String(key));
+        if (!field.isUndefined() && !field.isString()) {
+            return {};
+        }
+    }
+    return profile;
+}
+
 Event Event::fromJson(const QJsonObject &json)
 {
     Event e;

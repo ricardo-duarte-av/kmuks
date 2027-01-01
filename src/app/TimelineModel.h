@@ -118,8 +118,11 @@ public:
         LocationRole,
         /** Link previews the sender attached: [{url, title, description, siteName, imageUrl, imageWidth, imageHeight, blurhash}]. */
         PreviewsRole,
-        /** For a message sent as another profile (MSC4144): the name of who really sent it. */
+        /** The account (Matrix ID) that sent a message under another profile; empty for any other message. */
         ViaSenderRole,
+        /** The sending account's own name and colour, whatever profile the message shows. */
+        AccountNameRole,
+        AccountColorRole,
         CanEditRole,
         /** Others whose read receipt is at this message: [{ userId, name, avatar }]. */
         ReadByRole,

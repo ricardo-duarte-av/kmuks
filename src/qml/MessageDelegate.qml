@@ -59,7 +59,13 @@ QQC2.Control {
     required property var poll
     required property var location
     required property var previews
+    /** Sent under another profile (senderName, senderAvatar): the account that sent it. */
     required property string viaSender
+    required property string accountName
+    required property int accountColor
+    /** Who sent it, on one line (see fullSenderName). */
+    readonly property string fullSenderName: viaSender.length > 0
+        ? i18nc("@info a message sent under another profile: its name, the sending account", "%1 via %2", senderName, viaSender) : senderName
     /** Whether the reader has revealed this message's spoilers. */
     property bool spoilersShown: false
     /** Whether the reader asked for this message's hidden media (spoilers, or previews turned off). */
@@ -615,7 +621,7 @@ QQC2.Control {
                     name: root.senderName
                     source: root.senderAvatar
                     TapHandler {
-                        onTapped: root.userRequested(root.sender, root.senderName, root.senderAvatar)
+                        onTapped: root.userRequested(root.sender, root.accountName, root.viaSender.length > 0 ? "" : root.senderAvatar)
                     }
                     HoverHandler {
                         cursorShape: Qt.PointingHandCursor
@@ -655,7 +661,7 @@ QQC2.Control {
                     spacing: Kirigami.Units.smallSpacing
                     QQC2.Label {
                         id: senderLabel
-                        visible: !root.ownSide
+                        visible: !root.ownSide || root.viaSender.length > 0
                         anchors.baseline: timeLabel.baseline
                         width: Math.min(implicitWidth, Math.max(0, header.width - timeLabel.implicitWidth - viaLabel.width - header.spacing * 2))
                         text: root.senderName
@@ -664,27 +670,43 @@ QQC2.Control {
                         color: Style.senderColors[root.senderColor]
                         elide: Text.ElideRight
                         TapHandler {
+                            // Another profile's name isn't an account to mention: the one after it is.
+                            enabled: root.viaSender.length === 0
                             onTapped: root.mentionRequested(root.sender, root.senderName)
                         }
-                        QQC2.ToolTip.text: i18nc("@info:tooltip", "Mention %1", root.senderName)
+                        QQC2.ToolTip.text: root.viaSender.length > 0
+                            ? i18nc("@info:tooltip", "Name and picture chosen by %1, who sent this message", root.viaSender)
+                            : i18nc("@info:tooltip", "Mention %1", root.senderName)
                         QQC2.ToolTip.visible: senderHover.hovered
                         QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
                         HoverHandler {
                             id: senderHover
-                            cursorShape: Qt.PointingHandCursor
+                            cursorShape: root.viaSender.length > 0 ? Qt.ArrowCursor : Qt.PointingHandCursor
                         }
                     }
-                    // MSC4144: sent as another profile by this account.
+                    // MSC4144: sent as another profile by this account. Its ID, as plain to read as the
+                    // name: anyone can send under any name.
                     QQC2.Label {
                         id: viaLabel
                         visible: root.viaSender.length > 0
-                        width: visible ? Math.min(implicitWidth, header.width / 3) : 0
+                        // Half the row, or more where the name leaves it.
+                        width: visible ? Math.min(implicitWidth, Math.max(header.width / 2, header.width - timeLabel.implicitWidth
+                                                                                              - senderLabel.implicitWidth - header.spacing * 2)) : 0
                         anchors.baseline: timeLabel.baseline
                         text: i18nc("@info a message sent on someone's behalf", "via %1", root.viaSender)
                         textFormat: Text.PlainText
                         elide: Text.ElideRight
-                        font: Style.smallFont
-                        opacity: 0.6
+                        color: Style.senderColors[root.accountColor]
+                        TapHandler {
+                            onTapped: root.mentionRequested(root.sender, root.accountName)
+                        }
+                        QQC2.ToolTip.text: i18nc("@info:tooltip", "Sent by %1 (%2). Click to mention.", root.accountName, root.viaSender)
+                        QQC2.ToolTip.visible: viaHover.hovered
+                        QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
+                        HoverHandler {
+                            id: viaHover
+                            cursorShape: Qt.PointingHandCursor
+                        }
                     }
                     QQC2.Label {
                         id: timeLabel
@@ -1751,7 +1773,7 @@ QQC2.Control {
                     MenuAction {
                         icon.name: "mail-reply-sender"
                         text: i18nc("@action:inmenu", "Reply")
-                        onClicked: menu.run(() => root.replyRequested(root.eventId, root.senderName, root.plainText))
+                        onClicked: menu.run(() => root.replyRequested(root.eventId, root.fullSenderName, root.plainText))
                     }
                     MenuAction {
                         visible: root.canEdit
@@ -1764,7 +1786,7 @@ QQC2.Control {
                         icon.name: "mail-forward"
                         text: i18nc("@action:inmenu", "Forward…")
                         onClicked: menu.run(() => applicationWindow().openForward(root.account, root.timeline.roomId, root.eventId,
-                                                                                   root.senderName + ": " + root.plainText))
+                                                                                   root.fullSenderName + ": " + root.plainText))
                     }
                     MenuAction {
                         readonly property bool pinned: root.timeline.pinnedEventIds.includes(root.eventId)

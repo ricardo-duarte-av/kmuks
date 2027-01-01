@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "EventListModel.h"
+#include "MessageSender.h"
 
 #include "Account.h"
 #include "core/AccountStore.h"
@@ -364,21 +365,20 @@ QVariant EventListModel::data(const QModelIndex &index, int role) const
     switch (role) {
     case SenderRole:
         return event->sender;
-    case SenderNameRole: {
-        const QString name = store->memberDisplayName(row.roomId, event->sender);
-        return name.isEmpty() ? event->sender : name;
-    }
+    case SenderNameRole:
+        return fullSenderName(*store, row.roomId, *event);
     case SenderAvatarRole:
+        if (const QJsonObject profile = event->perMessageProfile(); !profile.isEmpty()) {
+            const QString mxc = profile.value(u"avatar_url"_s).toString();
+            return mxc.isEmpty() ? QUrl() : m_account->mediaImageUrl(mxc);
+        }
         if (const QString mxc = room->memberProfile(event->sender).value(u"avatar_url"_s).toString(); !mxc.isEmpty()) {
             return m_account->mediaImageUrl(mxc);
         }
         return QUrl();
     case SenderColorRole: {
-        int sum = 0;
-        for (const QChar c : event->sender) {
-            sum += c.unicode();
-        }
-        return sum % 10;
+        const QString profileId = event->perMessageProfile().value(u"id"_s).toString();
+        return userColor(profileId.isEmpty() ? event->sender : profileId);
     }
     case TextRole: {
         QString text = event->previewText();

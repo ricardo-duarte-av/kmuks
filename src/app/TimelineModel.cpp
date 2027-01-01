@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "TimelineModel.h"
+#include "MessageSender.h"
 
 #include "Account.h"
 #include "core/Blurhash.h"
@@ -660,7 +661,7 @@ QString TimelineModel::messageSender(const QString &eventId) const
 {
     const RoomData *data = room();
     const EventPtr event = data ? data->eventById(eventId) : nullptr;
-    return event ? senderName(event->sender) : QString();
+    return event ? fullSenderName(*m_account->store(), m_roomId, *event) : QString();
 }
 
 QString TimelineModel::richText(const QString &html) const
@@ -1212,7 +1213,7 @@ void TimelineModel::refreshMembers(const QSet<QString> &userIds)
         QList<int> roles;
         if (const EventPtr event = eventFor(item)) {
             if (userIds.contains(event->sender) || (event->hasStateKey && userIds.contains(event->stateKey))) {
-                roles << SenderNameRole << SenderAvatarRole << TextRole;
+                roles << SenderNameRole << SenderAvatarRole << AccountNameRole << TextRole;
             }
         }
         const QStringList mentioned = unnamedMentions(content(item).html);
@@ -1884,30 +1885,6 @@ QVariantList TimelineModel::reactions(const Event &event) const
     return out;
 }
 
-namespace
-{
-/** MSC4144: the profile a message is sent as (bridges, bots speaking for others), if valid. */
-QJsonObject perMessageProfile(const Event *event)
-{
-    if (!event) {
-        return {};
-    }
-    const QString type = event->effectiveType();
-    if (type != u"m.room.message"_s && type != u"m.sticker"_s) {
-        return {};
-    }
-    const QJsonValue value = event->effectiveContent().value(u"com.beeper.per_message_profile"_s);
-    const QJsonObject profile = value.toObject();
-    for (const char *key : {"id", "displayname", "avatar_url"}) {
-        const QJsonValue field = profile.value(QLatin1String(key));
-        if (!field.isUndefined() && !field.isString()) {
-            return {};
-        }
-    }
-    return profile;
-}
-}
-
 int TimelineModel::rowCount(const QModelIndex &parent) const
 {
     return parent.isValid() ? 0 : int(m_items.size());
@@ -1931,25 +1908,25 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
     case SenderRole:
         return sender;
     case SenderNameRole: {
-        const QString name = perMessageProfile(event.get()).value(u"displayname"_s).toString();
+        const QString name = event ? event->perMessageProfile().value(u"displayname"_s).toString() : QString();
         return name.isEmpty() ? senderName(sender) : name;
     }
     case SenderAvatarRole: {
-        const QJsonObject profile = perMessageProfile(event.get());
+        const QJsonObject profile = event ? event->perMessageProfile() : QJsonObject();
         if (!profile.isEmpty()) {
             return m_account->mediaUrl(profile.value(u"avatar_url"_s).toString(), false, true);
         }
         return senderAvatar(sender);
     }
     case ViaSenderRole:
-        return perMessageProfile(event.get()).isEmpty() ? QString() : senderName(sender);
+        return event && !event->perMessageProfile().isEmpty() ? sender : QString();
+    case AccountNameRole:
+        return senderName(sender);
+    case AccountColorRole:
+        return userColor(sender);
     case SenderColorRole: {
-        int sum = 0;
-        const QString profileId = perMessageProfile(event.get()).value(u"id"_s).toString();
-        for (const QChar c : profileId.isEmpty() ? sender : profileId) {
-            sum += c.unicode();
-        }
-        return sum % 10;
+        const QString profileId = event ? event->perMessageProfile().value(u"id"_s).toString() : QString();
+        return userColor(profileId.isEmpty() ? sender : profileId);
     }
     case IsOwnRole:
         return sender == m_account->userId();
@@ -2052,7 +2029,7 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
         }
         const QString olderSender = olderEvent ? olderEvent->sender : m_account->userId();
         const ItemKind olderKind = content(olderItem).kind;
-        const bool otherProfile = perMessageProfile(olderEvent.get()).value(u"id"_s) != perMessageProfile(event.get()).value(u"id"_s);
+        const bool otherProfile = !sameProfile(olderEvent ? olderEvent->perMessageProfile() : QJsonObject(), event ? event->perMessageProfile() : QJsonObject());
         return olderSender != sender || otherProfile || olderDate != date || timestamp - olderTs > GroupGapMs || olderKind == ItemKind::State
             || olderKind == ItemKind::Hidden || content(item).kind == ItemKind::State || content(item).kind == ItemKind::Hidden;
     }
@@ -2079,7 +2056,7 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
         const QString target = content(item).replyToEventId;
         const RoomData *data = room();
         const EventPtr targetEvent = data && !target.isEmpty() ? data->eventById(target) : nullptr;
-        return targetEvent ? senderName(targetEvent->sender) : QString();
+        return targetEvent ? fullSenderName(*m_account->store(), m_roomId, *targetEvent) : QString();
     }
     case ReplyTextRole: {
         const QString target = content(item).replyToEventId;
@@ -2183,7 +2160,7 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
         }
         const RoomData *data = room();
         const EventPtr rootEvent = data ? data->eventById(root) : nullptr;
-        return rootEvent ? senderName(rootEvent->sender) + u": "_s + replyText(root) : replyText(root);
+        return rootEvent ? fullSenderName(*m_account->store(), m_roomId, *rootEvent) + u": "_s + replyText(root) : replyText(root);
     }
     case ThreadRepliesRole: {
         const EventPtr event = isThreadMode() ? nullptr : eventFor(item);
@@ -2403,6 +2380,8 @@ QHash<int, QByteArray> TimelineModel::roleNames() const
         {LocationRole, "location"},
         {PreviewsRole, "previews"},
         {ViaSenderRole, "viaSender"},
+        {AccountNameRole, "accountName"},
+        {AccountColorRole, "accountColor"},
         {CanEditRole, "canEdit"},
         {ReadByRole, "readBy"},
         {UnreadMarkerRole, "unreadMarker"},
