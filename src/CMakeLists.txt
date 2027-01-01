@@ -26,6 +26,7 @@ add_library(kmukscore STATIC
     core/SpaceOrder.cpp
     core/SearchQuery.cpp
     core/SvgHtml.cpp
+    core/BridgeDelivery.cpp
     core/BridgeScanner.cpp
 )
 # The emoji list (tools/generate-emoji.py).

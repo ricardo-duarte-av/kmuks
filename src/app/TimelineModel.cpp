@@ -510,11 +510,13 @@ void TimelineModel::connectStore()
     m_connections << connect(s, &AccountStore::timelineAppended, this, [this](const QString &roomId, const QList<TimelineRow> &rows) {
         if (roomId == m_roomId) {
             appendNewer(rows);
+            updateBridgeDelivery();
         }
     });
     m_connections << connect(s, &AccountStore::timelinePrepended, this, [this](const QString &roomId, const QList<TimelineRow> &rows) {
         if (roomId == m_roomId) {
             prependOlder(rows);
+            updateBridgeDelivery();
         }
     });
     m_connections << connect(s, &AccountStore::timelineReset, this, [this](const QString &roomId) {
@@ -525,6 +527,7 @@ void TimelineModel::connectStore()
     m_connections << connect(s, &AccountStore::eventsUpdated, this, [this](const QString &roomId, const QList<qint64> &rowIds) {
         if (roomId == m_roomId) {
             eventsUpdated(rowIds);
+            updateBridgeDelivery();
             // Edited or deleted messages shown outside the timeline (pins) may have changed.
             ++m_fetchRevision;
             Q_EMIT eventFetched();
@@ -543,6 +546,7 @@ void TimelineModel::connectStore()
     m_connections << connect(s, &AccountStore::receiptsChanged, this, [this](const QString &roomId) {
         if (roomId == m_roomId) {
             updateReceipts();
+            updateBridgeDelivery();
         }
     });
     m_connections << connect(s, &AccountStore::roomStateLoaded, this, [this](const QString &roomId) {
@@ -732,6 +736,7 @@ void TimelineModel::reload()
     countThreads();
     m_readBy.clear();
     m_readAt.clear();
+    m_bridgeDelivery.clear();
     m_freshRowIds.clear();
     m_unreadMarkerRowId = 0;
     m_unreadAtOpen = room() && !isThreadMode() && !isListMode() ? room()->meta.unreadMessages : 0;
@@ -739,6 +744,7 @@ void TimelineModel::reload()
     endResetModel();
     Q_EMIT unreadMarkerChanged();
     updateReceipts();
+    updateBridgeDelivery();
     updateUnreadMarker();
     Q_EMIT roomChanged();
     Q_EMIT typingChanged();
@@ -1033,6 +1039,24 @@ void TimelineModel::updateReceipts()
     for (int i = 0; i < m_items.size(); ++i) {
         if (m_items[i].source == Item::Timeline && changed.contains(m_items[i].rowId)) {
             Q_EMIT dataChanged(index(i), index(i), {ReadByRole});
+        }
+    }
+}
+
+void TimelineModel::updateBridgeDelivery()
+{
+    const RoomData *data = room();
+    if (!data || !m_account) {
+        return;
+    }
+    const QHash<QString, BridgeDelivery> before = std::exchange(m_bridgeDelivery, bridgeDeliveries(*data, m_account->userId()));
+    if (before == m_bridgeDelivery) {
+        return;
+    }
+    for (int i = 0; i < m_items.size(); ++i) {
+        const EventPtr event = eventFor(m_items[i]);
+        if (event && before.value(event->eventId) != m_bridgeDelivery.value(event->eventId)) {
+            Q_EMIT dataChanged(index(i), index(i), {BridgeDeliveryRole, BridgeErrorRole});
         }
     }
 }
@@ -2094,6 +2118,22 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
             return QString();
         }
         return event ? event->sendError : QString();
+    case BridgeDeliveryRole:
+        if (event && event->redactedBy.isEmpty()) {
+            switch (m_bridgeDelivery.value(event->eventId).state) {
+            case BridgeDelivery::None:
+                break;
+            case BridgeDelivery::Sent:
+                return u"sent"_s;
+            case BridgeDelivery::Delivered:
+                return u"delivered"_s;
+            case BridgeDelivery::Failed:
+                return u"failed"_s;
+            }
+        }
+        return QString();
+    case BridgeErrorRole:
+        return event ? m_bridgeDelivery.value(event->eventId).reason : QString();
     case LocalIdRole:
         return item.localId;
     case DecryptionErrorRole:
@@ -2343,6 +2383,8 @@ QHash<int, QByteArray> TimelineModel::roleNames() const
         {ReplyTextRole, "replyText"},
         {SendStateRole, "sendState"},
         {SendErrorRole, "sendError"},
+        {BridgeDeliveryRole, "bridgeDelivery"},
+        {BridgeErrorRole, "bridgeError"},
         {LocalIdRole, "localId"},
         {DecryptionErrorRole, "decryptionError"},
         {MediaMxcRole, "mediaMxc"},

@@ -43,6 +43,8 @@ QQC2.Control {
     required property string replyText
     required property string sendState
     required property string sendError
+    required property string bridgeDelivery
+    required property string bridgeError
     required property string localId
     required property string decryptionError
     required property string mediaMxc
@@ -400,6 +402,40 @@ QQC2.Control {
 
     /** Kept free right of every message for who has read up to it: nothing reflows as they read. */
     readonly property real receiptsWidth: Kirigami.Units.iconSizes.small * 3 + Kirigami.Units.gridUnit
+    // In bridged rooms, how far the user's own message got: one tick when the network has it, two
+    // when it reached someone. Left of who has read it; given up when there are too many of them to
+    // fit (they say as much). A failure is spelled out under the message.
+    Row {
+        id: deliveryTicks
+        readonly property bool delivered: root.bridgeDelivery === "delivered"
+        x: (readByRow.visible ? readByRow.x - Kirigami.Units.smallSpacing : root.width - root.rightPadding) - width
+        y: root.contentItem.y + messageRow.y + messageRow.height - height
+        visible: (delivered || root.bridgeDelivery === "sent") && messageRow.visible && root.readBy.length <= 3
+        // The two ticks overlap into the usual double one.
+        spacing: -Math.round(tickSize * 0.65)
+        opacity: 0.7
+        readonly property int tickSize: Math.round(Kirigami.Units.iconSizes.small * 0.75)
+        Repeater {
+            model: deliveryTicks.delivered ? 2 : 1
+            delegate: Kirigami.Icon {
+                width: deliveryTicks.tickSize
+                height: width
+                source: "checkmark"
+                color: Kirigami.Theme.textColor
+                isMask: true
+            }
+        }
+        HoverHandler {
+            id: ticksHover
+        }
+        readonly property string description: delivered ? i18nc("@info:tooltip a message in a bridged room", "Delivered")
+                                                        : i18nc("@info:tooltip a message in a bridged room", "Sent to the network")
+        QQC2.ToolTip.visible: ticksHover.hovered
+        QQC2.ToolTip.text: description
+        Accessible.role: Accessible.StaticText
+        Accessible.name: description
+    }
+
     // Who has read up to here: at the right, level with the message's last line.
     Row {
         id: readByRow
@@ -1505,6 +1541,27 @@ QQC2.Control {
                                 }
                             }
                         }
+                    }
+                }
+
+                // The bridge couldn't pass it on.
+                RowLayout {
+                    Layout.fillWidth: true
+                    visible: root.bridgeDelivery === "failed"
+                    spacing: Kirigami.Units.smallSpacing
+                    Kirigami.Icon {
+                        Layout.preferredWidth: Kirigami.Units.iconSizes.small
+                        Layout.preferredHeight: Kirigami.Units.iconSizes.small
+                        source: "data-warning"
+                    }
+                    QQC2.Label {
+                        Layout.fillWidth: true
+                        font: Style.smallFont
+                        color: Kirigami.Theme.negativeTextColor
+                        textFormat: Text.PlainText
+                        wrapMode: Text.Wrap
+                        text: root.bridgeError.length > 0 ? i18nc("@info", "The bridge couldn't deliver it: %1", root.bridgeError)
+                                                          : i18nc("@info", "The bridge couldn't deliver it")
                     }
                 }
 

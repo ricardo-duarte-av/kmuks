@@ -2,6 +2,7 @@
 #pragma once
 
 #include "core/AccountStore.h"
+#include "core/BridgeDelivery.h"
 #include "core/Outbox.h"
 #include "core/TimelineContent.h"
 
@@ -134,6 +135,10 @@ public:
          * unsupported), target, parameters, forMe }].
          */
         ButtonsRole,
+        /** For the user's own messages in bridged rooms: "sent", "delivered", "failed", or empty. */
+        BridgeDeliveryRole,
+        /** Why the bridge failed to deliver it, if it said. */
+        BridgeErrorRole,
     };
     Q_ENUM(Roles)
 
@@ -316,6 +321,7 @@ private:
     void fetchReplyTargets(int first, int count);
     void requestEvent(const QString &eventId);
     void updateReceipts();
+    void updateBridgeDelivery();
     void updateUnreadMarker();
     bool isThreadMode() const
     {
@@ -357,6 +363,8 @@ private:
     QHash<qint64, QStringList> m_readBy;
     /** When each reader read up to where they are shown (ms since the epoch). */
     QHash<QString, qint64> m_readAt;
+    /** How the user's messages fared on the bridged network, by event ID. */
+    QHash<QString, BridgeDelivery> m_bridgeDelivery;
     /** Rows that arrived from others while the room was open, not yet shown arriving. */
     QSet<qint64> m_freshRowIds;
     qint64 m_unreadMarkerRowId = 0;
