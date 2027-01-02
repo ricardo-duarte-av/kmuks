@@ -62,7 +62,8 @@ QHash<QString, BridgeDelivery> bridgeDeliveries(const RoomData &room, const QStr
         }
     }
 
-    // The bridge's own receipts say nothing of the other side.
+    // The bridge's own receipts (and other bots') say nothing of the other side.
+    bridges += room.serviceMembers();
     QSet<QString> readEvents;
     for (const Receipt &receipt : room.receipts) {
         if (receipt.userId != ownUserId && !bridges.contains(receipt.userId)) {

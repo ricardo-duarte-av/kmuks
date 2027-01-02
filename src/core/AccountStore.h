@@ -53,6 +53,8 @@ struct RoomData {
      * (unsigned.prev_content); a redacted one keeps only the membership.
      */
     QJsonObject memberProfile(const QString &userId) const;
+    /** Bots, such as a bridge's, that the room names as no one to count among its people (MSC4171). */
+    QSet<QString> serviceMembers() const;
 };
 
 struct SyncNotification {

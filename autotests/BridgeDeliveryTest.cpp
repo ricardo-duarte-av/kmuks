@@ -110,6 +110,29 @@ private Q_SLOTS:
         QCOMPARE(state(room, u"$a"_s), BridgeDelivery::Delivered);
         QCOMPARE(state(room, u"$b"_s), BridgeDelivery::Sent);
     }
+
+    void serviceMembersReceiptsDontConfirm()
+    {
+        RoomData room;
+        message(room, u"$a"_s);
+        report(room, u"$a"_s, success);
+        read(room, u"@other:x"_s, u"$a"_s);
+        QCOMPARE(state(room, u"$a"_s), BridgeDelivery::Delivered);
+
+        auto hints = [&room](const QString &type, const QJsonArray &members) {
+            Event event;
+            event.eventId = u"$"_s + type;
+            event.type = type;
+            event.hasStateKey = true;
+            event.content = {{u"service_members"_s, members}};
+            add(room, event);
+            room.state[type].insert(QString(), room.rowIdByEventId.value(event.eventId));
+        };
+        hints(u"io.element.functional_members"_s, {u"@other:x"_s, 3});
+        hints(u"m.member_hints"_s, {u"@third:x"_s});
+        QCOMPARE(room.serviceMembers(), (QSet<QString>{u"@other:x"_s, u"@third:x"_s}));
+        QCOMPARE(state(room, u"$a"_s), BridgeDelivery::Sent);
+    }
 };
 
 QTEST_GUILESS_MAIN(BridgeDeliveryTest)

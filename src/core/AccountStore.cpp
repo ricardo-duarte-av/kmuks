@@ -23,6 +23,24 @@ EventPtr RoomData::stateEvent(const QString &type, const QString &stateKey) cons
     return row == byType->constEnd() ? nullptr : events.value(*row);
 }
 
+QSet<QString> RoomData::serviceMembers() const
+{
+    QSet<QString> members;
+    // The stable type, and Element's older one.
+    for (const QString &type : {u"m.member_hints"_s, u"io.element.functional_members"_s}) {
+        const EventPtr event = stateEvent(type);
+        if (!event || !event->redactedBy.isEmpty()) {
+            continue;
+        }
+        for (const QJsonValue &member : event->content.value(u"service_members"_s).toArray()) {
+            if (member.isString()) {
+                members.insert(member.toString());
+            }
+        }
+    }
+    return members;
+}
+
 QJsonObject RoomData::memberProfile(const QString &userId) const
 {
     const EventPtr member = stateEvent(u"m.room.member"_s, userId);

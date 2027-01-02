@@ -73,6 +73,7 @@ qt_add_qml_module(kmuks
         qml/LoginPage.qml
         qml/RoomListPage.qml
         qml/RoomPage.qml
+        qml/DeliveryTicks.qml
         qml/MessageDelegate.qml
         qml/ImageViewer.qml
         qml/RoomInfoPage.qml

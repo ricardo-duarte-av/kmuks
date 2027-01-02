@@ -408,39 +408,6 @@ QQC2.Control {
 
     /** Kept free right of every message for who has read up to it: nothing reflows as they read. */
     readonly property real receiptsWidth: Kirigami.Units.iconSizes.small * 3 + Kirigami.Units.gridUnit
-    // In bridged rooms, how far the user's own message got: one tick when the network has it, two
-    // when it reached someone. Left of who has read it; given up when there are too many of them to
-    // fit (they say as much). A failure is spelled out under the message.
-    Row {
-        id: deliveryTicks
-        readonly property bool delivered: root.bridgeDelivery === "delivered"
-        x: (readByRow.visible ? readByRow.x - Kirigami.Units.smallSpacing : root.width - root.rightPadding) - width
-        y: root.contentItem.y + messageRow.y + messageRow.height - height
-        visible: (delivered || root.bridgeDelivery === "sent") && messageRow.visible && root.readBy.length <= 3
-        // The two ticks overlap into the usual double one.
-        spacing: -Math.round(tickSize * 0.65)
-        opacity: 0.7
-        readonly property int tickSize: Math.round(Kirigami.Units.iconSizes.small * 0.75)
-        Repeater {
-            model: deliveryTicks.delivered ? 2 : 1
-            delegate: Kirigami.Icon {
-                width: deliveryTicks.tickSize
-                height: width
-                source: "checkmark"
-                color: Kirigami.Theme.textColor
-                isMask: true
-            }
-        }
-        HoverHandler {
-            id: ticksHover
-        }
-        readonly property string description: delivered ? i18nc("@info:tooltip a message in a bridged room", "Delivered")
-                                                        : i18nc("@info:tooltip a message in a bridged room", "Sent to the network")
-        QQC2.ToolTip.visible: ticksHover.hovered
-        QQC2.ToolTip.text: description
-        Accessible.role: Accessible.StaticText
-        Accessible.name: description
-    }
 
     // Who has read up to here: at the right, level with the message's last line.
     Row {
@@ -629,9 +596,20 @@ QQC2.Control {
                 }
                 // A message under the same header: its time, in the avatar's column while
                 // hovered (outside the layout, so nothing moves); beside the user's own bubbles.
+                // Its ticks stay there, after the time.
+                DeliveryTicks {
+                    id: gutterTicks
+                    delivery: root.bridgeDelivery
+                    readonly property bool fitsTime: root.ownSide || hoverTime.implicitWidth + width + Kirigami.Units.smallSpacing
+                                                     <= root.avatarSize + Kirigami.Units.largeSpacing
+                    visible: shown && !root.showHeader && (fitsTime || !root.hovered)
+                    anchors.right: parent.right
+                    anchors.verticalCenter: hoverTime.verticalCenter
+                }
                 QQC2.Label {
                     id: hoverTime
-                    anchors.right: parent.right
+                    anchors.right: gutterTicks.visible ? gutterTicks.left : parent.right
+                    anchors.rightMargin: gutterTicks.visible ? Kirigami.Units.smallSpacing : 0
                     // On the first line's baseline (the top, beside media).
                     y: root.bubblePadding + (root.isMedia ? 0 : Math.round(body.topPadding + bodyMetrics.ascent - hoverTime.baselineOffset))
                     visible: !root.showHeader && root.hovered
@@ -656,14 +634,16 @@ QQC2.Control {
                     Layout.fillWidth: true
                     // Said outright: the name's width depends on the row's.
                     Layout.preferredWidth: Math.ceil((senderLabel.visible ? senderLabel.implicitWidth + spacing : 0)
-                                                     + (viaLabel.visible ? viaLabel.implicitWidth + spacing : 0) + timeLabel.implicitWidth)
+                                                     + (viaLabel.visible ? viaLabel.implicitWidth + spacing : 0) + timeWidth)
+                    /** The time and the ticks after it. */
+                    readonly property real timeWidth: timeLabel.implicitWidth + (headerTicks.shown ? headerTicks.implicitWidth + spacing : 0)
                     visible: root.showHeader
                     spacing: Kirigami.Units.smallSpacing
                     QQC2.Label {
                         id: senderLabel
                         visible: !root.ownSide || root.viaSender.length > 0
                         anchors.baseline: timeLabel.baseline
-                        width: Math.min(implicitWidth, Math.max(0, header.width - timeLabel.implicitWidth - viaLabel.width - header.spacing * 2))
+                        width: Math.min(implicitWidth, Math.max(0, header.width - header.timeWidth - viaLabel.width - header.spacing * 2))
                         text: root.senderName
                         textFormat: Text.PlainText
                         font.bold: true
@@ -690,7 +670,7 @@ QQC2.Control {
                         id: viaLabel
                         visible: root.viaSender.length > 0
                         // Half the row, or more where the name leaves it.
-                        width: visible ? Math.min(implicitWidth, Math.max(header.width / 2, header.width - timeLabel.implicitWidth
+                        width: visible ? Math.min(implicitWidth, Math.max(header.width / 2, header.width - header.timeWidth
                                                                                               - senderLabel.implicitWidth - header.spacing * 2)) : 0
                         anchors.baseline: timeLabel.baseline
                         text: i18nc("@info a message sent on someone's behalf", "via %1", root.viaSender)
@@ -713,6 +693,11 @@ QQC2.Control {
                         text: root.timeText
                         font: Style.smallFont
                         opacity: 0.6
+                    }
+                    DeliveryTicks {
+                        id: headerTicks
+                        delivery: root.bridgeDelivery
+                        anchors.verticalCenter: timeLabel.verticalCenter
                     }
                 }
 

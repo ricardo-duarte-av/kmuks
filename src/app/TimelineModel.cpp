@@ -554,7 +554,9 @@ void TimelineModel::connectStore()
         if (roomId != m_roomId) {
             return;
         }
-        // Power levels and pins may only now be known.
+        // Power levels and pins may only now be known, and which members are bots.
+        updateReceipts();
+        updateBridgeDelivery();
         Q_EMIT roomChanged();
     });
     m_connections << connect(s, &AccountStore::membersChanged, this, [this](const QString &roomId, const QStringList &userIds) {
@@ -990,8 +992,9 @@ void TimelineModel::updateReceipts()
     QHash<qint64, QStringList> readBy;
     QHash<QString, qint64> readAt;
     QSet<QString> seenUsers;
+    const QSet<QString> bots = data->serviceMembers();
     for (const Receipt &receipt : data->receipts) {
-        if (receipt.userId == m_account->userId() || (receipt.receiptType != u"m.read"_s && receipt.receiptType != u"m.read.private"_s)
+        if (receipt.userId == m_account->userId() || bots.contains(receipt.userId) || (receipt.receiptType != u"m.read"_s && receipt.receiptType != u"m.read.private"_s)
             || (!receipt.threadId.isEmpty() && receipt.threadId != u"main"_s)) {
             continue;
         }
